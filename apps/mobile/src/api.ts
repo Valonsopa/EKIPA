@@ -51,6 +51,12 @@ export type FriendRequest = {
   updatedAt: string;
 };
 
+export type SocialUser = {
+  id: string;
+  username: string;
+  displayName: string;
+};
+
 export class ApiError extends Error {
   constructor(
     message: string,
@@ -183,6 +189,55 @@ export async function sendFriendRequest(userId: string): Promise<FriendRequest> 
   return authorizedRequest<FriendRequest>("/v1/friends/requests", {
     method: "POST",
     body: JSON.stringify({ userId }),
+  });
+}
+
+export async function listFriendRequests(): Promise<FriendRequest[]> {
+  return authorizedRequest<FriendRequest[]>("/v1/friends/requests");
+}
+
+export async function listFriends(): Promise<SocialUser[]> {
+  return authorizedRequest<SocialUser[]>("/v1/friends");
+}
+
+export async function listBlockedUsers(): Promise<SocialUser[]> {
+  return authorizedRequest<SocialUser[]>("/v1/blocks");
+}
+
+export async function acceptFriendRequest(userId: string): Promise<void> {
+  await authorizedRequest<void>(`/v1/friends/${encodeURIComponent(userId)}/accept`, {
+    method: "POST",
+  });
+}
+
+export async function declineFriendRequest(userId: string): Promise<void> {
+  await authorizedRequest<void>(`/v1/friends/${encodeURIComponent(userId)}/decline`, {
+    method: "POST",
+  });
+}
+
+export async function cancelFriendRequest(userId: string): Promise<void> {
+  await authorizedRequest<void>(`/v1/friends/requests/${encodeURIComponent(userId)}`, {
+    method: "DELETE",
+  });
+}
+
+export async function removeFriend(userId: string): Promise<void> {
+  await authorizedRequest<void>(`/v1/friends/${encodeURIComponent(userId)}`, {
+    method: "DELETE",
+  });
+}
+
+export async function blockUser(userId: string): Promise<void> {
+  await authorizedRequest<void>("/v1/blocks", {
+    method: "POST",
+    body: JSON.stringify({ userId }),
+  });
+}
+
+export async function unblockUser(userId: string): Promise<void> {
+  await authorizedRequest<void>(`/v1/blocks/${encodeURIComponent(userId)}`, {
+    method: "DELETE",
   });
 }
 

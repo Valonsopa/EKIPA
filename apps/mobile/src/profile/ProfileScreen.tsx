@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -9,11 +10,20 @@ import {
   View,
 } from "react-native";
 import { getCopy, type Locale } from "@ekipa/i18n";
-import type { Activity, Profile } from "../api";
+import type { Activity, FriendRequest, Profile, SocialUser } from "../api";
 import {
+  acceptFriendRequest,
+  blockUser,
+  cancelFriendRequest,
+  declineFriendRequest,
   getMyProfile,
+  listBlockedUsers,
+  listFriendRequests,
+  listFriends,
   logout,
+  removeFriend,
   SessionExpiredError,
+  unblockUser,
   updateMyActivities,
   updateMyProfile,
 } from "../api";
@@ -39,7 +49,13 @@ export function ProfileScreen({ locale, activities, onLoggedOut, onSearch, onLoc
   const [selectedActivities, setSelectedActivities] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [socialLoading, setSocialLoading] = useState(true);
+  const [socialBusy, setSocialBusy] = useState("");
+  const [friendRequests, setFriendRequests] = useState<FriendRequest[]>([]);
+  const [friends, setFriends] = useState<SocialUser[]>([]);
+  const [blockedUsers, setBlockedUsers] = useState<SocialUser[]>([]);
   const [error, setError] = useState("");
+  const [socialError, setSocialError] = useState("");
   const [notice, setNotice] = useState("");
 
   async function loadProfile() {
@@ -65,9 +81,74 @@ export function ProfileScreen({ locale, activities, onLoggedOut, onSearch, onLoc
     }
   }
 
+  async function loadSocialGraph() {
+    setSocialLoading(true);
+    setSocialError("");
+    try {
+      const requests = await listFriendRequests();
+      const friendList = await listFriends();
+      const blockedList = await listBlockedUsers();
+      setFriendRequests(requests);
+      setFriends(friendList);
+      setBlockedUsers(blockedList);
+    } catch (reason) {
+      if (reason instanceof SessionExpiredError) {
+        onLoggedOut();
+      } else {
+        setSocialError(copy.socialError);
+      }
+    } finally {
+      setSocialLoading(false);
+    }
+  }
+
   useEffect(() => {
-    void loadProfile();
+    void (async () => {
+      await loadProfile();
+      await loadSocialGraph();
+    })();
   }, []);
+
+  async function runSocialAction(userId: string, action: () => Promise<void>, success: string) {
+    setSocialBusy(userId);
+    setSocialError("");
+    setNotice("");
+    try {
+      await action();
+      setNotice(success);
+      await loadSocialGraph();
+    } catch (reason) {
+      if (reason instanceof SessionExpiredError) {
+        onLoggedOut();
+      } else {
+        setSocialError(copy.socialError);
+      }
+    } finally {
+      setSocialBusy("");
+    }
+  }
+
+  function confirmBlock(user: SocialUser) {
+    Alert.alert(copy.blockTitle, copy.blockConfirmation.replace("{name}", user.displayName), [
+      { text: copy.cancel, style: "cancel" },
+      {
+        text: copy.blockUser,
+        style: "destructive",
+        onPress: () => void runSocialAction(user.id, () => blockUser(user.id), copy.socialUpdated),
+      },
+    ]);
+  }
+
+  function confirmRemoveFriend(user: SocialUser) {
+    Alert.alert(copy.removeFriendTitle, copy.removeFriendConfirmation.replace("{name}", user.displayName), [
+      { text: copy.cancel, style: "cancel" },
+      {
+        text: copy.removeFriend,
+        style: "destructive",
+        onPress: () => void runSocialAction(user.id, () => removeFriend(user.id), copy.socialUpdated),
+      },
+    ]);
+  }
 
   async function saveProfile() {
     setBusy(true);
@@ -240,6 +321,104 @@ export function ProfileScreen({ locale, activities, onLoggedOut, onSearch, onLoc
       </View>
       <ActionButton label={busy ? copy.loading : copy.saveSports} onPress={() => void saveActivities()} disabled={busy} />
 
+      <Text style={styles.label}>{copy.friendsTitle}</Text>
+      {socialLoading ? (
+        <ActivityIndicator color="#c7f36b" />
+      ) : (
+        <>
+          <Text style={styles.subheading}>{copy.friendRequests}</Text>
+          {friendRequests.length === 0 ? <Text style={styles.bodyText}>{copy.noFriendRequests}</Text> : null}
+          {friendRequests.map((request) => (
+            <View key={request.userId} style={styles.socialCard}>
+              <View style={styles.socialIdentity}>
+                <Text style={styles.socialName}>{request.displayName}</Text>
+                <Text style={styles.socialUsername}>@{request.username}</Text>
+              </View>
+              <View style={styles.optionRow}>
+                {request.incoming ? (
+                  <>
+                    <OptionButton
+                      label={copy.accept}
+                      selected={false}
+                      disabled={Boolean(socialBusy)}
+                      onPress={() => void runSocialAction(
+                        request.userId,
+                        () => acceptFriendRequest(request.userId),
+                        copy.socialUpdated,
+                      )}
+                    />
+                    <OptionButton
+                      label={copy.decline}
+                      selected={false}
+                      disabled={Boolean(socialBusy)}
+                      onPress={() => void runSocialAction(
+                        request.userId,
+                        () => declineFriendRequest(request.userId),
+                        copy.socialUpdated,
+                      )}
+                    />
+                  </>
+                ) : (
+                  <OptionButton
+                    label={copy.cancelRequest}
+                    selected={false}
+                    disabled={Boolean(socialBusy)}
+                    onPress={() => void runSocialAction(
+                      request.userId,
+                      () => cancelFriendRequest(request.userId),
+                      copy.socialUpdated,
+                    )}
+                  />
+                )}
+              </View>
+            </View>
+          ))}
+
+          <Text style={styles.subheading}>{copy.friendsList}</Text>
+          {friends.length === 0 ? <Text style={styles.bodyText}>{copy.noFriends}</Text> : null}
+          {friends.map((friend) => (
+            <View key={friend.id} style={styles.socialCard}>
+              <View style={styles.socialIdentity}>
+                <Text style={styles.socialName}>{friend.displayName}</Text>
+                <Text style={styles.socialUsername}>@{friend.username}</Text>
+              </View>
+              <View style={styles.optionRow}>
+                <OptionButton
+                  label={copy.removeFriend}
+                  selected={false}
+                  disabled={Boolean(socialBusy)}
+                  onPress={() => confirmRemoveFriend(friend)}
+                />
+                <OptionButton
+                  label={copy.blockUser}
+                  selected={false}
+                  disabled={Boolean(socialBusy)}
+                  onPress={() => confirmBlock(friend)}
+                />
+              </View>
+            </View>
+          ))}
+
+          <Text style={styles.subheading}>{copy.blockedPlayers}</Text>
+          {blockedUsers.length === 0 ? <Text style={styles.bodyText}>{copy.noBlockedPlayers}</Text> : null}
+          {blockedUsers.map((user) => (
+            <View key={user.id} style={styles.socialCard}>
+              <View style={styles.socialIdentity}>
+                <Text style={styles.socialName}>{user.displayName}</Text>
+                <Text style={styles.socialUsername}>@{user.username}</Text>
+              </View>
+              <OptionButton
+                label={copy.unblockUser}
+                selected={false}
+                disabled={Boolean(socialBusy)}
+                onPress={() => void runSocialAction(user.id, () => unblockUser(user.id), copy.socialUpdated)}
+              />
+            </View>
+          ))}
+          <ActionButton label={copy.refreshSocial} onPress={() => void loadSocialGraph()} disabled={Boolean(socialBusy)} secondary />
+        </>
+      )}
+      {socialError ? <Text accessibilityLiveRegion="polite" style={styles.error}>{socialError}</Text> : null}
       {notice ? <Text style={styles.success}>{notice}</Text> : null}
       {error ? <Text accessibilityLiveRegion="polite" style={styles.error}>{error}</Text> : null}
     </ScrollView>
@@ -247,6 +426,7 @@ export function ProfileScreen({ locale, activities, onLoggedOut, onSearch, onLoc
 }
 
 function OptionButton({
+  disabled = false,
   label,
   onPress,
   selected,
@@ -254,13 +434,15 @@ function OptionButton({
   label: string;
   onPress: () => void;
   selected: boolean;
+  disabled?: boolean;
 }) {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityState={{ selected }}
+      accessibilityState={{ disabled, selected }}
+      disabled={disabled}
       onPress={onPress}
-      style={[styles.option, selected && styles.optionSelected]}
+      style={[styles.option, selected && styles.optionSelected, disabled && styles.disabled]}
     >
       <Text style={[styles.optionText, selected && styles.optionTextSelected]}>{label}</Text>
     </Pressable>
@@ -316,6 +498,11 @@ const styles = StyleSheet.create({
   },
   bio: { minHeight: 88, textAlignVertical: "top" },
   label: { color: "#dce1d4", fontSize: 14, fontWeight: "700", marginTop: 21, marginBottom: 11 },
+  subheading: { color: "#c7f36b", fontSize: 13, fontWeight: "700", marginTop: 14, marginBottom: 8 },
+  socialCard: { backgroundColor: "#1d211a", borderColor: "#343a2f", borderWidth: 1, borderRadius: 13, padding: 13, marginBottom: 9, gap: 10 },
+  socialIdentity: { gap: 3 },
+  socialName: { color: "#f4f6ed", fontSize: 14, fontWeight: "700" },
+  socialUsername: { color: "#9da592", fontSize: 12 },
   optionRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   option: { backgroundColor: "#242820", borderColor: "#343a2f", borderWidth: 1, borderRadius: 999, paddingHorizontal: 13, paddingVertical: 9 },
   optionSelected: { backgroundColor: "#c7f36b", borderColor: "#c7f36b" },
