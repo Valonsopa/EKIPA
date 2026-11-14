@@ -22,13 +22,14 @@ type Props = {
   locale: Locale;
   activities: Activity[];
   onLoggedOut: () => void;
+  onSearch: () => void;
   onLocaleChange: (locale: Locale) => void;
 };
 
 const LOCALES: Locale[] = ["sq", "mk", "en"];
 const VISIBILITIES: Profile["visibility"][] = ["PUBLIC", "FRIENDS", "PRIVATE"];
 
-export function ProfileScreen({ locale, activities, onLoggedOut, onLocaleChange }: Props) {
+export function ProfileScreen({ locale, activities, onLoggedOut, onSearch, onLocaleChange }: Props) {
   const copy = getCopy(locale);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [displayName, setDisplayName] = useState("");
@@ -157,6 +158,9 @@ export function ProfileScreen({ locale, activities, onLoggedOut, onLocaleChange 
         </Pressable>
       </View>
       <Text style={styles.title}>{copy.profileTitle}</Text>
+      <Pressable accessibilityRole="button" onPress={onSearch} style={styles.searchLink}>
+        <Text style={styles.searchLinkText}>{copy.explorePlayers}</Text>
+      </Pressable>
       <View style={styles.identity}>
         <Text style={styles.username}>@{profile.username}</Text>
         {profile.emailVerified && <Text style={styles.verified}>{copy.emailVerified}</Text>}
@@ -294,6 +298,8 @@ const styles = StyleSheet.create({
   wordmark: { color: "#f4f6ed", fontSize: 20, fontWeight: "900", letterSpacing: 3 },
   signOut: { color: "#c7f36b", fontSize: 13, fontWeight: "700" },
   title: { color: "#f4f6ed", fontSize: 30, fontWeight: "800", marginTop: 38 },
+  searchLink: { alignSelf: "flex-start", marginTop: 9, paddingVertical: 6 },
+  searchLinkText: { color: "#c7f36b", fontSize: 13, fontWeight: "700" },
   identity: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: 8, marginBottom: 24 },
   username: { color: "#9da592", fontSize: 14 },
   verified: { color: "#c7f36b", fontSize: 11, fontWeight: "700" },

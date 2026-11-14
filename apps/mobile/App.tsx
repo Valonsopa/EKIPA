@@ -17,6 +17,7 @@ import {
   type Activity,
 } from "./src/api";
 import { ProfileScreen } from "./src/profile/ProfileScreen";
+import { PlayerSearchScreen } from "./src/search/PlayerSearchScreen";
 
 const LOCALES: Locale[] = ["sq", "mk", "en"];
 
@@ -32,7 +33,7 @@ export default function App() {
   const [activities, setActivities] = useState<Activity[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
-  const [screen, setScreen] = useState<"home" | "auth" | "profile">("home");
+  const [screen, setScreen] = useState<"home" | "auth" | "profile" | "search">("home");
   const [authMode, setAuthMode] = useState<"login" | "register">("login");
   const [sessionChecking, setSessionChecking] = useState(true);
   const [sessionStorageError, setSessionStorageError] = useState(false);
@@ -105,7 +106,18 @@ export default function App() {
         locale={locale}
         activities={activities}
         onLoggedOut={() => void returnHome()}
+        onSearch={() => setScreen("search")}
         onLocaleChange={setLocale}
+      />
+    );
+  }
+  if (screen === "search") {
+    return (
+      <PlayerSearchScreen
+        locale={locale}
+        activities={activities}
+        onClose={() => setScreen("profile")}
+        onSessionExpired={() => void returnHome()}
       />
     );
   }

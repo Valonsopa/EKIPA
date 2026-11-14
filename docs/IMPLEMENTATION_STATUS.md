@@ -4,11 +4,12 @@ This checklist is the persistent progress record for the product specification i
 
 ## Current checkpoint
 
-**Stage A — Foundation: in progress.** The activity catalog and a development-only account/profile vertical are implemented:
+**Stage A — Foundation: in progress.** The activity catalog and a development-only account/profile vertical are implemented. The first Stage B search slice is also underway:
 
 - Implemented: monorepo baseline; Spring Boot REST API; PostgreSQL/Flyway catalog, identity, profile, activity-selection, session, and password-reset schemas; localized catalog endpoints; email registration/verification and mock-backed password reset in development; login, opaque access/refresh tokens, refresh rotation, logout and session revocation; private profile editing and multi-activity selection; Expo catalog/auth/profile screens; secure OS token storage; sq/mk/en interface copy; OpenAPI contract; local database compose file; and CI jobs.
-- Validation: API `mvn verify` passes (13 integration tests); mobile TypeScript check and Android JavaScript bundle export pass; OpenAPI YAML parses and Flyway migrations run in the test database.
-- Not implemented yet: real email delivery, phone OTP, public profile/discovery and enforcement of public profile visibility, activity-specific positions/levels/ratings, admin app, and deployment.
+- Validation: API `mvn verify` passes (15 integration tests); mobile TypeScript check and Android JavaScript bundle export pass; OpenAPI YAML parses and Flyway migrations run in the test database.
+- Not implemented yet: real email delivery, phone OTP, friend/block-aware visibility, discovery beyond players, activity-specific positions/levels/ratings, admin app, and deployment.
+- Stage B in progress: authenticated player search now filters to verified `PUBLIC` profiles and supports an activity filter; `FRIENDS` and `PRIVATE` profiles remain hidden until friendship authorization exists. Friends, blocks, invitations, Looking to Play, search rate-limits, and search across other entity types remain unimplemented.
 - Integrations requiring credentials or legal approval are not represented as working integrations.
 - Environment limitation: Docker is not installed here, so the PostgreSQL compose service was not started; API integration tests use H2 in PostgreSQL compatibility mode. Android bundle export is not a signed store build.
 - Dependency note: `npm audit --omit=dev` reports three moderate transitive `minimatch` advisories under Expo tooling; the available automatic fix requires a breaking Expo downgrade, so it was not applied.
@@ -19,7 +20,7 @@ This checklist is the persistent progress record for the product specification i
 | Stage | Required delivery | Status / exit gate |
 |---|---|---|
 | A — Foundation | Monorepo, CI, auth, activity catalog, profile, translations, DB migrations, design system | In progress. Exit only when mobile login and profile work and the test pipeline is green. |
-| B — Social/Discovery | Friends, search, Looking to Play, invitations, moderation basics | Not started. Exit: search → invite → accept works end to end. |
+| B — Social/Discovery | Friends, search, Looking to Play, invitations, moderation basics | In progress. Exit: search → invite → accept works end to end. |
 | C — Matches & Teams | Match lifecycle, atomic join/waitlist, official-team exclusivity, casual squads | Not started. Exit: concurrency tests prove capacity and one official team per activity. |
 | D — Competition | Rankings, seasons, verified results, tournaments, brackets, referees | Not started. Exit: ranked results require approved fixtures and deterministic bracket tests pass. |
 | E — Esports & Identity | Steam/FACEIT adapters, external stats distinction, identity-provider interface | Not started. External APIs remain disabled/mocked until authorized; identity biometrics remain disabled in production pending legal approval. |
@@ -37,7 +38,7 @@ This checklist is the persistent progress record for the product specification i
 - [ ] **AC-06** Allow casual squads independently of official-team membership.
 - [ ] **AC-07** Concurrent match joins cannot exceed capacity.
 - [ ] **AC-08** Leaving a match offers a time-limited place to the first eligible waitlisted player.
-- [ ] **AC-09** Search returns relevant activity, match, team, and player results without exposing private data.
+- [ ] **AC-09** Search returns relevant activity, match, team, and player results without exposing private data. Player-only search is implemented; other entity types remain open.
 - [ ] **AC-10** Accepting a friend request creates one symmetric friendship.
 - [ ] **AC-11** Blocks prevent prohibited search, invitation, chat, and private-data access.
 - [ ] **AC-12** Expired Looking-to-Play posts are excluded from matching.
@@ -64,4 +65,4 @@ This checklist is the persistent progress record for the product specification i
 
 ## Daily continuation
 
-Start from the first unchecked deliverable in Stage A, update this document only after verifying the corresponding code/tests, and create/push a small commit to `main` only after a stable checkpoint is tested. Never mark later stages or acceptance criteria complete based only on scaffolding.
+Continue the current Stage B social/discovery slice while tracking Stage A external integration gates. Update this document only after verifying corresponding code/tests, and create/push a small commit to `main` only after a stable checkpoint is tested. Never mark later stages or acceptance criteria complete based only on scaffolding.

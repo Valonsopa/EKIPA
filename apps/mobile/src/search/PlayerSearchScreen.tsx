@@ -1,0 +1,195 @@
+import { useState } from "react";
+import {
+  ActivityIndicator,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
+import { getCopy, type Locale } from "@ekipa/i18n";
+import type { Activity, PublicPlayer } from "../api";
+import { searchPlayers, SessionExpiredError } from "../api";
+
+type Props = {
+  locale: Locale;
+  activities: Activity[];
+  onClose: () => void;
+  onSessionExpired: () => void;
+};
+
+export function PlayerSearchScreen({
+  locale,
+  activities,
+  onClose,
+  onSessionExpired,
+}: Props) {
+  const copy = getCopy(locale);
+  const [query, setQuery] = useState("");
+  const [activitySlug, setActivitySlug] = useState<string | undefined>();
+  const [players, setPlayers] = useState<PublicPlayer[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function submitSearch() {
+    const trimmedQuery = query.trim();
+    if (trimmedQuery.length < 2) {
+      setError(copy.searchTooShort);
+      setPlayers(null);
+      return;
+    }
+
+    setBusy(true);
+    setError("");
+    try {
+      setPlayers(await searchPlayers(trimmedQuery, activitySlug));
+    } catch (reason) {
+      if (reason instanceof SessionExpiredError) {
+        onSessionExpired();
+        return;
+      }
+      setPlayers(null);
+      setError(copy.searchError);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <View style={styles.screen}>
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        <View style={styles.top}>
+          <Text style={styles.wordmark}>EKIPA</Text>
+          <Pressable accessibilityRole="button" onPress={onClose}>
+            <Text style={styles.close}>{copy.close}</Text>
+          </Pressable>
+        </View>
+        <Text style={styles.title}>{copy.playerSearchTitle}</Text>
+        <Text style={styles.description}>{copy.playerSearchDescription}</Text>
+        <TextInput
+          accessibilityLabel={copy.playerSearchPlaceholder}
+          autoCapitalize="none"
+          onChangeText={setQuery}
+          onSubmitEditing={() => void submitSearch()}
+          placeholder={copy.playerSearchPlaceholder}
+          placeholderTextColor="#72796b"
+          returnKeyType="search"
+          style={styles.input}
+          value={query}
+        />
+        <Text style={styles.filterLabel}>{copy.filterByActivity}</Text>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters}>
+          <FilterChip
+            label={copy.allActivities}
+            selected={!activitySlug}
+            onPress={() => setActivitySlug(undefined)}
+          />
+          {activities.map((activity) => (
+            <FilterChip
+              key={activity.slug}
+              label={activity.name}
+              selected={activitySlug === activity.slug}
+              onPress={() => setActivitySlug(activity.slug)}
+            />
+          ))}
+        </ScrollView>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ disabled: busy || query.trim().length < 2 }}
+          disabled={busy || query.trim().length < 2}
+          onPress={() => void submitSearch()}
+          style={[styles.submit, (busy || query.trim().length < 2) && styles.disabled]}
+        >
+          {busy ? (
+            <ActivityIndicator color="#151a10" />
+          ) : (
+            <Text style={styles.submitText}>{copy.searchPlayers}</Text>
+          )}
+        </Pressable>
+        {error ? <Text accessibilityLiveRegion="polite" style={styles.error}>{error}</Text> : null}
+        {players ? (
+          players.length === 0 ? (
+            <Text style={styles.empty}>{copy.noPlayersFound}</Text>
+          ) : (
+            <View style={styles.results}>
+              {players.map((player) => (
+                <View key={player.id} style={styles.playerCard}>
+                  <Text style={styles.displayName}>{player.displayName}</Text>
+                  <Text style={styles.username}>@{player.username}</Text>
+                  {player.city ? <Text style={styles.details}>{player.city}</Text> : null}
+                  {player.bio ? <Text style={styles.details}>{player.bio}</Text> : null}
+                  {player.activitySlugs.length ? (
+                    <Text style={styles.activities}>
+                      {player.activitySlugs
+                        .map((slug) => activities.find((item) => item.slug === slug)?.name ?? slug)
+                        .join(" · ")}
+                    </Text>
+                  ) : null}
+                </View>
+              ))}
+            </View>
+          )
+        ) : null}
+      </ScrollView>
+    </View>
+  );
+}
+
+function FilterChip({
+  label,
+  selected,
+  onPress,
+}: {
+  label: string;
+  selected: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ selected }}
+      onPress={onPress}
+      style={[styles.filterChip, selected && styles.filterChipSelected]}
+    >
+      <Text style={[styles.filterText, selected && styles.filterTextSelected]}>{label}</Text>
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: "#11140f" },
+  content: { padding: 22, paddingTop: 58, paddingBottom: 36 },
+  top: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  wordmark: { color: "#f4f6ed", fontSize: 20, fontWeight: "900", letterSpacing: 3 },
+  close: { color: "#c7f36b", fontSize: 14, fontWeight: "700" },
+  title: { color: "#f4f6ed", fontSize: 30, fontWeight: "800", marginTop: 40 },
+  description: { color: "#aeb4a3", fontSize: 14, lineHeight: 21, marginTop: 10, marginBottom: 18 },
+  input: {
+    backgroundColor: "#1d211a",
+    borderColor: "#343a2f",
+    borderWidth: 1,
+    borderRadius: 13,
+    color: "#f4f6ed",
+    fontSize: 15,
+    paddingHorizontal: 15,
+    paddingVertical: 14,
+  },
+  filterLabel: { color: "#aeb4a3", fontSize: 12, fontWeight: "700", marginTop: 18 },
+  filters: { gap: 8, paddingVertical: 11 },
+  filterChip: { borderWidth: 1, borderColor: "#41483a", borderRadius: 999, paddingHorizontal: 12, paddingVertical: 8 },
+  filterChipSelected: { backgroundColor: "#c7f36b", borderColor: "#c7f36b" },
+  filterText: { color: "#c1c7b8", fontSize: 12, fontWeight: "700" },
+  filterTextSelected: { color: "#151a10" },
+  submit: { backgroundColor: "#c7f36b", alignItems: "center", borderRadius: 13, paddingVertical: 14, marginTop: 6 },
+  disabled: { opacity: 0.55 },
+  submitText: { color: "#151a10", fontSize: 15, fontWeight: "800" },
+  error: { color: "#ff9d8e", fontSize: 13, lineHeight: 19, marginTop: 15 },
+  empty: { color: "#aeb4a3", fontSize: 14, marginTop: 24, textAlign: "center" },
+  results: { gap: 12, marginTop: 22 },
+  playerCard: { backgroundColor: "#1d211a", borderColor: "#2b3125", borderWidth: 1, borderRadius: 16, padding: 16 },
+  displayName: { color: "#f4f6ed", fontSize: 17, fontWeight: "800" },
+  username: { color: "#c7f36b", fontSize: 13, marginTop: 3 },
+  details: { color: "#aeb4a3", fontSize: 13, lineHeight: 19, marginTop: 8 },
+  activities: { color: "#d0d5c7", fontSize: 12, marginTop: 10 },
+});

@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: EKIPA API
   version: 0.1.0
-  description: Activity catalog and account/profile APIs for the EKIPA Stage A vertical.
+  description: Activity catalog, account/profile, and initial player discovery APIs for EKIPA.
 servers:
   - url: http://localhost:8080
 paths:
@@ -346,6 +346,38 @@ paths:
           description: Session revoked
         "404":
           description: Session not found
+  /v1/players/search:
+    get:
+      summary: Search verified public player profiles
+      description: Requires authentication. FRIENDS and PRIVATE profiles are not returned; account email and verification state are never exposed.
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: q
+          required: true
+          schema:
+            type: string
+            minLength: 2
+            maxLength: 50
+        - in: query
+          name: activity
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Up to 20 public player matches
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PublicPlayer"
+        "400":
+          description: Query is shorter than 2 or longer than 50 characters
+        "401":
+          description: Authentication required
 components:
   securitySchemes:
     bearerAuth:
@@ -420,6 +452,28 @@ components:
           enum: [PUBLIC, FRIENDS, PRIVATE]
         emailVerified:
           type: boolean
+        activitySlugs:
+          type: array
+          items:
+            type: string
+    PublicPlayer:
+      type: object
+      required: [id, username, displayName, locale, activitySlugs]
+      properties:
+        id:
+          type: string
+          format: uuid
+        username:
+          type: string
+        displayName:
+          type: string
+        city:
+          type: [string, "null"]
+        bio:
+          type: [string, "null"]
+        locale:
+          type: string
+          enum: [sq, mk, en]
         activitySlugs:
           type: array
           items:

@@ -4,7 +4,7 @@ EKIPA is a multilingual sports and esports platform for North Macedonia. The pro
 
 ## Current checkpoint
 
-The Stage A vertical includes the localized activity catalog and a basic email/password account flow: mock email verification and password reset in development, hashed passwords, opaque rotating sessions, private profile editing, multi-activity selection, and session revocation. Real email delivery is not configured; the production profile returns an explicit unavailable response until an email provider is integrated. Phone OTP, public player discovery, and later product stages are not implemented yet.
+The foundation includes the localized activity catalog and a basic email/password account flow: mock email verification and password reset in development, hashed passwords, opaque rotating sessions, private profile editing, multi-activity selection, and session revocation. Initial player search is available to signed-in users and returns only verified public profiles. Real email delivery is not configured; the production profile returns an explicit unavailable response until an email provider is integrated. Phone OTP, friends/blocks, Looking to Play, and discovery for matches, teams, and venues remain unimplemented.
 
 ## Run locally
 

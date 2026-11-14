@@ -32,6 +32,16 @@ export type Activity = {
   formats: { code: string; name: string }[];
 };
 
+export type PublicPlayer = {
+  id: string;
+  username: string;
+  displayName: string;
+  city: string | null;
+  bio: string | null;
+  locale: "sq" | "mk" | "en";
+  activitySlugs: string[];
+};
+
 export class ApiError extends Error {
   constructor(
     message: string,
@@ -149,6 +159,15 @@ async function authorizedRequest<T>(
 
 export async function fetchActivities(locale: string): Promise<Activity[]> {
   return publicRequest(`/v1/activities?locale=${encodeURIComponent(locale)}`);
+}
+
+export async function searchPlayers(
+  query: string,
+  activitySlug?: string,
+): Promise<PublicPlayer[]> {
+  const params = new URLSearchParams({ q: query });
+  if (activitySlug) params.set("activity", activitySlug);
+  return authorizedRequest(`/v1/players/search?${params.toString()}`);
 }
 
 export async function register(input: {
