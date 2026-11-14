@@ -2,6 +2,7 @@ package app.ekipa.api.profile;
 
 import app.ekipa.api.security.AuthPrincipal;
 import jakarta.validation.Valid;
+import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
@@ -19,15 +20,20 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/v1")
 public class SocialGraphController {
     private final SocialGraphService socialGraphService;
+    private final UserRateLimitService rateLimitService;
 
-    public SocialGraphController(SocialGraphService socialGraphService) {
+    public SocialGraphController(
+            SocialGraphService socialGraphService,
+            UserRateLimitService rateLimitService) {
         this.socialGraphService = socialGraphService;
+        this.rateLimitService = rateLimitService;
     }
 
     @PostMapping("/friends/requests")
     public FriendRequestResponse sendFriendRequest(
             @AuthenticationPrincipal AuthPrincipal principal,
             @Valid @RequestBody UserIdRequest request) {
+        rateLimitService.consume(principal.userId(), "friend-request", 10, Duration.ofHours(1));
         return socialGraphService.sendRequest(principal.userId(), request.userId());
     }
 

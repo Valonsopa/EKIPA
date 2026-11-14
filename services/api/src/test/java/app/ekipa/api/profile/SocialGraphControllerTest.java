@@ -173,6 +173,28 @@ class SocialGraphControllerTest {
     }
 
     @Test
+    void friendRequestSendingIsRateLimitedPerAuthenticatedUser() throws Exception {
+        String unique = UUID.randomUUID().toString().replace("-", "").substring(0, 8);
+        TestUser requester = verifiedUser("rlsender" + unique);
+        TestUser recipient = verifiedUser("rltarget" + unique);
+        String request = "{\"userId\":\"" + recipient.registration().userId() + "\"}";
+
+        for (int attempt = 0; attempt < 10; attempt++) {
+            mockMvc.perform(post("/v1/friends/requests")
+                            .header("Authorization", bearer(requester.tokens()))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(request))
+                    .andExpect(status().isOk());
+        }
+
+        mockMvc.perform(post("/v1/friends/requests")
+                        .header("Authorization", bearer(requester.tokens()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(request))
+                .andExpect(status().isTooManyRequests());
+    }
+
+    @Test
     void pendingRequestsCanBeCancelledDeclinedAndSentAgain() throws Exception {
         TestUser requester = verifiedUser("sender");
         TestUser recipient = verifiedUser("receiver");

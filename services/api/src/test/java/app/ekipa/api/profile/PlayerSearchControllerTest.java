@@ -52,6 +52,22 @@ class PlayerSearchControllerTest {
     }
 
     @Test
+    void searchIsRateLimitedPerAuthenticatedUser() throws Exception {
+        TokenResponse tokens = verifiedPlayer("limited_" + UUID.randomUUID().toString().substring(0, 8), "Player");
+        for (int attempt = 0; attempt < 30; attempt++) {
+            mockMvc.perform(get("/v1/players/search")
+                            .param("q", "player")
+                            .header("Authorization", bearer(tokens)))
+                    .andExpect(status().isOk());
+        }
+
+        mockMvc.perform(get("/v1/players/search")
+                        .param("q", "player")
+                        .header("Authorization", bearer(tokens)))
+                .andExpect(status().isTooManyRequests());
+    }
+
+    @Test
     void searchReturnsOnlyVerifiedPublicProfilesAndNeverExposesAccountData() throws Exception {
         String query = "seek" + UUID.randomUUID().toString().replace("-", "").substring(0, 8);
         TokenResponse publicPlayer = verifiedPlayer(

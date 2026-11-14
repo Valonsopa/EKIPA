@@ -378,6 +378,8 @@ paths:
           description: Query is shorter than 2 or longer than 50 characters
         "401":
           description: Authentication required
+        "429":
+          description: The authenticated user exceeded the search request limit
   /v1/friends/requests:
     get:
       summary: List incoming and outgoing pending friend requests
@@ -422,6 +424,8 @@ paths:
           description: User is unavailable or blocked
         "409":
           description: Conflicting pending request or existing friendship
+        "429":
+          description: The authenticated user exceeded the friend-request limit
   /v1/friends/requests/{userId}:
     delete:
       summary: Cancel an outgoing pending request
