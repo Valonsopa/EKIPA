@@ -380,6 +380,111 @@ paths:
           description: Authentication required
         "429":
           description: The authenticated user exceeded the search request limit
+  /v1/availability:
+    get:
+      summary: List own posts and visible active availability posts
+      description: Requires authentication. Results include the authenticated user's posts in any state and public or accepted-friend posts that have not expired; private posts are owner-only. Expired posts are closed and excluded from discovery.
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: activity
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Up to 50 availability posts visible to the authenticated user
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AvailabilityPost"
+        "401":
+          description: Authentication required
+    post:
+      summary: Create an individual availability post
+      description: Only PLAYER_LFG and INDIVIDUAL_LTP are currently supported. The activity must be selected on the player's profile; expiry must be 15 minutes to 7 days in the future.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [activitySlug, mode, visibility, expiresAt]
+              properties:
+                activitySlug:
+                  type: string
+                mode:
+                  type: string
+                  enum: [PLAYER_LFG, INDIVIDUAL_LTP]
+                message:
+                  type: [string, "null"]
+                  maxLength: 280
+                visibility:
+                  type: string
+                  enum: [PUBLIC, FRIENDS, PRIVATE]
+                expiresAt:
+                  type: string
+                  format: date-time
+      responses:
+        "201":
+          description: Created availability post
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AvailabilityPost"
+        "401":
+          description: Authentication required
+        "422":
+          description: Activity is not selected or expiry is outside the allowed range
+  /v1/availability/{id}:
+    patch:
+      summary: Update or close an owned availability post
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              properties:
+                message:
+                  type: [string, "null"]
+                  maxLength: 280
+                visibility:
+                  type: string
+                  enum: [PUBLIC, FRIENDS, PRIVATE]
+                expiresAt:
+                  type: string
+                  format: date-time
+                status:
+                  type: string
+                  enum: [OPEN, CLOSED]
+      responses:
+        "200":
+          description: Updated availability post
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AvailabilityPost"
+        "404":
+          description: Post is not owned by the authenticated user
+        "409":
+          description: Expired posts cannot be modified
+        "422":
+          description: Invalid expiry or status
   /v1/friends/requests:
     get:
       summary: List incoming and outgoing pending friend requests
@@ -685,5 +790,38 @@ components:
         incoming:
           type: boolean
         updatedAt:
+          type: string
+          format: date-time
+    AvailabilityPost:
+      type: object
+      required: [id, userId, username, displayName, activitySlug, mode, visibility, status, expiresAt, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        userId:
+          type: string
+          format: uuid
+        username:
+          type: string
+        displayName:
+          type: string
+        activitySlug:
+          type: string
+        mode:
+          type: string
+          enum: [PLAYER_LFG, INDIVIDUAL_LTP]
+        message:
+          type: [string, "null"]
+        visibility:
+          type: string
+          enum: [PUBLIC, FRIENDS, PRIVATE]
+        status:
+          type: string
+          enum: [OPEN, CLOSED, EXPIRED]
+        expiresAt:
+          type: string
+          format: date-time
+        createdAt:
           type: string
           format: date-time

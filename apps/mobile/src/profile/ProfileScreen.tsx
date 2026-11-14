@@ -10,14 +10,17 @@ import {
   View,
 } from "react-native";
 import { getCopy, type Locale } from "@ekipa/i18n";
-import type { Activity, FriendRequest, Profile, SocialUser } from "../api";
+import type { Activity, AvailabilityPost, FriendRequest, Profile, SocialUser } from "../api";
 import {
   acceptFriendRequest,
+  closeAvailability,
+  createAvailability,
   blockUser,
   cancelFriendRequest,
   declineFriendRequest,
   getMyProfile,
   listBlockedUsers,
+  listAvailability,
   listFriendRequests,
   listFriends,
   logout,
@@ -50,12 +53,21 @@ export function ProfileScreen({ locale, activities, onLoggedOut, onSearch, onLoc
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [socialLoading, setSocialLoading] = useState(true);
+  const [availabilityLoading, setAvailabilityLoading] = useState(true);
   const [socialBusy, setSocialBusy] = useState("");
   const [friendRequests, setFriendRequests] = useState<FriendRequest[]>([]);
   const [friends, setFriends] = useState<SocialUser[]>([]);
   const [blockedUsers, setBlockedUsers] = useState<SocialUser[]>([]);
+  const [availabilityPosts, setAvailabilityPosts] = useState<AvailabilityPost[]>([]);
+  const [availabilityActivity, setAvailabilityActivity] = useState("");
+  const [availabilityMode, setAvailabilityMode] = useState<AvailabilityPost["mode"]>("INDIVIDUAL_LTP");
+  const [availabilityVisibility, setAvailabilityVisibility] =
+    useState<AvailabilityPost["visibility"]>("PUBLIC");
+  const [availabilityMessage, setAvailabilityMessage] = useState("");
+  const [availabilityBusy, setAvailabilityBusy] = useState(false);
   const [error, setError] = useState("");
   const [socialError, setSocialError] = useState("");
+  const [availabilityError, setAvailabilityError] = useState("");
   const [notice, setNotice] = useState("");
 
   async function loadProfile() {
@@ -69,6 +81,7 @@ export function ProfileScreen({ locale, activities, onLoggedOut, onSearch, onLoc
       setBio(result.bio ?? "");
       setVisibility(result.visibility);
       setSelectedActivities(result.activitySlugs);
+      setAvailabilityActivity(result.activitySlugs[0] ?? "");
       onLocaleChange(result.locale);
     } catch (reason) {
       if (reason instanceof SessionExpiredError) {
@@ -102,10 +115,27 @@ export function ProfileScreen({ locale, activities, onLoggedOut, onSearch, onLoc
     }
   }
 
+  async function loadAvailability() {
+    setAvailabilityLoading(true);
+    setAvailabilityError("");
+    try {
+      setAvailabilityPosts(await listAvailability());
+    } catch (reason) {
+      if (reason instanceof SessionExpiredError) {
+        onLoggedOut();
+      } else {
+        setAvailabilityError(copy.availabilityError);
+      }
+    } finally {
+      setAvailabilityLoading(false);
+    }
+  }
+
   useEffect(() => {
     void (async () => {
       await loadProfile();
       await loadSocialGraph();
+      await loadAvailability();
     })();
   }, []);
 
@@ -150,6 +180,51 @@ export function ProfileScreen({ locale, activities, onLoggedOut, onSearch, onLoc
     ]);
   }
 
+  async function publishAvailability() {
+    setAvailabilityBusy(true);
+    setAvailabilityError("");
+    setNotice("");
+    try {
+      await createAvailability({
+        activitySlug: availabilityActivity,
+        mode: availabilityMode,
+        message: availabilityMessage,
+        visibility: availabilityVisibility,
+        expiresAt: new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString(),
+      });
+      setAvailabilityMessage("");
+      setNotice(copy.availabilityCreated);
+      await loadAvailability();
+    } catch (reason) {
+      if (reason instanceof SessionExpiredError) {
+        onLoggedOut();
+      } else {
+        setAvailabilityError(copy.availabilityError);
+      }
+    } finally {
+      setAvailabilityBusy(false);
+    }
+  }
+
+  async function closeAvailabilityPost(postId: string) {
+    setAvailabilityBusy(true);
+    setAvailabilityError("");
+    setNotice("");
+    try {
+      await closeAvailability(postId);
+      setNotice(copy.availabilityClosed);
+      await loadAvailability();
+    } catch (reason) {
+      if (reason instanceof SessionExpiredError) {
+        onLoggedOut();
+      } else {
+        setAvailabilityError(copy.availabilityError);
+      }
+    } finally {
+      setAvailabilityBusy(false);
+    }
+  }
+
   async function saveProfile() {
     setBusy(true);
     setError("");
@@ -182,6 +257,10 @@ export function ProfileScreen({ locale, activities, onLoggedOut, onSearch, onLoc
     try {
       const result = await updateMyActivities(selectedActivities);
       setProfile(result);
+      setSelectedActivities(result.activitySlugs);
+      if (!result.activitySlugs.includes(availabilityActivity)) {
+        setAvailabilityActivity(result.activitySlugs[0] ?? "");
+      }
       setNotice(copy.saveSuccess);
     } catch (reason) {
       if (reason instanceof SessionExpiredError) {
@@ -320,6 +399,90 @@ export function ProfileScreen({ locale, activities, onLoggedOut, onSearch, onLoc
         ))}
       </View>
       <ActionButton label={busy ? copy.loading : copy.saveSports} onPress={() => void saveActivities()} disabled={busy} />
+
+      <Text style={styles.label}>{copy.availabilityTitle}</Text>
+      {selectedActivities.length === 0 ? (
+        <Text style={styles.bodyText}>{copy.noAvailableActivities}</Text>
+      ) : (
+        <>
+          <View style={styles.optionRow}>
+            {activities.filter((activity) => selectedActivities.includes(activity.slug)).map((activity) => (
+              <OptionButton
+                key={activity.slug}
+                label={activity.name}
+                selected={availabilityActivity === activity.slug}
+                onPress={() => setAvailabilityActivity(activity.slug)}
+              />
+            ))}
+          </View>
+          <View style={styles.optionRow}>
+            <OptionButton
+              label={copy.availabilityLtp}
+              selected={availabilityMode === "INDIVIDUAL_LTP"}
+              onPress={() => setAvailabilityMode("INDIVIDUAL_LTP")}
+            />
+            <OptionButton
+              label={copy.availabilityLfg}
+              selected={availabilityMode === "PLAYER_LFG"}
+              onPress={() => setAvailabilityMode("PLAYER_LFG")}
+            />
+          </View>
+          <TextInput
+            maxLength={280}
+            onChangeText={setAvailabilityMessage}
+            placeholder={copy.availabilityMessagePlaceholder}
+            placeholderTextColor="#72796b"
+            style={styles.input}
+            value={availabilityMessage}
+          />
+          <View style={styles.optionRow}>
+            {VISIBILITIES.map((item) => (
+              <OptionButton
+                key={item}
+                label={item === "PUBLIC" ? copy.public : item === "FRIENDS" ? copy.friendsOnly : copy.private}
+                selected={availabilityVisibility === item}
+                onPress={() => setAvailabilityVisibility(item)}
+              />
+            ))}
+          </View>
+          <ActionButton
+            label={availabilityBusy ? copy.loading : copy.postAvailability}
+            onPress={() => void publishAvailability()}
+            disabled={availabilityBusy || !availabilityActivity}
+          />
+        </>
+      )}
+      {availabilityLoading ? <ActivityIndicator color="#c7f36b" /> : null}
+      {!availabilityLoading && availabilityPosts.length === 0
+        ? <Text style={styles.bodyText}>{copy.noAvailabilityPosts}</Text>
+        : null}
+      {availabilityPosts.map((post) => {
+        const activityName = activities.find((activity) => activity.slug === post.activitySlug)?.name
+          ?? post.activitySlug;
+        return (
+          <View key={post.id} style={styles.socialCard}>
+            <Text style={styles.socialName}>{post.displayName} · {activityName}</Text>
+            <Text style={styles.socialUsername}>
+              {post.mode === "PLAYER_LFG" ? copy.availabilityLfg : copy.availabilityLtp} · {post.status}
+            </Text>
+            {post.message ? <Text style={styles.bodyText}>{post.message}</Text> : null}
+            <Text style={styles.socialUsername}>
+              {copy.expiresAt}: {new Date(post.expiresAt).toLocaleString(locale)}
+            </Text>
+            {post.userId === profile.id && post.status === "OPEN" ? (
+              <OptionButton
+                label={copy.closeAvailability}
+                selected={false}
+                disabled={availabilityBusy}
+                onPress={() => void closeAvailabilityPost(post.id)}
+              />
+            ) : null}
+          </View>
+        );
+      })}
+      {availabilityError ? (
+        <Text accessibilityLiveRegion="polite" style={styles.error}>{availabilityError}</Text>
+      ) : null}
 
       <Text style={styles.label}>{copy.friendsTitle}</Text>
       {socialLoading ? (

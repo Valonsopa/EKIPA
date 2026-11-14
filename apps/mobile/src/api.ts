@@ -57,6 +57,20 @@ export type SocialUser = {
   displayName: string;
 };
 
+export type AvailabilityPost = {
+  id: string;
+  userId: string;
+  username: string;
+  displayName: string;
+  activitySlug: string;
+  mode: "PLAYER_LFG" | "INDIVIDUAL_LTP";
+  message: string | null;
+  visibility: "PUBLIC" | "FRIENDS" | "PRIVATE";
+  status: "OPEN" | "CLOSED" | "EXPIRED";
+  expiresAt: string;
+  createdAt: string;
+};
+
 export class ApiError extends Error {
   constructor(
     message: string,
@@ -238,6 +252,31 @@ export async function blockUser(userId: string): Promise<void> {
 export async function unblockUser(userId: string): Promise<void> {
   await authorizedRequest<void>(`/v1/blocks/${encodeURIComponent(userId)}`, {
     method: "DELETE",
+  });
+}
+
+export async function listAvailability(activitySlug?: string): Promise<AvailabilityPost[]> {
+  const query = activitySlug ? `?activity=${encodeURIComponent(activitySlug)}` : "";
+  return authorizedRequest<AvailabilityPost[]>(`/v1/availability${query}`);
+}
+
+export async function createAvailability(input: {
+  activitySlug: string;
+  mode: AvailabilityPost["mode"];
+  message: string;
+  visibility: AvailabilityPost["visibility"];
+  expiresAt: string;
+}): Promise<AvailabilityPost> {
+  return authorizedRequest<AvailabilityPost>("/v1/availability", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export async function closeAvailability(id: string): Promise<AvailabilityPost> {
+  return authorizedRequest<AvailabilityPost>(`/v1/availability/${encodeURIComponent(id)}`, {
+    method: "PATCH",
+    body: JSON.stringify({ status: "CLOSED" }),
   });
 }
 
