@@ -4,14 +4,15 @@ This checklist is the persistent progress record for the product specification i
 
 ## Current checkpoint
 
-**Stage A — Foundation: in progress.** The first executable vertical is the activity catalog:
+**Stage A — Foundation: in progress.** The activity catalog and a development-only account/profile vertical are implemented:
 
-- Implemented: monorepo baseline, Spring Boot REST API, PostgreSQL/Flyway catalog schema and seed data, localized `/v1/activities` endpoints, Expo activity catalog screen, shared sq/mk/en interface copy, OpenAPI contract, local database compose file, and CI jobs.
-- Validation: API `mvn verify` passes (4 integration tests); mobile TypeScript check and Android JavaScript bundle export pass; the Flyway migration and seed data run in the test database.
-- Not implemented yet: registration/login/OTP, sessions, player profiles, profile editing, activity enrollment per player, complete API authorization, admin app, and deployment.
+- Implemented: monorepo baseline; Spring Boot REST API; PostgreSQL/Flyway catalog, identity, profile, activity-selection, session, and password-reset schemas; localized catalog endpoints; email registration/verification and mock-backed password reset in development; login, opaque access/refresh tokens, refresh rotation, logout and session revocation; private profile editing and multi-activity selection; Expo catalog/auth/profile screens; secure OS token storage; sq/mk/en interface copy; OpenAPI contract; local database compose file; and CI jobs.
+- Validation: API `mvn verify` passes (13 integration tests); mobile TypeScript check and Android JavaScript bundle export pass; OpenAPI YAML parses and Flyway migrations run in the test database.
+- Not implemented yet: real email delivery, phone OTP, public profile/discovery and enforcement of public profile visibility, activity-specific positions/levels/ratings, admin app, and deployment.
 - Integrations requiring credentials or legal approval are not represented as working integrations.
 - Environment limitation: Docker is not installed here, so the PostgreSQL compose service was not started; API integration tests use H2 in PostgreSQL compatibility mode. Android bundle export is not a signed store build.
 - Dependency note: `npm audit --omit=dev` reports three moderate transitive `minimatch` advisories under Expo tooling; the available automatic fix requires a breaking Expo downgrade, so it was not applied.
+- Email verification uses a one-time development mock code visible only in the `dev`/`test` profiles. The default profile is `prod`, where database connection settings are required and registration fails closed with HTTP 503 until a real email provider is configured.
 
 ## Roadmap
 
@@ -47,7 +48,7 @@ This checklist is the persistent progress record for the product specification i
 - [ ] **AC-17** A referee not assigned to a fixture receives HTTP 403 on score submission.
 - [ ] **AC-18** A no-show report without match participation is rejected.
 - [ ] **AC-19** Reports require review and allow response/appeal; one report causes no automatic ban.
-- [ ] **AC-20** Profile editing rejects changes to protected rank and verification data.
+- [x] **AC-20** Profile editing rejects changes to protected rank and verification data.
 - [ ] **AC-21** Steam linking uses official OpenID and never requests a Steam password.
 - [ ] **AC-22** Unavailable FACEIT data is shown as unavailable/stale, never invented.
 - [ ] **AC-23** Identity verification stays disabled in production without legal/provider approval.

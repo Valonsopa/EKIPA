@@ -1,4 +1,6 @@
 spring:
+  profiles:
+    default: prod
   application:
     name: ekipa-api
   datasource:
@@ -7,5 +9,13 @@ spring:
     password: ${DATABASE_PASSWORD:ekipa}
   flyway:
     enabled: true
+  jackson:
+    deserialization:
+      fail-on-unknown-properties: true
 server:
   port: ${PORT:8080}
+app:
+  auth:
+    access-token-minutes: 15
+    refresh-token-days: 30
+    verification-code-minutes: 15

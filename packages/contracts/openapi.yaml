@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: EKIPA API
   version: 0.1.0
-  description: Public activity catalog API for the EKIPA Stage A vertical.
+  description: Activity catalog and account/profile APIs for the EKIPA Stage A vertical.
 servers:
   - url: http://localhost:8080
 paths:
@@ -53,7 +53,304 @@ paths:
           description: Unsupported locale
         "404":
           description: Activity not found
+  /v1/auth/register:
+    post:
+      summary: Register an 18+ pilot account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password, username, displayName, locale, ageConfirmed]
+              properties:
+                email:
+                  type: string
+                  format: email
+                password:
+                  type: string
+                  minLength: 12
+                  maxLength: 72
+                username:
+                  type: string
+                  pattern: "^[A-Za-z0-9_]{3,30}$"
+                displayName:
+                  type: string
+                  maxLength: 80
+                locale:
+                  type: string
+                  enum: [sq, mk, en]
+                ageConfirmed:
+                  type: boolean
+      responses:
+        "201":
+          description: Account created and email verification required
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [userId, email, verificationRequired]
+                properties:
+                  userId:
+                    type: string
+                    format: uuid
+                  email:
+                    type: string
+                  verificationRequired:
+                    type: boolean
+                  debugVerificationCode:
+                    type: string
+                    description: Present only with the development/test mock email adapter.
+        "409":
+          description: Email or username already in use
+        "503":
+          description: Email delivery provider is not configured
+  /v1/auth/verify-email:
+    post:
+      summary: Verify an email with its one-time code
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, code]
+              properties:
+                email:
+                  type: string
+                  format: email
+                code:
+                  type: string
+                  pattern: "^[0-9]{6}$"
+      responses:
+        "200":
+          description: Email verified
+        "400":
+          description: Invalid, expired, or locked verification code
+  /v1/auth/forgot-password:
+    post:
+      summary: Request a password reset email without disclosing account existence
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email:
+                  type: string
+                  format: email
+      responses:
+        "202":
+          description: Request accepted; unknown and unverified accounts receive the same response
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [accepted]
+                properties:
+                  accepted:
+                    type: boolean
+                  debugVerificationCode:
+                    type: string
+                    description: Present only with the development/test mock email adapter.
+        "503":
+          description: Email delivery provider is not configured
+  /v1/auth/reset-password:
+    post:
+      summary: Reset a password using its one-time email code
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, code, newPassword]
+              properties:
+                email:
+                  type: string
+                  format: email
+                code:
+                  type: string
+                  pattern: "^[0-9]{6}$"
+                newPassword:
+                  type: string
+                  minLength: 12
+                  maxLength: 72
+      responses:
+        "204":
+          description: Password changed and all existing sessions revoked
+        "400":
+          description: Invalid, expired, or locked reset code
+  /v1/auth/login:
+    post:
+      summary: Create a device session for a verified user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email:
+                  type: string
+                  format: email
+                password:
+                  type: string
+                  maxLength: 72
+      responses:
+        "200":
+          description: Opaque access and refresh tokens
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionTokens"
+        "401":
+          description: Invalid credentials
+        "403":
+          description: Email verification required
+  /v1/auth/refresh:
+    post:
+      summary: Rotate a refresh token and its access token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refreshToken]
+              properties:
+                refreshToken:
+                  type: string
+      responses:
+        "200":
+          description: Rotated session tokens
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionTokens"
+        "401":
+          description: Invalid, expired, or already used refresh token
+  /v1/auth/logout:
+    post:
+      summary: Revoke the current device session
+      security:
+        - bearerAuth: []
+      responses:
+        "204":
+          description: Session revoked
+        "401":
+          description: Authentication required
+  /v1/me/profile:
+    get:
+      summary: Get the authenticated user's profile
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Private view of the current user's profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Profile"
+        "401":
+          description: Authentication required
+    patch:
+      summary: Update editable profile fields only
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                displayName:
+                  type: string
+                  maxLength: 80
+                city:
+                  type: string
+                  maxLength: 120
+                bio:
+                  type: string
+                  maxLength: 280
+                locale:
+                  type: string
+                  enum: [sq, mk, en]
+                visibility:
+                  type: string
+                  enum: [PUBLIC, FRIENDS, PRIVATE]
+      responses:
+        "200":
+          description: Updated profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Profile"
+        "400":
+          description: Invalid or protected field supplied
+        "401":
+          description: Authentication required
+  /v1/me/activities:
+    put:
+      summary: Replace the authenticated user's activity selections
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [activitySlugs]
+              properties:
+                activitySlugs:
+                  type: array
+                  maxItems: 10
+                  items:
+                    type: string
+      responses:
+        "200":
+          description: Updated profile and selected activities
+        "401":
+          description: Authentication required
+        "422":
+          description: Unknown or duplicate activity
+  /v1/me/sessions:
+    get:
+      summary: List the current user's active device sessions
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Active sessions without credential material
+        "401":
+          description: Authentication required
+  /v1/me/sessions/{sessionId}:
+    delete:
+      summary: Revoke one of the current user's device sessions
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: sessionId
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Session revoked
+        "404":
+          description: Session not found
 components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
   schemas:
     Activity:
       type: object
@@ -81,3 +378,49 @@ components:
           type: string
         name:
           type: string
+    SessionTokens:
+      type: object
+      required: [sessionId, accessToken, refreshToken, accessExpiresAt, refreshExpiresAt]
+      properties:
+        sessionId:
+          type: string
+          format: uuid
+        accessToken:
+          type: string
+          description: Opaque bearer credential. Store only in OS secure storage.
+        refreshToken:
+          type: string
+          description: Rotating refresh credential. Store only in OS secure storage.
+        accessExpiresAt:
+          type: string
+          format: date-time
+        refreshExpiresAt:
+          type: string
+          format: date-time
+    Profile:
+      type: object
+      required: [id, username, displayName, locale, visibility, emailVerified, activitySlugs]
+      properties:
+        id:
+          type: string
+          format: uuid
+        username:
+          type: string
+        displayName:
+          type: string
+        city:
+          type: [string, "null"]
+        bio:
+          type: [string, "null"]
+        locale:
+          type: string
+          enum: [sq, mk, en]
+        visibility:
+          type: string
+          enum: [PUBLIC, FRIENDS, PRIVATE]
+        emailVerified:
+          type: boolean
+        activitySlugs:
+          type: array
+          items:
+            type: string

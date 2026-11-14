@@ -9,22 +9,15 @@ import {
   View,
 } from "react-native";
 import { getCopy, type Locale } from "@ekipa/i18n";
+import { AuthScreen } from "./src/auth/AuthScreen";
+import {
+  clearSession,
+  fetchActivities,
+  readSession,
+  type Activity,
+} from "./src/api";
+import { ProfileScreen } from "./src/profile/ProfileScreen";
 
-type ActivityFormat = {
-  code: string;
-  name: string;
-};
-
-type Activity = {
-  slug: string;
-  name: string;
-  description: string;
-  iconKey: string;
-  pilot: boolean;
-  formats: ActivityFormat[];
-};
-
-const API_URL = process.env.EXPO_PUBLIC_API_URL ?? "http://localhost:8080";
 const LOCALES: Locale[] = ["sq", "mk", "en"];
 
 function getDeviceLocale(): Locale {
@@ -39,18 +32,17 @@ export default function App() {
   const [activities, setActivities] = useState<Activity[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
+  const [screen, setScreen] = useState<"home" | "auth" | "profile">("home");
+  const [authMode, setAuthMode] = useState<"login" | "register">("login");
+  const [sessionChecking, setSessionChecking] = useState(true);
+  const [sessionStorageError, setSessionStorageError] = useState(false);
   const copy = getCopy(locale);
 
   async function loadActivities(selectedLocale: Locale) {
     setLoading(true);
     setError(false);
     try {
-      const response = await fetch(
-        `${API_URL}/v1/activities?locale=${selectedLocale}`,
-      );
-      if (!response.ok) throw new Error(`Catalog request failed: ${response.status}`);
-      const result: Activity[] = await response.json();
-      setActivities(result);
+      setActivities(await fetchActivities(selectedLocale));
     } catch {
       setError(true);
     } finally {
@@ -61,6 +53,62 @@ export default function App() {
   useEffect(() => {
     void loadActivities(locale);
   }, [locale]);
+
+  useEffect(() => {
+    let active = true;
+    async function restoreSession() {
+      try {
+        const session = await readSession();
+        if (active && session) setScreen("profile");
+      } catch {
+        if (active) setSessionStorageError(true);
+      } finally {
+        if (active) setSessionChecking(false);
+      }
+    }
+    void restoreSession();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  async function returnHome() {
+    try {
+      await clearSession();
+    } catch {
+      setSessionStorageError(true);
+    }
+    setScreen("home");
+  }
+
+  if (sessionChecking) {
+    return (
+      <View style={styles.sessionLoading}>
+        <StatusBar style="light" />
+        <Text style={styles.wordmark}>EKIPA</Text>
+      </View>
+    );
+  }
+  if (screen === "auth") {
+    return (
+      <AuthScreen
+        locale={locale}
+        initialMode={authMode}
+        onAuthenticated={() => setScreen("profile")}
+        onClose={() => setScreen("home")}
+      />
+    );
+  }
+  if (screen === "profile") {
+    return (
+      <ProfileScreen
+        locale={locale}
+        activities={activities}
+        onLoggedOut={() => void returnHome()}
+        onLocaleChange={setLocale}
+      />
+    );
+  }
 
   return (
     <View style={styles.screen}>
@@ -98,6 +146,33 @@ export default function App() {
           <Text style={styles.eyebrow}>{copy.homeEyebrow}</Text>
           <Text style={styles.title}>{copy.homeTitle}</Text>
           <Text style={styles.subtitle}>{copy.homeSubtitle}</Text>
+          <View style={styles.authActions}>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => {
+                setAuthMode("login");
+                setScreen("auth");
+              }}
+              style={styles.authButton}
+            >
+              <Text style={styles.authButtonText}>{copy.signIn}</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => {
+                setAuthMode("register");
+                setScreen("auth");
+              }}
+              style={styles.authButtonPrimary}
+            >
+              <Text style={styles.authButtonPrimaryText}>{copy.signUp}</Text>
+            </Pressable>
+          </View>
+          {sessionStorageError ? (
+            <Text accessibilityLiveRegion="polite" style={styles.sessionError}>
+              {copy.authError}
+            </Text>
+          ) : null}
         </View>
 
         <View style={styles.sectionHeading}>
@@ -162,6 +237,12 @@ export default function App() {
 }
 
 const styles = StyleSheet.create({
+  sessionLoading: {
+    flex: 1,
+    backgroundColor: "#11140f",
+    alignItems: "center",
+    justifyContent: "center",
+  },
   screen: { flex: 1, backgroundColor: "#11140f" },
   content: { paddingHorizontal: 22, paddingTop: 58, paddingBottom: 36 },
   topBar: {
@@ -184,6 +265,12 @@ const styles = StyleSheet.create({
   eyebrow: { color: "#c7f36b", fontSize: 12, fontWeight: "800", letterSpacing: 2 },
   title: { color: "#f4f6ed", fontSize: 42, fontWeight: "800", lineHeight: 48, marginTop: 12 },
   subtitle: { color: "#aeb4a3", fontSize: 16, lineHeight: 24, marginTop: 14, maxWidth: 340 },
+  authActions: { flexDirection: "row", gap: 10, marginTop: 22 },
+  authButton: { borderWidth: 1, borderColor: "#41483a", borderRadius: 12, paddingVertical: 11, paddingHorizontal: 17 },
+  authButtonText: { color: "#e5e9dd", fontSize: 13, fontWeight: "700" },
+  authButtonPrimary: { backgroundColor: "#c7f36b", borderRadius: 12, paddingVertical: 11, paddingHorizontal: 17 },
+  authButtonPrimaryText: { color: "#151a10", fontSize: 13, fontWeight: "800" },
+  sessionError: { color: "#ff9d8e", fontSize: 12, marginTop: 10 },
   sectionHeading: { marginBottom: 18 },
   sectionTitle: { color: "#f4f6ed", fontSize: 22, fontWeight: "700" },
   sectionCaption: { color: "#848b7c", fontSize: 13, marginTop: 5 },

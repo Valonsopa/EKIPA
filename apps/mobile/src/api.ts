@@ -1,0 +1,232 @@
+import * as SecureStore from "expo-secure-store";
+
+const API_URL = (process.env.EXPO_PUBLIC_API_URL ?? "http://localhost:8080").replace(/\/$/, "");
+const SESSION_KEY = "ekipa.session.v1";
+
+export type SessionTokens = {
+  sessionId: string;
+  accessToken: string;
+  refreshToken: string;
+  accessExpiresAt: string;
+  refreshExpiresAt: string;
+};
+
+export type Profile = {
+  id: string;
+  username: string;
+  displayName: string;
+  city: string | null;
+  bio: string | null;
+  locale: "sq" | "mk" | "en";
+  visibility: "PUBLIC" | "FRIENDS" | "PRIVATE";
+  emailVerified: boolean;
+  activitySlugs: string[];
+};
+
+export type Activity = {
+  slug: string;
+  name: string;
+  description: string;
+  iconKey: string;
+  pilot: boolean;
+  formats: { code: string; name: string }[];
+};
+
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
+
+export class SessionExpiredError extends ApiError {
+  constructor() {
+    super("Session expired", 401);
+    this.name = "SessionExpiredError";
+  }
+}
+
+export async function readSession(): Promise<SessionTokens | null> {
+  const serialized = await SecureStore.getItemAsync(SESSION_KEY);
+  if (!serialized) return null;
+  try {
+    const value: unknown = JSON.parse(serialized);
+    if (
+      typeof value === "object" &&
+      value !== null &&
+      "sessionId" in value &&
+      "accessToken" in value &&
+      "refreshToken" in value &&
+      "accessExpiresAt" in value &&
+      "refreshExpiresAt" in value &&
+      typeof value.sessionId === "string" &&
+      typeof value.accessToken === "string" &&
+      typeof value.refreshToken === "string" &&
+      typeof value.accessExpiresAt === "string" &&
+      typeof value.refreshExpiresAt === "string"
+    ) {
+      return value as SessionTokens;
+    }
+    await clearSession();
+    return null;
+  } catch {
+    await clearSession();
+    return null;
+  }
+}
+
+export async function saveSession(tokens: SessionTokens): Promise<void> {
+  await SecureStore.setItemAsync(SESSION_KEY, JSON.stringify(tokens));
+}
+
+export async function clearSession(): Promise<void> {
+  await SecureStore.deleteItemAsync(SESSION_KEY);
+}
+
+async function errorFrom(response: Response): Promise<ApiError> {
+  let detail = `Request failed (${response.status})`;
+  if (response.headers.get("content-type")?.includes("application/json")) {
+    const body = (await response.json()) as { detail?: string; title?: string };
+    detail = body.detail ?? body.title ?? detail;
+  }
+  return new ApiError(detail, response.status);
+}
+
+async function publicRequest<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(`${API_URL}${path}`, init);
+  if (!response.ok) throw await errorFrom(response);
+  return (await response.json()) as T;
+}
+
+async function refreshSession(refreshToken: string): Promise<SessionTokens> {
+  const response = await fetch(`${API_URL}/v1/auth/refresh`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ refreshToken }),
+  });
+  if (!response.ok) {
+    await clearSession();
+    throw new SessionExpiredError();
+  }
+  const tokens = (await response.json()) as SessionTokens;
+  await saveSession(tokens);
+  return tokens;
+}
+
+async function authorizedRequest<T>(
+  path: string,
+  init?: RequestInit,
+): Promise<T> {
+  const session = await readSession();
+  if (!session) throw new SessionExpiredError();
+
+  const send = (accessToken: string) =>
+    fetch(`${API_URL}${path}`, {
+      ...init,
+      headers: {
+        "Content-Type": "application/json",
+        ...init?.headers,
+        Authorization: `Bearer ${accessToken}`,
+      },
+    });
+
+  let response = await send(session.accessToken);
+  if (response.status === 401) {
+    const refreshed = await refreshSession(session.refreshToken);
+    response = await send(refreshed.accessToken);
+    if (response.status === 401) {
+      await clearSession();
+      throw new SessionExpiredError();
+    }
+  }
+  if (!response.ok) throw await errorFrom(response);
+  if (response.status === 204) return undefined as T;
+  return (await response.json()) as T;
+}
+
+export async function fetchActivities(locale: string): Promise<Activity[]> {
+  return publicRequest(`/v1/activities?locale=${encodeURIComponent(locale)}`);
+}
+
+export async function register(input: {
+  email: string;
+  password: string;
+  username: string;
+  displayName: string;
+  locale: string;
+  ageConfirmed: boolean;
+}): Promise<{ userId: string; email: string; verificationRequired: boolean; debugVerificationCode?: string }> {
+  return publicRequest("/v1/auth/register", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+}
+
+export async function verifyEmail(email: string, code: string): Promise<void> {
+  await publicRequest("/v1/auth/verify-email", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email, code }),
+  });
+}
+
+export async function requestPasswordReset(
+  email: string,
+): Promise<{ accepted: boolean; debugVerificationCode?: string }> {
+  return publicRequest("/v1/auth/forgot-password", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email }),
+  });
+}
+
+export async function resetPassword(
+  email: string,
+  code: string,
+  newPassword: string,
+): Promise<void> {
+  const response = await fetch(`${API_URL}/v1/auth/reset-password`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email, code, newPassword }),
+  });
+  if (!response.ok) throw await errorFrom(response);
+}
+
+export async function login(email: string, password: string): Promise<void> {
+  const tokens = await publicRequest<SessionTokens>("/v1/auth/login", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email, password }),
+  });
+  await saveSession(tokens);
+}
+
+export async function getMyProfile(): Promise<Profile> {
+  return authorizedRequest("/v1/me/profile");
+}
+
+export async function updateMyProfile(
+  input: Partial<Pick<Profile, "displayName" | "city" | "bio" | "locale" | "visibility">>,
+): Promise<Profile> {
+  return authorizedRequest("/v1/me/profile", {
+    method: "PATCH",
+    body: JSON.stringify(input),
+  });
+}
+
+export async function updateMyActivities(activitySlugs: string[]): Promise<Profile> {
+  return authorizedRequest("/v1/me/activities", {
+    method: "PUT",
+    body: JSON.stringify({ activitySlugs }),
+  });
+}
+
+export async function logout(): Promise<void> {
+  await authorizedRequest<void>("/v1/auth/logout", { method: "POST" });
+  await clearSession();
+}

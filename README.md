@@ -4,19 +4,21 @@ EKIPA is a multilingual sports and esports platform for North Macedonia. The pro
 
 ## Current checkpoint
 
-The first Stage A vertical is the activity catalog: a Spring Boot REST API backed by PostgreSQL/Flyway and an Expo mobile screen that loads and localizes the catalog in Albanian, Macedonian, or English. It includes Futboll and Counter-Strike 2 pilot flags; the other catalog activities are also available. Authentication, user profiles, and the later product stages are not implemented yet.
+The Stage A vertical includes the localized activity catalog and a basic email/password account flow: mock email verification and password reset in development, hashed passwords, opaque rotating sessions, private profile editing, multi-activity selection, and session revocation. Real email delivery is not configured; the production profile returns an explicit unavailable response until an email provider is integrated. Phone OTP, public player discovery, and later product stages are not implemented yet.
 
 ## Run locally
 
-Requirements: Java 21, Maven 3.9+, Node.js 20+, npm, and Docker Compose.
+Requirements: Java 21, Maven 3.9+, Node.js 24+, npm, and Docker Compose.
 
 1. Start PostgreSQL: `docker compose -f infra/docker-compose.yml up -d`.
-2. Start the API: `mvn -f services/api/pom.xml spring-boot:run`.
+2. Start the API in local development mode: `mvn -Dspring-boot.run.profiles=dev -f services/api/pom.xml spring-boot:run`.
 3. Check `http://localhost:8080/v1/activities?locale=sq`.
 4. Install mobile dependencies from the repository root with `npm install`.
 5. Start Expo with `npm run start --workspace @ekipa/mobile`. Set `EXPO_PUBLIC_API_URL` to an API URL reachable from the device (for an emulator, `localhost` may need to be replaced with the host's LAN address).
 
 The API uses Flyway to create and seed the catalog schema. Its tests use an isolated H2 database and do not require Docker.
+
+The local `dev` profile exposes a mock verification code in the registration response so the flow can be exercised without email credentials. Do not enable that profile in a deployed environment. The default `prod` profile requires explicit database connection settings and disables registration until a real email provider is configured. Tokens are stored in the mobile OS secure store; the API stores only token hashes.
 
 ## Repository layout
 
