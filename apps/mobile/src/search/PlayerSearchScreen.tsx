@@ -10,7 +10,7 @@ import {
 } from "react-native";
 import { getCopy, type Locale } from "@ekipa/i18n";
 import type { Activity, PublicPlayer } from "../api";
-import { searchPlayers, SessionExpiredError } from "../api";
+import { searchPlayers, sendFriendRequest, SessionExpiredError } from "../api";
 
 type Props = {
   locale: Locale;
@@ -31,6 +31,8 @@ export function PlayerSearchScreen({
   const [players, setPlayers] = useState<PublicPlayer[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [requestingUserId, setRequestingUserId] = useState<string | null>(null);
 
   async function submitSearch() {
     const trimmedQuery = query.trim();
@@ -53,6 +55,24 @@ export function PlayerSearchScreen({
       setError(copy.searchError);
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function addFriend(userId: string) {
+    setRequestingUserId(userId);
+    setError("");
+    setNotice("");
+    try {
+      await sendFriendRequest(userId);
+      setNotice(copy.friendRequestSent);
+    } catch (reason) {
+      if (reason instanceof SessionExpiredError) {
+        onSessionExpired();
+        return;
+      }
+      setError(copy.friendRequestError);
+    } finally {
+      setRequestingUserId(null);
     }
   }
 
@@ -108,6 +128,7 @@ export function PlayerSearchScreen({
           )}
         </Pressable>
         {error ? <Text accessibilityLiveRegion="polite" style={styles.error}>{error}</Text> : null}
+        {notice ? <Text accessibilityLiveRegion="polite" style={styles.notice}>{notice}</Text> : null}
         {players ? (
           players.length === 0 ? (
             <Text style={styles.empty}>{copy.noPlayersFound}</Text>
@@ -126,6 +147,17 @@ export function PlayerSearchScreen({
                         .join(" · ")}
                     </Text>
                   ) : null}
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityState={{ disabled: requestingUserId === player.id }}
+                    disabled={requestingUserId === player.id}
+                    onPress={() => void addFriend(player.id)}
+                    style={[styles.friendButton, requestingUserId === player.id && styles.disabled]}
+                  >
+                    <Text style={styles.friendButtonText}>
+                      {requestingUserId === player.id ? copy.loading : copy.addFriend}
+                    </Text>
+                  </Pressable>
                 </View>
               ))}
             </View>
@@ -185,6 +217,7 @@ const styles = StyleSheet.create({
   disabled: { opacity: 0.55 },
   submitText: { color: "#151a10", fontSize: 15, fontWeight: "800" },
   error: { color: "#ff9d8e", fontSize: 13, lineHeight: 19, marginTop: 15 },
+  notice: { color: "#c7f36b", fontSize: 13, lineHeight: 19, marginTop: 15 },
   empty: { color: "#aeb4a3", fontSize: 14, marginTop: 24, textAlign: "center" },
   results: { gap: 12, marginTop: 22 },
   playerCard: { backgroundColor: "#1d211a", borderColor: "#2b3125", borderWidth: 1, borderRadius: 16, padding: 16 },
@@ -192,4 +225,6 @@ const styles = StyleSheet.create({
   username: { color: "#c7f36b", fontSize: 13, marginTop: 3 },
   details: { color: "#aeb4a3", fontSize: 13, lineHeight: 19, marginTop: 8 },
   activities: { color: "#d0d5c7", fontSize: 12, marginTop: 10 },
+  friendButton: { alignSelf: "flex-start", backgroundColor: "#2d3820", borderRadius: 10, paddingHorizontal: 12, paddingVertical: 9, marginTop: 12 },
+  friendButtonText: { color: "#c7f36b", fontSize: 12, fontWeight: "800" },
 });

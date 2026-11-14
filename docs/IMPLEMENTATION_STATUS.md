@@ -7,9 +7,9 @@ This checklist is the persistent progress record for the product specification i
 **Stage A — Foundation: in progress.** The activity catalog and a development-only account/profile vertical are implemented. The first Stage B search slice is also underway:
 
 - Implemented: monorepo baseline; Spring Boot REST API; PostgreSQL/Flyway catalog, identity, profile, activity-selection, session, and password-reset schemas; localized catalog endpoints; email registration/verification and mock-backed password reset in development; login, opaque access/refresh tokens, refresh rotation, logout and session revocation; private profile editing and multi-activity selection; Expo catalog/auth/profile screens; secure OS token storage; sq/mk/en interface copy; OpenAPI contract; local database compose file; and CI jobs.
-- Validation: API `mvn verify` passes (15 integration tests); mobile TypeScript check and Android JavaScript bundle export pass; OpenAPI YAML parses and Flyway migrations run in the test database.
-- Not implemented yet: real email delivery, phone OTP, friend/block-aware visibility, discovery beyond players, activity-specific positions/levels/ratings, admin app, and deployment.
-- Stage B in progress: authenticated player search now filters to verified `PUBLIC` profiles and supports an activity filter; `FRIENDS` and `PRIVATE` profiles remain hidden until friendship authorization exists. Friends, blocks, invitations, Looking to Play, search rate-limits, and search across other entity types remain unimplemented.
+- Validation: API `mvn verify` passes (19 integration tests); mobile TypeScript check and Android JavaScript bundle export pass; OpenAPI YAML parses and Flyway migrations run in the test database.
+- Not implemented yet: real email delivery, phone OTP, discovery beyond players, activity-specific positions/levels/ratings, admin app, and deployment.
+- Stage B in progress: authenticated player search filters verified profiles by `PUBLIC`/accepted-friend visibility, activity, and reciprocal blocks. Friend requests (pending/accepted/declined/cancelled), symmetric friendships, unfriend, and block/unblock are implemented in the API. Mobile search is connected; request inbox/actions, rate-limits, invitations, Looking to Play, and search across other entity types remain open.
 - Integrations requiring credentials or legal approval are not represented as working integrations.
 - Environment limitation: Docker is not installed here, so the PostgreSQL compose service was not started; API integration tests use H2 in PostgreSQL compatibility mode. Android bundle export is not a signed store build.
 - Dependency note: `npm audit --omit=dev` reports three moderate transitive `minimatch` advisories under Expo tooling; the available automatic fix requires a breaking Expo downgrade, so it was not applied.
@@ -39,8 +39,8 @@ This checklist is the persistent progress record for the product specification i
 - [ ] **AC-07** Concurrent match joins cannot exceed capacity.
 - [ ] **AC-08** Leaving a match offers a time-limited place to the first eligible waitlisted player.
 - [ ] **AC-09** Search returns relevant activity, match, team, and player results without exposing private data. Player-only search is implemented; other entity types remain open.
-- [ ] **AC-10** Accepting a friend request creates one symmetric friendship.
-- [ ] **AC-11** Blocks prevent prohibited search, invitation, chat, and private-data access.
+- [x] **AC-10** Accepting a friend request creates one symmetric friendship.
+- [ ] **AC-11** Blocks prevent prohibited search, invitation, chat, and private-data access. Search, friendship requests, and existing friendships are covered; invitations and chat are not implemented.
 - [ ] **AC-12** Expired Looking-to-Play posts are excluded from matching.
 - [ ] **AC-13** Casual match results do not change ranked ratings.
 - [ ] **AC-14** A verified ranked result changes ratings at most once.

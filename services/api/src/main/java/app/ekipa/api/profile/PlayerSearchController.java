@@ -1,6 +1,8 @@
 package app.ekipa.api.profile;
 
+import app.ekipa.api.security.AuthPrincipal;
 import java.util.List;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -17,8 +19,9 @@ public class PlayerSearchController {
 
     @GetMapping("/search")
     public List<PlayerSearchResponse> search(
+            @AuthenticationPrincipal AuthPrincipal principal,
             @RequestParam("q") String query,
             @RequestParam(value = "activity", required = false) String activitySlug) {
-        return playerSearchService.search(query, activitySlug);
+        return playerSearchService.search(principal.userId(), query, activitySlug);
     }
 }

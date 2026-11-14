@@ -349,7 +349,7 @@ paths:
   /v1/players/search:
     get:
       summary: Search verified public player profiles
-      description: Requires authentication. FRIENDS and PRIVATE profiles are not returned; account email and verification state are never exposed.
+      description: Requires authentication. Public profiles are visible to signed-in users and FRIENDS profiles only to accepted friends; blocks hide both users from each other's results. Account email and verification state are never exposed.
       security:
         - bearerAuth: []
       parameters:
@@ -378,6 +378,181 @@ paths:
           description: Query is shorter than 2 or longer than 50 characters
         "401":
           description: Authentication required
+  /v1/friends/requests:
+    get:
+      summary: List incoming and outgoing pending friend requests
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Pending requests without account contact data
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/FriendRequest"
+        "401":
+          description: Authentication required
+    post:
+      summary: Send an idempotent friend request
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [userId]
+              properties:
+                userId:
+                  type: string
+                  format: uuid
+      responses:
+        "200":
+          description: Existing or newly created pending request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FriendRequest"
+        "400":
+          description: Self-request
+        "404":
+          description: User is unavailable or blocked
+        "409":
+          description: Conflicting pending request or existing friendship
+  /v1/friends/requests/{userId}:
+    delete:
+      summary: Cancel an outgoing pending request
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: userId
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Request cancelled
+        "404":
+          description: Pending request not found
+  /v1/friends:
+    get:
+      summary: List accepted friends
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Friend usernames and display names
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SocialUser"
+  /v1/friends/{userId}/accept:
+    post:
+      summary: Accept an incoming friend request
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: userId
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Symmetric friendship created
+        "404":
+          description: Pending request not found or blocked
+  /v1/friends/{userId}/decline:
+    post:
+      summary: Decline an incoming friend request
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: userId
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Request declined
+        "404":
+          description: Pending request not found
+  /v1/friends/{userId}:
+    delete:
+      summary: Remove an accepted friend
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: userId
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Friendship removed
+  /v1/blocks:
+    get:
+      summary: List users blocked by the current user
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Blocked user usernames and display names
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SocialUser"
+    post:
+      summary: Block a user and remove existing friendship or pending request
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [userId]
+              properties:
+                userId:
+                  type: string
+                  format: uuid
+      responses:
+        "204":
+          description: Block created
+        "400":
+          description: Cannot block yourself
+        "404":
+          description: User not found
+  /v1/blocks/{userId}:
+    delete:
+      summary: Unblock a user
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: userId
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: User unblocked
 components:
   securitySchemes:
     bearerAuth:
@@ -478,3 +653,33 @@ components:
           type: array
           items:
             type: string
+    SocialUser:
+      type: object
+      required: [id, username, displayName]
+      properties:
+        id:
+          type: string
+          format: uuid
+        username:
+          type: string
+        displayName:
+          type: string
+    FriendRequest:
+      type: object
+      required: [userId, username, displayName, status, incoming, updatedAt]
+      properties:
+        userId:
+          type: string
+          format: uuid
+        username:
+          type: string
+        displayName:
+          type: string
+        status:
+          type: string
+          enum: [PENDING]
+        incoming:
+          type: boolean
+        updatedAt:
+          type: string
+          format: date-time

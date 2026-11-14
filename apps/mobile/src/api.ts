@@ -42,6 +42,15 @@ export type PublicPlayer = {
   activitySlugs: string[];
 };
 
+export type FriendRequest = {
+  userId: string;
+  username: string;
+  displayName: string;
+  status: "PENDING";
+  incoming: boolean;
+  updatedAt: string;
+};
+
 export class ApiError extends Error {
   constructor(
     message: string,
@@ -167,7 +176,14 @@ export async function searchPlayers(
 ): Promise<PublicPlayer[]> {
   const params = new URLSearchParams({ q: query });
   if (activitySlug) params.set("activity", activitySlug);
-  return authorizedRequest(`/v1/players/search?${params.toString()}`);
+  return authorizedRequest<PublicPlayer[]>(`/v1/players/search?${params.toString()}`);
+}
+
+export async function sendFriendRequest(userId: string): Promise<FriendRequest> {
+  return authorizedRequest<FriendRequest>("/v1/friends/requests", {
+    method: "POST",
+    body: JSON.stringify({ userId }),
+  });
 }
 
 export async function register(input: {

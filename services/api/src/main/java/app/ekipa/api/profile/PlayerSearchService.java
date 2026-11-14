@@ -21,7 +21,7 @@ public class PlayerSearchService {
     }
 
     @Transactional(readOnly = true)
-    public List<PlayerSearchResponse> search(String query, String activitySlug) {
+    public List<PlayerSearchResponse> search(UUID searchingUserId, String query, String activitySlug) {
         String normalizedQuery = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
         if (normalizedQuery.length() < 2 || normalizedQuery.length() > 50) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Search query must be 2 to 50 characters");
@@ -34,7 +34,19 @@ public class PlayerSearchService {
                 FROM player_profiles p
                 JOIN users u ON u.id = p.user_id
                 WHERE u.email_verified = TRUE
-                    AND p.visibility = 'PUBLIC'
+                    AND (
+                        p.visibility = 'PUBLIC'
+                        OR (p.visibility = 'FRIENDS' AND EXISTS (
+                            SELECT 1 FROM friendships f
+                            WHERE (f.low_user_id = ? AND f.high_user_id = p.user_id)
+                                OR (f.high_user_id = ? AND f.low_user_id = p.user_id)
+                        ))
+                    )
+                    AND NOT EXISTS (
+                        SELECT 1 FROM user_blocks b
+                        WHERE (b.blocker_user_id = ? AND b.blocked_user_id = p.user_id)
+                            OR (b.blocker_user_id = p.user_id AND b.blocked_user_id = ?)
+                    )
                     AND (
                         POSITION(? IN LOWER(p.username)) > 0
                         OR POSITION(? IN LOWER(p.display_name)) > 0
@@ -59,6 +71,10 @@ public class PlayerSearchService {
                         resultSet.getString("city"),
                         resultSet.getString("bio"),
                         resultSet.getString("locale")),
+                searchingUserId,
+                searchingUserId,
+                searchingUserId,
+                searchingUserId,
                 normalizedQuery,
                 normalizedQuery,
                 normalizedActivity,
