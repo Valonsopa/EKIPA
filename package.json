@@ -1,0 +1,12 @@
+{
+  "name": "ekipa",
+  "private": true,
+  "workspaces": [
+    "apps/mobile",
+    "packages/i18n"
+  ],
+  "scripts": {
+    "start": "npm run start --workspace @ekipa/mobile",
+    "typecheck": "npm run typecheck --workspace @ekipa/mobile"
+  }
+}

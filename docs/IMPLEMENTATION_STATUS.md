@@ -1,0 +1,66 @@
+# EKIPA implementation status
+
+This checklist is the persistent progress record for the product specification in `EKIPA_Specifikimi_i_Plote_i_Produktit_dhe_Implementimit.docx`. A checked item means implemented and verified, not merely designed. External credentials, legal approvals, and partner access remain explicit gates.
+
+## Current checkpoint
+
+**Stage A — Foundation: in progress.** The first executable vertical is the activity catalog:
+
+- Implemented: monorepo baseline, Spring Boot REST API, PostgreSQL/Flyway catalog schema and seed data, localized `/v1/activities` endpoints, Expo activity catalog screen, shared sq/mk/en interface copy, OpenAPI contract, local database compose file, and CI jobs.
+- Validation: API `mvn verify` passes (4 integration tests); mobile TypeScript check and Android JavaScript bundle export pass; the Flyway migration and seed data run in the test database.
+- Not implemented yet: registration/login/OTP, sessions, player profiles, profile editing, activity enrollment per player, complete API authorization, admin app, and deployment.
+- Integrations requiring credentials or legal approval are not represented as working integrations.
+- Environment limitation: Docker is not installed here, so the PostgreSQL compose service was not started; API integration tests use H2 in PostgreSQL compatibility mode. Android bundle export is not a signed store build.
+- Dependency note: `npm audit --omit=dev` reports three moderate transitive `minimatch` advisories under Expo tooling; the available automatic fix requires a breaking Expo downgrade, so it was not applied.
+
+## Roadmap
+
+| Stage | Required delivery | Status / exit gate |
+|---|---|---|
+| A — Foundation | Monorepo, CI, auth, activity catalog, profile, translations, DB migrations, design system | In progress. Exit only when mobile login and profile work and the test pipeline is green. |
+| B — Social/Discovery | Friends, search, Looking to Play, invitations, moderation basics | Not started. Exit: search → invite → accept works end to end. |
+| C — Matches & Teams | Match lifecycle, atomic join/waitlist, official-team exclusivity, casual squads | Not started. Exit: concurrency tests prove capacity and one official team per activity. |
+| D — Competition | Rankings, seasons, verified results, tournaments, brackets, referees | Not started. Exit: ranked results require approved fixtures and deterministic bracket tests pass. |
+| E — Esports & Identity | Steam/FACEIT adapters, external stats distinction, identity-provider interface | Not started. External APIs remain disabled/mocked until authorized; identity biometrics remain disabled in production pending legal approval. |
+| F — Admin & Launch | Admin moderation, observability, security, deployment, stores and handover | Not started. Exit: pilot acceptance tests, runbooks, and mobile builds are verified. |
+
+## Acceptance criteria
+
+`[x]` means implemented and verified; `[ ]` means still open.
+
+- [ ] **AC-01** Multi-activity profile retains separate activity ranks.
+- [ ] **AC-02** Reject a second active official team in the same activity with HTTP 409.
+- [ ] **AC-03** Allow a user to join an official team in a different activity.
+- [ ] **AC-04** Reject official-team creation below Gold I without a license.
+- [ ] **AC-05** Create an eligible captain's pending team and membership atomically.
+- [ ] **AC-06** Allow casual squads independently of official-team membership.
+- [ ] **AC-07** Concurrent match joins cannot exceed capacity.
+- [ ] **AC-08** Leaving a match offers a time-limited place to the first eligible waitlisted player.
+- [ ] **AC-09** Search returns relevant activity, match, team, and player results without exposing private data.
+- [ ] **AC-10** Accepting a friend request creates one symmetric friendship.
+- [ ] **AC-11** Blocks prevent prohibited search, invitation, chat, and private-data access.
+- [ ] **AC-12** Expired Looking-to-Play posts are excluded from matching.
+- [ ] **AC-13** Casual match results do not change ranked ratings.
+- [ ] **AC-14** A verified ranked result changes ratings at most once.
+- [ ] **AC-15** Disputed ranked results do not publish unapproved rating changes.
+- [ ] **AC-16** Group-plus-knockout tournament fixtures and standings are deterministic.
+- [ ] **AC-17** A referee not assigned to a fixture receives HTTP 403 on score submission.
+- [ ] **AC-18** A no-show report without match participation is rejected.
+- [ ] **AC-19** Reports require review and allow response/appeal; one report causes no automatic ban.
+- [ ] **AC-20** Profile editing rejects changes to protected rank and verification data.
+- [ ] **AC-21** Steam linking uses official OpenID and never requests a Steam password.
+- [ ] **AC-22** Unavailable FACEIT data is shown as unavailable/stale, never invented.
+- [ ] **AC-23** Identity verification stays disabled in production without legal/provider approval.
+- [ ] **AC-24** Navigation, errors, and notifications localize in Albanian, Macedonian, and English.
+- [ ] **AC-25** Account deletion follows the documented privacy workflow and retention policy.
+
+## Blockers and production gates
+
+- No email/SMS, Steam, FACEIT, identity-verification, push, maps, or payment credentials are configured. Implement adapters and safe unavailable/mock states before attempting live connections.
+- Identity biometrics require North Macedonia/GDPR applicability review, legal basis, DPIA where required, vendor DPA, transfer/retention review, and explicit production approval.
+- Production payments require a licensed provider and regional legal/merchant setup; the initial product records offline/pay-at-venue only.
+- App Store / Play Store signing accounts and deployment credentials have not been provided.
+
+## Daily continuation
+
+Start from the first unchecked deliverable in Stage A, update this document only after verifying the corresponding code/tests, and create/push a small commit to `main` only after a stable checkpoint is tested. Never mark later stages or acceptance criteria complete based only on scaffolding.

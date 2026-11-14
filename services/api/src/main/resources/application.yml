@@ -1,0 +1,11 @@
+spring:
+  application:
+    name: ekipa-api
+  datasource:
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/ekipa}
+    username: ${DATABASE_USERNAME:ekipa}
+    password: ${DATABASE_PASSWORD:ekipa}
+  flyway:
+    enabled: true
+server:
+  port: ${PORT:8080}
