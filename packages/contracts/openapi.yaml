@@ -485,6 +485,115 @@ paths:
           description: Expired posts cannot be modified
         "422":
           description: Invalid expiry or status
+  /v1/availability/{id}/invite:
+    post:
+      summary: Invite a friend to an active availability post
+      description: Only the post owner may invite a verified friend. Blocks prevent invitations. A recipient must explicitly accept; acceptance does not reserve match capacity or create match/team membership.
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [userId]
+              properties:
+                userId:
+                  type: string
+                  format: uuid
+      responses:
+        "200":
+          description: Existing or newly created invitation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AvailabilityInvitation"
+        "404":
+          description: Post is not owned, recipient is not a friend, or a block applies
+        "409":
+          description: Availability post is not active
+        "429":
+          description: Invitation request limit exceeded
+  /v1/availability/invitations:
+    get:
+      summary: List pending invitations and accepted outgoing invitations
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Pending invitations and accepted outgoing invitations for active posts, excluding blocked relationships
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AvailabilityInvitation"
+        "401":
+          description: Authentication required
+  /v1/availability/invitations/{invitationId}/accept:
+    post:
+      summary: Explicitly accept an availability invitation
+      description: Acceptance records consent to coordinate; it does not itself join a match or team.
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: invitationId
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Invitation accepted
+        "404":
+          description: Invitation is not addressed to the authenticated user or a block applies
+        "409":
+          description: Invitation is no longer pending or its post is no longer active
+  /v1/availability/invitations/{invitationId}/decline:
+    post:
+      summary: Decline an availability invitation
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: invitationId
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Invitation declined
+        "404":
+          description: Invitation is not addressed to the authenticated user
+        "409":
+          description: Invitation is no longer pending
+  /v1/availability/invitations/{invitationId}/cancel:
+    post:
+      summary: Cancel an outgoing pending availability invitation
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: invitationId
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Invitation cancelled
+        "404":
+          description: No outgoing pending invitation was found
   /v1/friends/requests:
     get:
       summary: List incoming and outgoing pending friend requests
@@ -786,7 +895,7 @@ components:
           type: string
         status:
           type: string
-          enum: [PENDING]
+          enum: [PENDING, ACCEPTED]
         incoming:
           type: boolean
         updatedAt:
@@ -823,5 +932,50 @@ components:
           type: string
           format: date-time
         createdAt:
+          type: string
+          format: date-time
+    AvailabilityInvitation:
+      type: object
+      required: [id, availabilityId, ownerUserId, ownerUsername, ownerDisplayName, inviteeUserId, inviteeUsername, inviteeDisplayName, activitySlug, mode, status, incoming, expiresAt, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        availabilityId:
+          type: string
+          format: uuid
+        ownerUserId:
+          type: string
+          format: uuid
+        ownerUsername:
+          type: string
+        ownerDisplayName:
+          type: string
+        inviteeUserId:
+          type: string
+          format: uuid
+        inviteeUsername:
+          type: string
+        inviteeDisplayName:
+          type: string
+        activitySlug:
+          type: string
+        mode:
+          type: string
+          enum: [PLAYER_LFG, INDIVIDUAL_LTP]
+        message:
+          type: [string, "null"]
+        status:
+          type: string
+          enum: [PENDING]
+        incoming:
+          type: boolean
+        expiresAt:
+          type: string
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
           type: string
           format: date-time

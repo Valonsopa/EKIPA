@@ -71,6 +71,25 @@ export type AvailabilityPost = {
   createdAt: string;
 };
 
+export type AvailabilityInvitation = {
+  id: string;
+  availabilityId: string;
+  ownerUserId: string;
+  ownerUsername: string;
+  ownerDisplayName: string;
+  inviteeUserId: string;
+  inviteeUsername: string;
+  inviteeDisplayName: string;
+  activitySlug: string;
+  mode: AvailabilityPost["mode"];
+  message: string | null;
+  status: "PENDING" | "ACCEPTED" | "DECLINED" | "CANCELLED";
+  incoming: boolean;
+  expiresAt: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
 export class ApiError extends Error {
   constructor(
     message: string,
@@ -278,6 +297,40 @@ export async function closeAvailability(id: string): Promise<AvailabilityPost> {
     method: "PATCH",
     body: JSON.stringify({ status: "CLOSED" }),
   });
+}
+
+export async function listAvailabilityInvitations(): Promise<AvailabilityInvitation[]> {
+  return authorizedRequest<AvailabilityInvitation[]>("/v1/availability/invitations");
+}
+
+export async function inviteToAvailability(
+  availabilityId: string,
+  userId: string,
+): Promise<AvailabilityInvitation> {
+  return authorizedRequest<AvailabilityInvitation>(
+    `/v1/availability/${encodeURIComponent(availabilityId)}/invite`,
+    {
+      method: "POST",
+      body: JSON.stringify({ userId }),
+    },
+  );
+}
+
+export async function respondToAvailabilityInvitation(
+  invitationId: string,
+  response: "accept" | "decline",
+): Promise<void> {
+  await authorizedRequest<void>(
+    `/v1/availability/invitations/${encodeURIComponent(invitationId)}/${response}`,
+    { method: "POST" },
+  );
+}
+
+export async function cancelAvailabilityInvitation(invitationId: string): Promise<void> {
+  await authorizedRequest<void>(
+    `/v1/availability/invitations/${encodeURIComponent(invitationId)}/cancel`,
+    { method: "POST" },
+  );
 }
 
 export async function register(input: {

@@ -10,21 +10,32 @@ import {
   View,
 } from "react-native";
 import { getCopy, type Locale } from "@ekipa/i18n";
-import type { Activity, AvailabilityPost, FriendRequest, Profile, SocialUser } from "../api";
+import type {
+  Activity,
+  AvailabilityInvitation,
+  AvailabilityPost,
+  FriendRequest,
+  Profile,
+  SocialUser,
+} from "../api";
 import {
   acceptFriendRequest,
+  cancelAvailabilityInvitation,
   closeAvailability,
   createAvailability,
   blockUser,
   cancelFriendRequest,
   declineFriendRequest,
   getMyProfile,
+  inviteToAvailability,
   listBlockedUsers,
   listAvailability,
+  listAvailabilityInvitations,
   listFriendRequests,
   listFriends,
   logout,
   removeFriend,
+  respondToAvailabilityInvitation,
   SessionExpiredError,
   unblockUser,
   updateMyActivities,
@@ -59,6 +70,7 @@ export function ProfileScreen({ locale, activities, onLoggedOut, onSearch, onLoc
   const [friends, setFriends] = useState<SocialUser[]>([]);
   const [blockedUsers, setBlockedUsers] = useState<SocialUser[]>([]);
   const [availabilityPosts, setAvailabilityPosts] = useState<AvailabilityPost[]>([]);
+  const [availabilityInvitations, setAvailabilityInvitations] = useState<AvailabilityInvitation[]>([]);
   const [availabilityActivity, setAvailabilityActivity] = useState("");
   const [availabilityMode, setAvailabilityMode] = useState<AvailabilityPost["mode"]>("INDIVIDUAL_LTP");
   const [availabilityVisibility, setAvailabilityVisibility] =
@@ -119,7 +131,12 @@ export function ProfileScreen({ locale, activities, onLoggedOut, onSearch, onLoc
     setAvailabilityLoading(true);
     setAvailabilityError("");
     try {
-      setAvailabilityPosts(await listAvailability());
+      const [posts, invitations] = await Promise.all([
+        listAvailability(),
+        listAvailabilityInvitations(),
+      ]);
+      setAvailabilityPosts(posts);
+      setAvailabilityInvitations(invitations);
     } catch (reason) {
       if (reason instanceof SessionExpiredError) {
         onLoggedOut();
@@ -213,6 +230,28 @@ export function ProfileScreen({ locale, activities, onLoggedOut, onSearch, onLoc
     try {
       await closeAvailability(postId);
       setNotice(copy.availabilityClosed);
+      await loadAvailability();
+    } catch (reason) {
+      if (reason instanceof SessionExpiredError) {
+        onLoggedOut();
+      } else {
+        setAvailabilityError(copy.availabilityError);
+      }
+    } finally {
+      setAvailabilityBusy(false);
+    }
+  }
+
+  async function runAvailabilityInvitationAction(
+    action: () => Promise<void | AvailabilityInvitation>,
+    success: string,
+  ) {
+    setAvailabilityBusy(true);
+    setAvailabilityError("");
+    setNotice("");
+    try {
+      const result = await action();
+      setNotice(result && result.status === "ACCEPTED" ? copy.invitationAlreadyAccepted : success);
       await loadAvailability();
     } catch (reason) {
       if (reason instanceof SessionExpiredError) {
@@ -470,16 +509,90 @@ export function ProfileScreen({ locale, activities, onLoggedOut, onSearch, onLoc
               {copy.expiresAt}: {new Date(post.expiresAt).toLocaleString(locale)}
             </Text>
             {post.userId === profile.id && post.status === "OPEN" ? (
-              <OptionButton
-                label={copy.closeAvailability}
-                selected={false}
-                disabled={availabilityBusy}
-                onPress={() => void closeAvailabilityPost(post.id)}
-              />
+              <>
+                <OptionButton
+                  label={copy.closeAvailability}
+                  selected={false}
+                  disabled={availabilityBusy}
+                  onPress={() => void closeAvailabilityPost(post.id)}
+                />
+                {friends.filter((friend) =>
+                  !availabilityInvitations.some((invitation) =>
+                    invitation.availabilityId === post.id
+                    && invitation.inviteeUserId === friend.id
+                    && (invitation.status === "PENDING" || invitation.status === "ACCEPTED"),
+                  ),
+                ).map((friend) => (
+                  <OptionButton
+                    key={`${post.id}-${friend.id}`}
+                    label={copy.inviteFriend.replace("{name}", friend.displayName)}
+                    selected={false}
+                    disabled={availabilityBusy}
+                    onPress={() => void runAvailabilityInvitationAction(
+                      () => inviteToAvailability(post.id, friend.id),
+                      copy.invitationSent,
+                    )}
+                  />
+                ))}
+              </>
             ) : null}
           </View>
         );
       })}
+      <Text style={styles.subheading}>{copy.availabilityInvitations}</Text>
+      {availabilityInvitations.length === 0
+        ? <Text style={styles.bodyText}>{copy.noAvailabilityInvitations}</Text>
+        : null}
+      {availabilityInvitations.map((invitation) => (
+        <View key={invitation.id} style={styles.socialCard}>
+          <Text style={styles.socialName}>
+            {invitation.incoming
+              ? invitation.ownerDisplayName
+              : invitation.inviteeDisplayName}
+          </Text>
+          <Text style={styles.socialUsername}>
+            {activities.find((activity) => activity.slug === invitation.activitySlug)?.name
+              ?? invitation.activitySlug}
+          </Text>
+          {invitation.message ? <Text style={styles.bodyText}>{invitation.message}</Text> : null}
+          <View style={styles.optionRow}>
+            {invitation.status !== "PENDING" ? (
+              <Text style={styles.socialUsername}>{invitation.status}</Text>
+            ) : invitation.incoming ? (
+              <>
+                <OptionButton
+                  label={copy.accept}
+                  selected={false}
+                  disabled={availabilityBusy}
+                  onPress={() => void runAvailabilityInvitationAction(
+                    () => respondToAvailabilityInvitation(invitation.id, "accept"),
+                    copy.invitationAccepted,
+                  )}
+                />
+                <OptionButton
+                  label={copy.decline}
+                  selected={false}
+                  disabled={availabilityBusy}
+                  onPress={() => void runAvailabilityInvitationAction(
+                    () => respondToAvailabilityInvitation(invitation.id, "decline"),
+                    copy.invitationDeclined,
+                  )}
+                />
+              </>
+            ) : (
+              <OptionButton
+                label={copy.cancelRequest}
+                selected={false}
+                disabled={availabilityBusy}
+                onPress={() => void runAvailabilityInvitationAction(
+                  () => cancelAvailabilityInvitation(invitation.id),
+                  copy.invitationCancelled,
+                )}
+              />
+            )}
+          </View>
+        </View>
+      ))}
       {availabilityError ? (
         <Text accessibilityLiveRegion="polite" style={styles.error}>{availabilityError}</Text>
       ) : null}
