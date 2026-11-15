@@ -380,6 +380,52 @@ paths:
           description: Authentication required
         "429":
           description: The authenticated user exceeded the search request limit
+  /v1/search:
+    get:
+      summary: Search activities, visible players, and active availability posts
+      description: Requires authentication. Returns up to 20 typed results. Player profiles and availability posts respect visibility and reciprocal block rules. Match, team, tournament, and venue search are not yet available.
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: q
+          required: true
+          schema:
+            type: string
+            minLength: 2
+            maxLength: 50
+        - in: query
+          name: type
+          schema:
+            type: string
+            enum: [ACTIVITY, PLAYER, AVAILABILITY]
+          description: Omit to search all currently supported result types.
+        - in: query
+          name: activity
+          schema:
+            type: string
+          description: Restrict player and availability results to this activity slug.
+        - in: query
+          name: locale
+          schema:
+            type: string
+            enum: [sq, mk, en]
+            default: sq
+      responses:
+        "200":
+          description: Relevance-ordered typed results, capped at 20
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SearchResult"
+        "400":
+          description: Query or locale is invalid
+        "401":
+          description: Authentication required
+        "429":
+          description: The authenticated user exceeded the search request limit
   /v1/availability:
     get:
       summary: List own posts and visible active availability posts
@@ -979,3 +1025,33 @@ components:
         updatedAt:
           type: string
           format: date-time
+    SearchResult:
+      type: object
+      required: [type, id, title, activitySlugs]
+      properties:
+        type:
+          type: string
+          enum: [ACTIVITY, PLAYER, AVAILABILITY]
+        id:
+          type: string
+        title:
+          type: string
+        subtitle:
+          type: [string, "null"]
+        activitySlug:
+          type: [string, "null"]
+        username:
+          type: [string, "null"]
+        city:
+          type: [string, "null"]
+        bio:
+          type: [string, "null"]
+        mode:
+          type: [string, "null"]
+          enum: [PLAYER_LFG, INDIVIDUAL_LTP, null]
+        message:
+          type: [string, "null"]
+        activitySlugs:
+          type: array
+          items:
+            type: string

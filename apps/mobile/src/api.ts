@@ -42,6 +42,20 @@ export type PublicPlayer = {
   activitySlugs: string[];
 };
 
+export type SearchResult = {
+  type: "ACTIVITY" | "PLAYER" | "AVAILABILITY";
+  id: string;
+  title: string;
+  subtitle: string | null;
+  activitySlug: string | null;
+  username: string | null;
+  city: string | null;
+  bio: string | null;
+  mode: "PLAYER_LFG" | "INDIVIDUAL_LTP" | null;
+  message: string | null;
+  activitySlugs: string[];
+};
+
 export type FriendRequest = {
   userId: string;
   username: string;
@@ -216,6 +230,18 @@ export async function searchPlayers(
   const params = new URLSearchParams({ q: query });
   if (activitySlug) params.set("activity", activitySlug);
   return authorizedRequest<PublicPlayer[]>(`/v1/players/search?${params.toString()}`);
+}
+
+export async function searchDiscoveries(
+  query: string,
+  locale: string,
+  type?: SearchResult["type"],
+  activitySlug?: string,
+): Promise<SearchResult[]> {
+  const params = new URLSearchParams({ q: query, locale });
+  if (type) params.set("type", type);
+  if (activitySlug) params.set("activity", activitySlug);
+  return authorizedRequest<SearchResult[]>(`/v1/search?${params.toString()}`);
 }
 
 export async function sendFriendRequest(userId: string): Promise<FriendRequest> {

@@ -9,8 +9,8 @@ import {
   View,
 } from "react-native";
 import { getCopy, type Locale } from "@ekipa/i18n";
-import type { Activity, PublicPlayer } from "../api";
-import { searchPlayers, sendFriendRequest, SessionExpiredError } from "../api";
+import type { Activity, SearchResult } from "../api";
+import { searchDiscoveries, sendFriendRequest, SessionExpiredError } from "../api";
 
 type Props = {
   locale: Locale;
@@ -28,7 +28,8 @@ export function PlayerSearchScreen({
   const copy = getCopy(locale);
   const [query, setQuery] = useState("");
   const [activitySlug, setActivitySlug] = useState<string | undefined>();
-  const [players, setPlayers] = useState<PublicPlayer[] | null>(null);
+  const [resultType, setResultType] = useState<SearchResult["type"] | undefined>();
+  const [results, setResults] = useState<SearchResult[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -38,20 +39,20 @@ export function PlayerSearchScreen({
     const trimmedQuery = query.trim();
     if (trimmedQuery.length < 2) {
       setError(copy.searchTooShort);
-      setPlayers(null);
+      setResults(null);
       return;
     }
 
     setBusy(true);
     setError("");
     try {
-      setPlayers(await searchPlayers(trimmedQuery, activitySlug));
+      setResults(await searchDiscoveries(trimmedQuery, locale, resultType, activitySlug));
     } catch (reason) {
       if (reason instanceof SessionExpiredError) {
         onSessionExpired();
         return;
       }
-      setPlayers(null);
+      setResults(null);
       setError(copy.searchError);
     } finally {
       setBusy(false);
@@ -85,19 +86,38 @@ export function PlayerSearchScreen({
             <Text style={styles.close}>{copy.close}</Text>
           </Pressable>
         </View>
-        <Text style={styles.title}>{copy.playerSearchTitle}</Text>
-        <Text style={styles.description}>{copy.playerSearchDescription}</Text>
+        <Text style={styles.title}>{copy.searchTitle}</Text>
+        <Text style={styles.description}>{copy.searchDescription}</Text>
         <TextInput
           accessibilityLabel={copy.playerSearchPlaceholder}
           autoCapitalize="none"
           onChangeText={setQuery}
           onSubmitEditing={() => void submitSearch()}
-          placeholder={copy.playerSearchPlaceholder}
+          placeholder={copy.searchPlaceholder}
           placeholderTextColor="#72796b"
           returnKeyType="search"
           style={styles.input}
           value={query}
         />
+        <Text style={styles.filterLabel}>{copy.searchTypes}</Text>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters}>
+          <FilterChip label={copy.searchAll} selected={!resultType} onPress={() => setResultType(undefined)} />
+          <FilterChip
+            label={copy.searchActivities}
+            selected={resultType === "ACTIVITY"}
+            onPress={() => setResultType("ACTIVITY")}
+          />
+          <FilterChip
+            label={copy.searchPlayersTab}
+            selected={resultType === "PLAYER"}
+            onPress={() => setResultType("PLAYER")}
+          />
+          <FilterChip
+            label={copy.searchAvailability}
+            selected={resultType === "AVAILABILITY"}
+            onPress={() => setResultType("AVAILABILITY")}
+          />
+        </ScrollView>
         <Text style={styles.filterLabel}>{copy.filterByActivity}</Text>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters}>
           <FilterChip
@@ -124,42 +144,64 @@ export function PlayerSearchScreen({
           {busy ? (
             <ActivityIndicator color="#151a10" />
           ) : (
-            <Text style={styles.submitText}>{copy.searchPlayers}</Text>
+            <Text style={styles.submitText}>{copy.searchButton}</Text>
           )}
         </Pressable>
         {error ? <Text accessibilityLiveRegion="polite" style={styles.error}>{error}</Text> : null}
         {notice ? <Text accessibilityLiveRegion="polite" style={styles.notice}>{notice}</Text> : null}
-        {players ? (
-          players.length === 0 ? (
-            <Text style={styles.empty}>{copy.noPlayersFound}</Text>
+        {results ? (
+          results.length === 0 ? (
+            <Text style={styles.empty}>{copy.noSearchResults}</Text>
           ) : (
             <View style={styles.results}>
-              {players.map((player) => (
-                <View key={player.id} style={styles.playerCard}>
-                  <Text style={styles.displayName}>{player.displayName}</Text>
-                  <Text style={styles.username}>@{player.username}</Text>
-                  {player.city ? <Text style={styles.details}>{player.city}</Text> : null}
-                  {player.bio ? <Text style={styles.details}>{player.bio}</Text> : null}
-                  {player.activitySlugs.length ? (
-                    <Text style={styles.activities}>
-                      {player.activitySlugs
-                        .map((slug) => activities.find((item) => item.slug === slug)?.name ?? slug)
-                        .join(" · ")}
+              {results.map((result) => {
+                const activityName = result.activitySlug
+                  ? activities.find((item) => item.slug === result.activitySlug)?.name ?? result.activitySlug
+                  : null;
+                return (
+                  <View key={`${result.type}-${result.id}`} style={styles.playerCard}>
+                    <Text style={styles.resultType}>
+                      {result.type === "ACTIVITY"
+                        ? copy.searchActivities
+                        : result.type === "PLAYER"
+                          ? copy.searchPlayersTab
+                          : copy.searchAvailability}
                     </Text>
-                  ) : null}
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityState={{ disabled: requestingUserId === player.id }}
-                    disabled={requestingUserId === player.id}
-                    onPress={() => void addFriend(player.id)}
-                    style={[styles.friendButton, requestingUserId === player.id && styles.disabled]}
-                  >
-                    <Text style={styles.friendButtonText}>
-                      {requestingUserId === player.id ? copy.loading : copy.addFriend}
-                    </Text>
-                  </Pressable>
-                </View>
-              ))}
+                    <Text style={styles.displayName}>{result.title}</Text>
+                    {result.username ? <Text style={styles.username}>@{result.username}</Text> : null}
+                    {result.type === "AVAILABILITY" ? (
+                      <Text style={styles.activities}>
+                        {activityName} · {result.mode === "PLAYER_LFG" ? copy.availabilityLfg : copy.availabilityLtp}
+                      </Text>
+                    ) : result.subtitle ? (
+                      <Text style={styles.details}>{result.subtitle}</Text>
+                    ) : null}
+                    {result.city ? <Text style={styles.details}>{result.city}</Text> : null}
+                    {result.bio ? <Text style={styles.details}>{result.bio}</Text> : null}
+                    {result.message ? <Text style={styles.details}>{result.message}</Text> : null}
+                    {result.activitySlugs.length ? (
+                      <Text style={styles.activities}>
+                        {result.activitySlugs
+                          .map((slug) => activities.find((item) => item.slug === slug)?.name ?? slug)
+                          .join(" · ")}
+                      </Text>
+                    ) : null}
+                    {result.type === "PLAYER" ? (
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityState={{ disabled: requestingUserId === result.id }}
+                        disabled={requestingUserId === result.id}
+                        onPress={() => void addFriend(result.id)}
+                        style={[styles.friendButton, requestingUserId === result.id && styles.disabled]}
+                      >
+                        <Text style={styles.friendButtonText}>
+                          {requestingUserId === result.id ? copy.loading : copy.addFriend}
+                        </Text>
+                      </Pressable>
+                    ) : null}
+                  </View>
+                );
+              })}
             </View>
           )
         ) : null}
@@ -222,6 +264,7 @@ const styles = StyleSheet.create({
   results: { gap: 12, marginTop: 22 },
   playerCard: { backgroundColor: "#1d211a", borderColor: "#2b3125", borderWidth: 1, borderRadius: 16, padding: 16 },
   displayName: { color: "#f4f6ed", fontSize: 17, fontWeight: "800" },
+  resultType: { color: "#c7f36b", fontSize: 10, fontWeight: "800", letterSpacing: 1, marginBottom: 7 },
   username: { color: "#c7f36b", fontSize: 13, marginTop: 3 },
   details: { color: "#aeb4a3", fontSize: 13, lineHeight: 19, marginTop: 8 },
   activities: { color: "#d0d5c7", fontSize: 12, marginTop: 10 },

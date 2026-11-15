@@ -1,0 +1,17 @@
+package app.ekipa.api.search;
+
+import java.util.List;
+
+public record SearchResult(
+        SearchResultType type,
+        String id,
+        String title,
+        String subtitle,
+        String activitySlug,
+        String username,
+        String city,
+        String bio,
+        String mode,
+        String message,
+        List<String> activitySlugs) {
+}

@@ -1,0 +1,178 @@
+package app.ekipa.api.search;
+
+import app.ekipa.api.catalog.ActivityResponse;
+import app.ekipa.api.catalog.ActivityService;
+import app.ekipa.api.profile.PlayerSearchResponse;
+import app.ekipa.api.profile.PlayerSearchService;
+import java.time.Clock;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Locale;
+import java.util.UUID;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+@Service
+public class SearchService {
+    private static final int MAX_RESULTS = 20;
+
+    private final ActivityService activityService;
+    private final PlayerSearchService playerSearchService;
+    private final JdbcTemplate jdbcTemplate;
+    private final Clock clock;
+
+    public SearchService(
+            ActivityService activityService,
+            PlayerSearchService playerSearchService,
+            JdbcTemplate jdbcTemplate,
+            Clock clock) {
+        this.activityService = activityService;
+        this.playerSearchService = playerSearchService;
+        this.jdbcTemplate = jdbcTemplate;
+        this.clock = clock;
+    }
+
+    @Transactional(readOnly = true)
+    public List<SearchResult> search(
+            UUID userId,
+            String query,
+            SearchResultType type,
+            String activitySlug,
+            String locale) {
+        String normalizedQuery = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
+        if (normalizedQuery.length() < 2 || normalizedQuery.length() > 50) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Search query must be 2 to 50 characters");
+        }
+        String normalizedActivity = activitySlug == null || activitySlug.isBlank()
+                ? null : activitySlug.trim().toLowerCase(Locale.ROOT);
+        List<SearchResult> results = new ArrayList<>();
+
+        if (type == null || type == SearchResultType.ACTIVITY) {
+            for (ActivityResponse activity : activityService.findAll(locale)) {
+                if (contains(activity.slug(), normalizedQuery)
+                        || contains(activity.name(), normalizedQuery)
+                        || contains(activity.description(), normalizedQuery)) {
+                    results.add(new SearchResult(
+                            SearchResultType.ACTIVITY,
+                            activity.slug(),
+                            activity.name(),
+                            activity.description(),
+                            activity.slug(),
+                            null,
+                            null,
+                            null,
+                            null,
+                            null,
+                            List.of()));
+                }
+            }
+        }
+
+        if (type == null || type == SearchResultType.PLAYER) {
+            for (PlayerSearchResponse player : playerSearchService.search(userId, normalizedQuery, normalizedActivity)) {
+                results.add(new SearchResult(
+                        SearchResultType.PLAYER,
+                        player.id().toString(),
+                        player.displayName(),
+                        "@" + player.username(),
+                        normalizedActivity,
+                        player.username(),
+                        player.city(),
+                        player.bio(),
+                        null,
+                        null,
+                        player.activitySlugs()));
+            }
+        }
+
+        if (type == null || type == SearchResultType.AVAILABILITY) {
+            results.addAll(searchAvailability(userId, normalizedQuery, normalizedActivity, locale));
+        }
+
+        return results.stream()
+                .sorted(Comparator
+                        .comparingInt((SearchResult result) -> relevance(result, normalizedQuery))
+                        .thenComparing(result -> result.type().ordinal())
+                        .thenComparing(result -> result.title().toLowerCase(Locale.ROOT)))
+                .limit(MAX_RESULTS)
+                .toList();
+    }
+
+    private List<SearchResult> searchAvailability(
+            UUID userId, String query, String activitySlug, String locale) {
+        return jdbcTemplate.query("""
+                SELECT a.id, a.user_id, p.username, p.display_name, a.activity_slug, t.name AS activity_name,
+                       a.mode, a.message
+                FROM availability_posts a
+                JOIN player_profiles p ON p.user_id = a.user_id
+                JOIN activity_translations t ON t.activity_slug = a.activity_slug AND t.locale = ?
+                WHERE a.user_id <> ?
+                    AND a.status = 'OPEN' AND a.expires_at > ?
+                    AND (a.visibility = 'PUBLIC' OR (
+                        a.visibility = 'FRIENDS' AND EXISTS (
+                            SELECT 1 FROM friendships f
+                            WHERE (f.low_user_id = ? AND f.high_user_id = a.user_id)
+                                OR (f.high_user_id = ? AND f.low_user_id = a.user_id)
+                        )
+                    ))
+                    AND NOT EXISTS (
+                        SELECT 1 FROM user_blocks b
+                        WHERE (b.blocker_user_id = ? AND b.blocked_user_id = a.user_id)
+                            OR (b.blocker_user_id = a.user_id AND b.blocked_user_id = ?)
+                    )
+                    AND (CAST(? AS VARCHAR) IS NULL OR a.activity_slug = CAST(? AS VARCHAR))
+                    AND (
+                        POSITION(? IN LOWER(p.username)) > 0
+                        OR POSITION(? IN LOWER(p.display_name)) > 0
+                        OR POSITION(? IN LOWER(a.message)) > 0
+                        OR POSITION(? IN LOWER(a.activity_slug)) > 0
+                        OR POSITION(? IN LOWER(t.name)) > 0
+                    )
+                ORDER BY a.expires_at, LOWER(p.username)
+                LIMIT 20
+                """,
+                (resultSet, rowNumber) -> new SearchResult(
+                        SearchResultType.AVAILABILITY,
+                        resultSet.getObject("id", UUID.class).toString(),
+                        resultSet.getString("display_name"),
+                        resultSet.getString("activity_name"),
+                        resultSet.getString("activity_slug"),
+                        resultSet.getString("username"),
+                        null,
+                        null,
+                        resultSet.getString("mode"),
+                        resultSet.getString("message"),
+                        List.of()),
+                locale,
+                userId,
+                java.sql.Timestamp.from(clock.instant()),
+                userId,
+                userId,
+                userId,
+                userId,
+                activitySlug,
+                activitySlug,
+                query,
+                query,
+                query,
+                query,
+                query);
+    }
+
+    private static int relevance(SearchResult result, String query) {
+        String title = result.title().toLowerCase(Locale.ROOT);
+        String subtitle = result.subtitle() == null ? "" : result.subtitle().toLowerCase(Locale.ROOT);
+        if (title.equals(query) || subtitle.equals(query)) return 0;
+        if (title.startsWith(query) || subtitle.startsWith(query)) return 1;
+        if (title.contains(query) || subtitle.contains(query)) return 2;
+        return 3;
+    }
+
+    private static boolean contains(String value, String query) {
+        return value != null && value.toLowerCase(Locale.ROOT).contains(query);
+    }
+}
