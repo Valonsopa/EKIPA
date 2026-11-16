@@ -1,5 +1,6 @@
 package app.ekipa.api.availability;
 
+import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -108,10 +109,10 @@ class AvailabilityControllerTest {
         createAvailability(owner);
         UUID publicMatchId = createAvailability(publicMatch, "INDIVIDUAL_LTP", "PUBLIC");
         UUID friendMatchId = createAvailability(friendMatch, "INDIVIDUAL_LTP", "FRIENDS");
-        createAvailability(blockedMatch, "INDIVIDUAL_LTP", "PUBLIC");
-        createAvailability(reverseBlockedMatch, "INDIVIDUAL_LTP", "PUBLIC");
+        UUID blockedMatchId = createAvailability(blockedMatch, "INDIVIDUAL_LTP", "PUBLIC");
+        UUID reverseBlockedMatchId = createAvailability(reverseBlockedMatch, "INDIVIDUAL_LTP", "PUBLIC");
         UUID expiredMatchId = createAvailability(expiredMatch, "INDIVIDUAL_LTP", "PUBLIC");
-        createAvailability(incompatibleMatch, "PLAYER_LFG", "PUBLIC");
+        UUID incompatibleMatchId = createAvailability(incompatibleMatch, "PLAYER_LFG", "PUBLIC");
         setCity(owner, "Skopje");
         setCity(publicMatch, "Skopje");
         setCity(friendMatch, "Skopje");
@@ -127,13 +128,35 @@ class AvailabilityControllerTest {
                         .param("activity", ACTIVITY)
                         .header("Authorization", bearer(owner.tokens())))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$", hasSize(2)))
                 .andExpect(jsonPath("$[?(@.id == '%s')]".formatted(publicMatchId), hasSize(1)))
                 .andExpect(jsonPath("$[?(@.id == '%s')]".formatted(friendMatchId), hasSize(1)))
+                .andExpect(jsonPath("$[?(@.id == '%s')]".formatted(blockedMatchId), hasSize(0)))
+                .andExpect(jsonPath("$[?(@.id == '%s')]".formatted(reverseBlockedMatchId), hasSize(0)))
                 .andExpect(jsonPath("$[?(@.id == '%s')]".formatted(expiredMatchId), hasSize(0)))
-                .andExpect(jsonPath("$[0].sameCity").value(true))
-                .andExpect(jsonPath("$[0].sourceMode").value("PLAYER_LFG"))
-                .andExpect(jsonPath("$[0].mode").value("INDIVIDUAL_LTP"));
+                .andExpect(jsonPath("$[?(@.id == '%s')]".formatted(incompatibleMatchId), hasSize(0)))
+                .andExpect(jsonPath("$[?(@.id == '%s')].sameCity".formatted(publicMatchId))
+                        .value(contains(true)))
+                .andExpect(jsonPath("$[?(@.id == '%s')].sourceMode".formatted(publicMatchId))
+                        .value(contains("PLAYER_LFG")))
+                .andExpect(jsonPath("$[?(@.id == '%s')].mode".formatted(publicMatchId))
+                        .value(contains("INDIVIDUAL_LTP")));
+    }
+
+    @Test
+    void availabilityMatchingRequiresAuthenticationAndEnforcesRateLimit() throws Exception {
+        mockMvc.perform(get("/v1/availability/matches"))
+                .andExpect(status().isUnauthorized());
+        TestUser owner = verifiedUser();
+        createAvailability(owner);
+
+        for (int request = 0; request < 30; request++) {
+            mockMvc.perform(get("/v1/availability/matches")
+                            .header("Authorization", bearer(owner.tokens())))
+                    .andExpect(status().isOk());
+        }
+        mockMvc.perform(get("/v1/availability/matches")
+                        .header("Authorization", bearer(owner.tokens())))
+                .andExpect(status().isTooManyRequests());
     }
 
     @Test
