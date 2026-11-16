@@ -80,11 +80,13 @@ class SearchControllerTest {
         TestUser blockedOwner = verifiedUser();
         TestUser privateOwner = verifiedUser();
         TestUser privateProfileOwner = verifiedUser();
+        TestUser endedWindowOwner = verifiedUser();
         selectActivity(publicOwner);
         selectActivity(friendOwner);
         selectActivity(blockedOwner);
         selectActivity(privateOwner);
         selectActivity(privateProfileOwner);
+        selectActivity(endedWindowOwner);
         setCity(publicOwner, "Skopje");
         setCity(friendOwner, "Bitola");
         String marker = "night" + UUID.randomUUID().toString().replace("-", "").substring(0, 7);
@@ -94,7 +96,12 @@ class SearchControllerTest {
         UUID blockedPost = createAvailability(blockedOwner, "PUBLIC", marker);
         UUID privatePost = createAvailability(privateOwner, "PRIVATE", marker);
         UUID privateProfilePost = createAvailability(privateProfileOwner, "PUBLIC", marker);
+        UUID endedWindowPost = createAvailability(endedWindowOwner, "PUBLIC", marker);
         setDisplayNameCityAndVisibility(privateProfileOwner, "Private city player", "Skopje", "PRIVATE");
+        jdbcTemplate.update("UPDATE availability_posts SET available_from = ?, available_until = ? WHERE id = ?",
+                java.sql.Timestamp.from(Instant.now().minusSeconds(7200)),
+                java.sql.Timestamp.from(Instant.now().minusSeconds(3600)),
+                endedWindowPost);
 
         addFriendship(viewer.registration().userId(), friendOwner.registration().userId());
         jdbcTemplate.update("INSERT INTO user_blocks (blocker_user_id, blocked_user_id) VALUES (?, ?)",
@@ -113,6 +120,7 @@ class SearchControllerTest {
                 .andExpect(jsonPath("$[?(@.id == '%s')].city".formatted(privateProfilePost))
                         .value(hasItem(nullValue())))
                 .andExpect(jsonPath("$[?(@.id == '%s')]".formatted(blockedPost), hasSize(0)))
+                .andExpect(jsonPath("$[?(@.id == '%s')]".formatted(endedWindowPost), hasSize(0)))
                 .andExpect(jsonPath("$[?(@.id == '%s')]".formatted(privatePost), hasSize(0)));
 
         mockMvc.perform(get("/v1/search")

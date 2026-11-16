@@ -129,6 +129,7 @@ public class SearchService {
                 JOIN activity_translations t ON t.activity_slug = a.activity_slug AND t.locale = ?
                 WHERE a.user_id <> ?
                     AND a.status = 'OPEN' AND a.expires_at > ?
+                    AND (a.available_until IS NULL OR a.available_until > ?)
                     AND (a.visibility = 'PUBLIC' OR (
                         a.visibility = 'FRIENDS' AND EXISTS (
                             SELECT 1 FROM friendships f
@@ -172,6 +173,7 @@ public class SearchService {
                         List.of()),
                 locale,
                 userId,
+                java.sql.Timestamp.from(clock.instant()),
                 java.sql.Timestamp.from(clock.instant()),
                 userId,
                 userId,
