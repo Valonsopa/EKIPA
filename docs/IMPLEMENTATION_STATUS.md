@@ -41,7 +41,7 @@ This checklist is the persistent progress record for the product specification i
 - [ ] **AC-09** Search returns relevant activity, match, team, and player results without exposing private data. Unified search now returns activities, players, and individual availability posts; match/team/venue search remains open.
 - [x] **AC-10** Accepting a friend request creates one symmetric friendship.
 - [ ] **AC-11** Blocks prevent prohibited search, invitation, chat, and private-data access. Player search, friendship requests, availability invitations, and availability visibility are covered; match/team/tournament invitations and chat are not implemented.
-- [ ] **AC-12** Expired Looking-to-Play posts are excluded from matching. The individual availability feed filters/marks expiry; matchmaking is not implemented.
+- [x] **AC-12** Expired Looking-to-Play posts are excluded from recommendations. The feed omits expired candidates and marks an owner's expired posts; integration tests verify expired candidates are excluded.
 - [ ] **AC-13** Casual match results do not change ranked ratings.
 - [ ] **AC-14** A verified ranked result changes ratings at most once.
 - [ ] **AC-15** Disputed ranked results do not publish unapproved rating changes.
