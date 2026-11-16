@@ -22,14 +22,17 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/v1/availability")
 public class AvailabilityController {
     private final AvailabilityService availabilityService;
+    private final AvailabilityMatchingService matchingService;
     private final AvailabilityInvitationService invitationService;
     private final UserRateLimitService rateLimitService;
 
     public AvailabilityController(
             AvailabilityService availabilityService,
+            AvailabilityMatchingService matchingService,
             AvailabilityInvitationService invitationService,
             UserRateLimitService rateLimitService) {
         this.availabilityService = availabilityService;
+        this.matchingService = matchingService;
         this.invitationService = invitationService;
         this.rateLimitService = rateLimitService;
     }
@@ -47,6 +50,15 @@ public class AvailabilityController {
             @AuthenticationPrincipal AuthPrincipal principal,
             @RequestParam(value = "activity", required = false) String activitySlug) {
         return availabilityService.list(principal.userId(), activitySlug);
+    }
+
+    @GetMapping("/matches")
+    public List<AvailabilityMatchResponse> findMatches(
+            @AuthenticationPrincipal AuthPrincipal principal,
+            @RequestParam(value = "activity", required = false) String activitySlug) {
+        rateLimitService.consume(
+                principal.userId(), "availability-matches", 30, Duration.ofMinutes(1));
+        return matchingService.findMatches(principal.userId(), activitySlug);
     }
 
     @PatchMapping("/{id}")

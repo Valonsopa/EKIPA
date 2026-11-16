@@ -498,6 +498,34 @@ paths:
           description: Authentication required
         "422":
           description: Activity is not selected or expiry is outside the allowed range
+  /v1/availability/matches:
+    get:
+      summary: Recommend compatible active individual availability posts
+      description: Requires authentication and at least one active availability post belonging to the caller. Matches only complementary PLAYER_LFG and INDIVIDUAL_LTP posts for the same activity, respecting visibility, expiry, and reciprocal blocks. Same-city public profiles are ranked first; this is a recommendation only and does not create an invitation or reserve a match place.
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: activity
+          schema:
+            type: string
+            maxLength: 80
+          description: Optional activity slug to narrow the caller's open posts.
+      responses:
+        "200":
+          description: Up to 50 distinct compatible active posts
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AvailabilityMatch"
+        "400":
+          description: Invalid activity filter
+        "401":
+          description: Authentication required
+        "429":
+          description: Matching request limit exceeded
   /v1/availability/{id}:
     patch:
       summary: Update or close an owned availability post
@@ -992,6 +1020,40 @@ components:
         createdAt:
           type: string
           format: date-time
+    AvailabilityMatch:
+      type: object
+      required: [sourceAvailabilityId, id, userId, username, displayName, activitySlug, sourceMode, mode, expiresAt, sameCity]
+      properties:
+        sourceAvailabilityId:
+          type: string
+          format: uuid
+        id:
+          type: string
+          format: uuid
+        userId:
+          type: string
+          format: uuid
+        username:
+          type: string
+        displayName:
+          type: string
+        activitySlug:
+          type: string
+        sourceMode:
+          type: string
+          enum: [PLAYER_LFG, INDIVIDUAL_LTP]
+        mode:
+          type: string
+          enum: [PLAYER_LFG, INDIVIDUAL_LTP]
+        city:
+          type: [string, "null"]
+        message:
+          type: [string, "null"]
+        expiresAt:
+          type: string
+          format: date-time
+        sameCity:
+          type: boolean
     AvailabilityInvitation:
       type: object
       required: [id, availabilityId, ownerUserId, ownerUsername, ownerDisplayName, inviteeUserId, inviteeUsername, inviteeDisplayName, activitySlug, mode, status, incoming, expiresAt, createdAt, updatedAt]

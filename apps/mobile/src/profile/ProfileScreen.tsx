@@ -13,6 +13,7 @@ import { getCopy, type Locale } from "@ekipa/i18n";
 import type {
   Activity,
   AvailabilityInvitation,
+  AvailabilityMatch,
   AvailabilityPost,
   FriendRequest,
   Profile,
@@ -31,6 +32,7 @@ import {
   listBlockedUsers,
   listAvailability,
   listAvailabilityInvitations,
+  listAvailabilityMatches,
   listFriendRequests,
   listFriends,
   logout,
@@ -70,6 +72,8 @@ export function ProfileScreen({ locale, activities, onLoggedOut, onSearch, onLoc
   const [friends, setFriends] = useState<SocialUser[]>([]);
   const [blockedUsers, setBlockedUsers] = useState<SocialUser[]>([]);
   const [availabilityPosts, setAvailabilityPosts] = useState<AvailabilityPost[]>([]);
+  const [availabilityMatches, setAvailabilityMatches] = useState<AvailabilityMatch[]>([]);
+  const [availabilityMatchesLoaded, setAvailabilityMatchesLoaded] = useState(false);
   const [availabilityInvitations, setAvailabilityInvitations] = useState<AvailabilityInvitation[]>([]);
   const [availabilityActivity, setAvailabilityActivity] = useState("");
   const [availabilityMode, setAvailabilityMode] = useState<AvailabilityPost["mode"]>("INDIVIDUAL_LTP");
@@ -77,6 +81,7 @@ export function ProfileScreen({ locale, activities, onLoggedOut, onSearch, onLoc
     useState<AvailabilityPost["visibility"]>("PUBLIC");
   const [availabilityMessage, setAvailabilityMessage] = useState("");
   const [availabilityBusy, setAvailabilityBusy] = useState(false);
+  const [matchingBusy, setMatchingBusy] = useState(false);
   const [error, setError] = useState("");
   const [socialError, setSocialError] = useState("");
   const [availabilityError, setAvailabilityError] = useState("");
@@ -210,6 +215,8 @@ export function ProfileScreen({ locale, activities, onLoggedOut, onSearch, onLoc
         expiresAt: new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString(),
       });
       setAvailabilityMessage("");
+      setAvailabilityMatches([]);
+      setAvailabilityMatchesLoaded(false);
       setNotice(copy.availabilityCreated);
       await loadAvailability();
     } catch (reason) {
@@ -229,6 +236,8 @@ export function ProfileScreen({ locale, activities, onLoggedOut, onSearch, onLoc
     setNotice("");
     try {
       await closeAvailability(postId);
+      setAvailabilityMatches([]);
+      setAvailabilityMatchesLoaded(false);
       setNotice(copy.availabilityClosed);
       await loadAvailability();
     } catch (reason) {
@@ -239,6 +248,23 @@ export function ProfileScreen({ locale, activities, onLoggedOut, onSearch, onLoc
       }
     } finally {
       setAvailabilityBusy(false);
+    }
+  }
+
+  async function findAvailabilityMatches() {
+    setMatchingBusy(true);
+    setAvailabilityError("");
+    try {
+      setAvailabilityMatches(await listAvailabilityMatches(availabilityActivity || undefined));
+      setAvailabilityMatchesLoaded(true);
+    } catch (reason) {
+      if (reason instanceof SessionExpiredError) {
+        onLoggedOut();
+      } else {
+        setAvailabilityError(copy.availabilityError);
+      }
+    } finally {
+      setMatchingBusy(false);
     }
   }
 
@@ -450,7 +476,11 @@ export function ProfileScreen({ locale, activities, onLoggedOut, onSearch, onLoc
                 key={activity.slug}
                 label={activity.name}
                 selected={availabilityActivity === activity.slug}
-                onPress={() => setAvailabilityActivity(activity.slug)}
+                onPress={() => {
+                  setAvailabilityActivity(activity.slug);
+                  setAvailabilityMatches([]);
+                  setAvailabilityMatchesLoaded(false);
+                }}
               />
             ))}
           </View>
@@ -539,6 +569,47 @@ export function ProfileScreen({ locale, activities, onLoggedOut, onSearch, onLoc
           </View>
         );
       })}
+      <Text style={styles.subheading}>{copy.availabilityMatches}</Text>
+      <ActionButton
+        label={matchingBusy ? copy.loading : copy.findAvailabilityMatches}
+        onPress={() => void findAvailabilityMatches()}
+        disabled={matchingBusy || !availabilityActivity
+          || !availabilityPosts.some((post) => post.userId === profile?.id && post.status === "OPEN")}
+      />
+      {availabilityMatchesLoaded && !matchingBusy && availabilityMatches.length === 0
+        ? <Text style={styles.bodyText}>{copy.noAvailabilityMatches}</Text>
+        : null}
+      {availabilityMatches.map((match) => (
+        <View key={match.id} style={styles.socialCard}>
+          <Text style={styles.socialName}>{match.displayName}</Text>
+          <Text style={styles.socialUsername}>
+            {activities.find((activity) => activity.slug === match.activitySlug)?.name
+              ?? match.activitySlug} · {match.mode === "PLAYER_LFG" ? copy.availabilityLfg : copy.availabilityLtp}
+          </Text>
+          {match.city ? <Text style={styles.bodyText}>{match.city}</Text> : null}
+          {match.sameCity ? <Text style={styles.socialUsername}>{copy.sameCity}</Text> : null}
+          {match.message ? <Text style={styles.bodyText}>{match.message}</Text> : null}
+          {friends.some((friend) => friend.id === match.userId)
+            && !availabilityInvitations.some((invitation) =>
+              invitation.availabilityId === match.sourceAvailabilityId
+              && invitation.inviteeUserId === match.userId
+              && (invitation.status === "PENDING" || invitation.status === "ACCEPTED"),
+            ) ? (
+              <OptionButton
+                label={copy.inviteFriend.replace(
+                  "{name}",
+                  friends.find((friend) => friend.id === match.userId)?.displayName ?? match.displayName,
+                )}
+                selected={false}
+                disabled={availabilityBusy}
+                onPress={() => void runAvailabilityInvitationAction(
+                  () => inviteToAvailability(match.sourceAvailabilityId, match.userId),
+                  copy.invitationSent,
+                )}
+              />
+            ) : null}
+        </View>
+      ))}
       <Text style={styles.subheading}>{copy.availabilityInvitations}</Text>
       {availabilityInvitations.length === 0
         ? <Text style={styles.bodyText}>{copy.noAvailabilityInvitations}</Text>

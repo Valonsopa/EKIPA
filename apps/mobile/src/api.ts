@@ -85,6 +85,21 @@ export type AvailabilityPost = {
   createdAt: string;
 };
 
+export type AvailabilityMatch = {
+  sourceAvailabilityId: string;
+  id: string;
+  userId: string;
+  username: string;
+  displayName: string;
+  activitySlug: string;
+  sourceMode: AvailabilityPost["mode"];
+  mode: AvailabilityPost["mode"];
+  city: string | null;
+  message: string | null;
+  expiresAt: string;
+  sameCity: boolean;
+};
+
 export type AvailabilityInvitation = {
   id: string;
   availabilityId: string;
@@ -307,6 +322,11 @@ export async function unblockUser(userId: string): Promise<void> {
 export async function listAvailability(activitySlug?: string): Promise<AvailabilityPost[]> {
   const query = activitySlug ? `?activity=${encodeURIComponent(activitySlug)}` : "";
   return authorizedRequest<AvailabilityPost[]>(`/v1/availability${query}`);
+}
+
+export async function listAvailabilityMatches(activitySlug?: string): Promise<AvailabilityMatch[]> {
+  const query = activitySlug ? `?activity=${encodeURIComponent(activitySlug)}` : "";
+  return authorizedRequest<AvailabilityMatch[]>(`/v1/availability/matches${query}`);
 }
 
 export async function createAvailability(input: {

@@ -97,6 +97,46 @@ class AvailabilityControllerTest {
     }
 
     @Test
+    void availabilityMatchingReturnsActiveComplementaryVisiblePostsAndHidesBlocks() throws Exception {
+        TestUser owner = verifiedUser();
+        TestUser publicMatch = verifiedUser();
+        TestUser friendMatch = verifiedUser();
+        TestUser blockedMatch = verifiedUser();
+        TestUser reverseBlockedMatch = verifiedUser();
+        TestUser expiredMatch = verifiedUser();
+        TestUser incompatibleMatch = verifiedUser();
+        createAvailability(owner);
+        UUID publicMatchId = createAvailability(publicMatch, "INDIVIDUAL_LTP", "PUBLIC");
+        UUID friendMatchId = createAvailability(friendMatch, "INDIVIDUAL_LTP", "FRIENDS");
+        createAvailability(blockedMatch, "INDIVIDUAL_LTP", "PUBLIC");
+        createAvailability(reverseBlockedMatch, "INDIVIDUAL_LTP", "PUBLIC");
+        UUID expiredMatchId = createAvailability(expiredMatch, "INDIVIDUAL_LTP", "PUBLIC");
+        createAvailability(incompatibleMatch, "PLAYER_LFG", "PUBLIC");
+        setCity(owner, "Skopje");
+        setCity(publicMatch, "Skopje");
+        setCity(friendMatch, "Skopje");
+        grantFriendship(owner.registration().userId(), friendMatch.registration().userId());
+        jdbcTemplate.update("INSERT INTO user_blocks (blocker_user_id, blocked_user_id) VALUES (?, ?)",
+                owner.registration().userId(), blockedMatch.registration().userId());
+        jdbcTemplate.update("INSERT INTO user_blocks (blocker_user_id, blocked_user_id) VALUES (?, ?)",
+                reverseBlockedMatch.registration().userId(), owner.registration().userId());
+        jdbcTemplate.update("UPDATE availability_posts SET expires_at = ? WHERE id = ?",
+                java.sql.Timestamp.from(Instant.now().minusSeconds(1)), expiredMatchId);
+
+        mockMvc.perform(get("/v1/availability/matches")
+                        .param("activity", ACTIVITY)
+                        .header("Authorization", bearer(owner.tokens())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(2)))
+                .andExpect(jsonPath("$[?(@.id == '%s')]".formatted(publicMatchId), hasSize(1)))
+                .andExpect(jsonPath("$[?(@.id == '%s')]".formatted(friendMatchId), hasSize(1)))
+                .andExpect(jsonPath("$[?(@.id == '%s')]".formatted(expiredMatchId), hasSize(0)))
+                .andExpect(jsonPath("$[0].sameCity").value(true))
+                .andExpect(jsonPath("$[0].sourceMode").value("PLAYER_LFG"))
+                .andExpect(jsonPath("$[0].mode").value("INDIVIDUAL_LTP"));
+    }
+
+    @Test
     void availabilityInvitationsRequireFriendshipAndExplicitAcceptance() throws Exception {
         TestUser owner = verifiedUser();
         TestUser friend = verifiedUser();
@@ -225,6 +265,10 @@ class AvailabilityControllerTest {
     }
 
     private UUID createAvailability(TestUser owner) throws Exception {
+        return createAvailability(owner, "PLAYER_LFG", "PUBLIC");
+    }
+
+    private UUID createAvailability(TestUser owner, String mode, String visibility) throws Exception {
         mockMvc.perform(put("/v1/me/activities")
                         .header("Authorization", bearer(owner.tokens()))
                         .contentType(MediaType.APPLICATION_JSON)
@@ -233,10 +277,15 @@ class AvailabilityControllerTest {
         MvcResult result = mockMvc.perform(post("/v1/availability")
                         .header("Authorization", bearer(owner.tokens()))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(createRequest("PUBLIC")))
+                        .content(createRequest(mode, visibility)))
                 .andExpect(status().isCreated())
                 .andReturn();
         return UUID.fromString(objectMapper.readTree(result.getResponse().getContentAsString()).get("id").asText());
+    }
+
+    private void setCity(TestUser user, String city) {
+        jdbcTemplate.update("UPDATE player_profiles SET city = ? WHERE user_id = ?", city,
+                user.registration().userId());
     }
 
     private void grantFriendship(UUID first, UUID second) {
@@ -246,15 +295,19 @@ class AvailabilityControllerTest {
     }
 
     private String createRequest(String visibility) {
+        return createRequest("PLAYER_LFG", visibility);
+    }
+
+    private String createRequest(String mode, String visibility) {
         return """
                 {
                   "activitySlug":"%s",
-                  "mode":"PLAYER_LFG",
+                  "mode":"%s",
                   "message":"Looking for a game",
                   "visibility":"%s",
                   "expiresAt":"%s"
                 }
-                """.formatted(ACTIVITY, visibility, Instant.now().plusSeconds(7200));
+                """.formatted(ACTIVITY, mode, visibility, Instant.now().plusSeconds(7200));
     }
 
     private TestUser verifiedUser() throws Exception {
