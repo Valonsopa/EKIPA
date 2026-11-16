@@ -1,12 +1,15 @@
 package app.ekipa.api.match;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -23,12 +26,21 @@ public class MatchService {
                        WHEN EXISTS (
                            SELECT 1 FROM match_waitlist viewer
                            WHERE viewer.match_id = m.id AND viewer.user_id = ?
+                               AND viewer.offer_expires_at > CURRENT_TIMESTAMP
+                       ) THEN 'OFFERED'
+                       WHEN EXISTS (
+                           SELECT 1 FROM match_waitlist viewer
+                           WHERE viewer.match_id = m.id AND viewer.user_id = ?
                        ) THEN 'WAITLISTED'
                        ELSE 'NONE'
                    END AS viewer_status,
+                   (SELECT viewer.offer_expires_at FROM match_waitlist viewer
+                    WHERE viewer.match_id = m.id AND viewer.user_id = ?) AS viewer_offer_expires_at,
                    m.id, m.owner_id, p.username AS owner_username, p.display_name AS owner_display_name,
                    m.activity_slug, m.title, m.description, m.start_at, m.end_at, m.max_players,
                    (SELECT COUNT(*) FROM match_participants mp WHERE mp.match_id = m.id) AS participant_count,
+                   (SELECT COUNT(*) FROM match_waitlist mw
+                    WHERE mw.match_id = m.id AND mw.offer_expires_at > CURRENT_TIMESTAMP) AS offered_count,
                    m.status, m.created_at
             FROM matches m
             JOIN player_profiles p ON p.user_id = m.owner_id
@@ -36,10 +48,15 @@ public class MatchService {
 
     private final JdbcTemplate jdbcTemplate;
     private final Clock clock;
+    private final Duration waitlistOfferDuration;
 
-    public MatchService(JdbcTemplate jdbcTemplate, Clock clock) {
+    public MatchService(
+            JdbcTemplate jdbcTemplate,
+            Clock clock,
+            @Value("${app.match.waitlist-offer-duration:PT10M}") Duration waitlistOfferDuration) {
         this.jdbcTemplate = jdbcTemplate;
         this.clock = clock;
+        this.waitlistOfferDuration = waitlistOfferDuration;
     }
 
     @Transactional
@@ -80,8 +97,9 @@ public class MatchService {
         return findOwned(id, userId);
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public List<MatchResponse> list(UUID userId, String activitySlug, String query) {
+        expireDueWaitlistOffers();
         String normalizedActivity = activitySlug == null || activitySlug.isBlank()
                 ? null : activitySlug.trim().toLowerCase(Locale.ROOT);
         String normalizedQuery = query == null || query.isBlank()
@@ -116,6 +134,8 @@ public class MatchService {
                 userId,
                 userId,
                 userId,
+                userId,
+                userId,
                 timestamp(now),
                 userId,
                 userId,
@@ -131,8 +151,9 @@ public class MatchService {
                 userId);
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public MatchResponse get(UUID userId, UUID matchId) {
+        expireWaitlistOffersForMatch(matchId);
         Instant now = clock.instant();
         List<MatchResponse> rows = jdbcTemplate.query("""
                 %s
@@ -152,6 +173,8 @@ public class MatchService {
                     ))
                 """.formatted(RESPONSE_SELECT),
                 this::mapResponse,
+                userId,
+                userId,
                 userId,
                 userId,
                 userId,
@@ -209,12 +232,50 @@ public class MatchService {
         int deleted = jdbcTemplate.update(
                 "DELETE FROM match_participants WHERE match_id = ? AND user_id = ?", matchId, userId);
         if (deleted == 0) {
+            boolean hadOffer = match.viewerStatus() == MatchViewerStatus.OFFERED;
             int removedFromWaitlist = jdbcTemplate.update(
                     "DELETE FROM match_waitlist WHERE match_id = ? AND user_id = ?", matchId, userId);
             if (removedFromWaitlist == 0) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "User is not a match participant");
             }
+            if (hadOffer) {
+                promoteWaitlisted(matchId);
+                refreshStatus(matchId);
+            }
             return findVisibleMatch(userId, matchId);
+        }
+        promoteWaitlisted(matchId);
+        refreshStatus(matchId);
+        return findVisibleMatch(userId, matchId);
+    }
+
+    @Transactional
+    public MatchResponse acceptOffer(UUID userId, UUID matchId) {
+        MatchResponse match = lockVisibleMatch(userId, matchId);
+        ensureSelectedActivity(userId, match.activitySlug());
+        int removed = jdbcTemplate.update("""
+                DELETE FROM match_waitlist
+                WHERE match_id = ? AND user_id = ? AND offer_expires_at > ?
+                """, matchId, userId, timestamp(clock.instant()));
+        if (removed == 0) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "No active waitlist offer");
+        }
+        jdbcTemplate.update("""
+                INSERT INTO match_participants (match_id, user_id, joined_at) VALUES (?, ?, ?)
+                """, matchId, userId, timestamp(clock.instant()));
+        refreshStatus(matchId);
+        return findVisibleMatch(userId, matchId);
+    }
+
+    @Transactional
+    public MatchResponse declineOffer(UUID userId, UUID matchId) {
+        lockVisibleMatch(userId, matchId);
+        int removed = jdbcTemplate.update("""
+                DELETE FROM match_waitlist
+                WHERE match_id = ? AND user_id = ? AND offer_expires_at > ?
+                """, matchId, userId, timestamp(clock.instant()));
+        if (removed == 0) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "No active waitlist offer");
         }
         promoteWaitlisted(matchId);
         refreshStatus(matchId);
@@ -235,6 +296,7 @@ public class MatchService {
     }
 
     private MatchResponse lockVisibleMatch(UUID userId, UUID matchId) {
+        expireWaitlistOffersForMatch(matchId);
         List<UUID> locked = jdbcTemplate.queryForList("""
                 SELECT m.id FROM matches m
                 JOIN player_profiles p ON p.user_id = m.owner_id
@@ -264,6 +326,8 @@ public class MatchService {
         List<MatchResponse> rows = jdbcTemplate.query(
                 (RESPONSE_SELECT + " WHERE m.id = ? AND m.owner_id = ?"),
                 this::mapResponse,
+                userId,
+                userId,
                 userId,
                 userId,
                 userId,
@@ -301,6 +365,23 @@ public class MatchService {
     }
 
     private void promoteWaitlisted(UUID matchId) {
+        Integer availableCapacity = jdbcTemplate.queryForObject("""
+                SELECT m.max_players
+                    - (SELECT COUNT(*) FROM match_participants mp WHERE mp.match_id = m.id)
+                    - (SELECT COUNT(*) FROM match_waitlist mw
+                       WHERE mw.match_id = m.id AND mw.offer_expires_at > ?)
+                FROM matches m WHERE m.id = ?
+                """, Integer.class, timestamp(clock.instant()), matchId);
+        if (availableCapacity == null || availableCapacity <= 0) {
+            return;
+        }
+        Integer activeOffers = jdbcTemplate.queryForObject("""
+                SELECT COUNT(*) FROM match_waitlist
+                WHERE match_id = ? AND offer_expires_at > ?
+                """, Integer.class, matchId, timestamp(clock.instant()));
+        if (activeOffers != null && activeOffers > 0) {
+            return;
+        }
         List<UUID> rows = jdbcTemplate.queryForList("""
                 SELECT w.user_id
                 FROM match_waitlist w
@@ -315,32 +396,42 @@ public class MatchService {
                         WHERE (b.blocker_user_id = w.user_id AND b.blocked_user_id = m.owner_id)
                             OR (b.blocker_user_id = m.owner_id AND b.blocked_user_id = w.user_id)
                     )
+                    AND w.offer_expires_at IS NULL
                 ORDER BY w.created_at, w.user_id LIMIT 1
                 """, UUID.class, matchId);
         if (rows.isEmpty()) {
             return;
         }
         UUID userId = rows.get(0);
+        Instant now = clock.instant();
         jdbcTemplate.update("""
-                INSERT INTO match_participants (match_id, user_id, joined_at) VALUES (?, ?, ?)
-                """, matchId, userId, timestamp(clock.instant()));
-        jdbcTemplate.update("DELETE FROM match_waitlist WHERE match_id = ? AND user_id = ?", matchId, userId);
+                UPDATE match_waitlist SET offered_at = ?, offer_expires_at = ?
+                WHERE match_id = ? AND user_id = ?
+                """,
+                timestamp(now),
+                timestamp(now.plus(waitlistOfferDuration)),
+                matchId,
+                userId);
     }
 
     private void refreshStatus(UUID matchId) {
+        Instant now = clock.instant();
         jdbcTemplate.update("""
                 UPDATE matches
                 SET status = CASE WHEN (
-                    SELECT COUNT(*) FROM match_participants WHERE match_id = ?
+                    (SELECT COUNT(*) FROM match_participants WHERE match_id = ?)
+                    + (SELECT COUNT(*) FROM match_waitlist
+                       WHERE match_id = ? AND offer_expires_at > ?)
                 ) >= max_players THEN 'FULL' ELSE 'OPEN' END,
                 updated_at = ?
                 WHERE id = ?
-                """, matchId, timestamp(clock.instant()), matchId);
+                """, matchId, matchId, timestamp(now), timestamp(now), matchId);
     }
 
     private MatchResponse mapResponse(java.sql.ResultSet resultSet, int rowNumber) throws java.sql.SQLException {
         int maxPlayers = resultSet.getInt("max_players");
         int participantCount = resultSet.getInt("participant_count");
+        int offeredCount = resultSet.getInt("offered_count");
         return new MatchResponse(
                 resultSet.getObject("id", UUID.class),
                 resultSet.getObject("owner_id", UUID.class),
@@ -353,10 +444,48 @@ public class MatchService {
                 resultSet.getTimestamp("end_at").toInstant(),
                 maxPlayers,
                 participantCount,
-                Math.max(maxPlayers - participantCount, 0),
+                Math.max(maxPlayers - participantCount - offeredCount, 0),
                 MatchStatus.valueOf(resultSet.getString("status")),
                 MatchViewerStatus.valueOf(resultSet.getString("viewer_status")),
+                resultSet.getTimestamp("viewer_offer_expires_at") == null
+                        ? null
+                        : resultSet.getTimestamp("viewer_offer_expires_at").toInstant(),
                 resultSet.getTimestamp("created_at").toInstant());
+    }
+
+    @Scheduled(fixedDelayString = "${app.match.waitlist-offer-check-ms:60000}")
+    @Transactional
+    public void expireDueWaitlistOffers() {
+        Instant now = clock.instant();
+        List<UUID> matchIds = jdbcTemplate.queryForList("""
+                SELECT DISTINCT match_id FROM match_waitlist WHERE offer_expires_at <= ?
+                """, UUID.class, timestamp(now));
+        for (UUID matchId : matchIds) {
+            expireWaitlistOffersForMatch(matchId);
+        }
+    }
+
+    private void expireWaitlistOffersForMatch(UUID matchId) {
+        Instant now = clock.instant();
+        Integer expired = jdbcTemplate.queryForObject("""
+                SELECT COUNT(*) FROM match_waitlist
+                WHERE match_id = ? AND offer_expires_at <= ?
+                """, Integer.class, matchId, timestamp(now));
+        if (expired == null || expired == 0) {
+            return;
+        }
+        List<UUID> locked = jdbcTemplate.queryForList(
+                "SELECT id FROM matches WHERE id = ? FOR UPDATE", UUID.class, matchId);
+        if (locked.isEmpty()) {
+            return;
+        }
+        int removed = jdbcTemplate.update("""
+                DELETE FROM match_waitlist WHERE match_id = ? AND offer_expires_at <= ?
+                """, matchId, timestamp(now));
+        if (removed > 0) {
+            promoteWaitlisted(matchId);
+            refreshStatus(matchId);
+        }
     }
 
     private static String normalize(String value) {

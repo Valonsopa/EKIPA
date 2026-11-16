@@ -68,6 +68,18 @@ public class MatchController {
         return matchService.leave(principal.userId(), id);
     }
 
+    @PostMapping("/{id}/accept-offer")
+    public MatchResponse acceptOffer(@AuthenticationPrincipal AuthPrincipal principal, @PathVariable UUID id) {
+        rateLimitService.consume(principal.userId(), "match-offer-response", 30, Duration.ofMinutes(1));
+        return matchService.acceptOffer(principal.userId(), id);
+    }
+
+    @PostMapping("/{id}/decline-offer")
+    public MatchResponse declineOffer(@AuthenticationPrincipal AuthPrincipal principal, @PathVariable UUID id) {
+        rateLimitService.consume(principal.userId(), "match-offer-response", 30, Duration.ofMinutes(1));
+        return matchService.declineOffer(principal.userId(), id);
+    }
+
     @PostMapping("/{id}/cancel")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void cancel(@AuthenticationPrincipal AuthPrincipal principal, @PathVariable UUID id) {

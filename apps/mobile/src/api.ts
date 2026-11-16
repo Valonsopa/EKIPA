@@ -147,7 +147,8 @@ export type Match = {
   participantCount: number;
   availableSpots: number;
   status: "OPEN" | "FULL" | "CANCELLED";
-  viewerStatus: "OWNER" | "PARTICIPANT" | "WAITLISTED" | "NONE";
+  viewerStatus: "OWNER" | "PARTICIPANT" | "OFFERED" | "WAITLISTED" | "NONE";
+  offerExpiresAt: string | null;
   createdAt: string;
 };
 
@@ -454,6 +455,18 @@ export async function waitlistForMatch(matchId: string): Promise<Match> {
 
 export async function leaveMatch(matchId: string): Promise<Match> {
   return authorizedRequest<Match>(`/v1/matches/${encodeURIComponent(matchId)}/leave`, {
+    method: "POST",
+  });
+}
+
+export async function acceptWaitlistOffer(matchId: string): Promise<Match> {
+  return authorizedRequest<Match>(`/v1/matches/${encodeURIComponent(matchId)}/accept-offer`, {
+    method: "POST",
+  });
+}
+
+export async function declineWaitlistOffer(matchId: string): Promise<Match> {
+  return authorizedRequest<Match>(`/v1/matches/${encodeURIComponent(matchId)}/decline-offer`, {
     method: "POST",
   });
 }

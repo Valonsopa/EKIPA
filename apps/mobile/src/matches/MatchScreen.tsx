@@ -12,8 +12,10 @@ import {
 import { getCopy, type Locale } from "@ekipa/i18n";
 import type { Activity, Match } from "../api";
 import {
+  acceptWaitlistOffer,
   cancelMatch,
   createMatch,
+  declineWaitlistOffer,
   joinMatch,
   leaveMatch,
   listMatches,
@@ -328,6 +330,35 @@ export function MatchScreen({
                         onPress={() => confirmCancel(match)}
                         destructive
                       />
+                    ) : match.viewerStatus === "OFFERED" ? (
+                      <>
+                        <Text style={styles.details}>
+                          {copy.matchOfferExpires}: {match.offerExpiresAt
+                            ? new Date(match.offerExpiresAt).toLocaleString(locale, {
+                                timeZone: "Europe/Skopje",
+                                hour: "2-digit",
+                                minute: "2-digit",
+                              })
+                            : ""}
+                        </Text>
+                        <ActionButton
+                          label={copy.matchAcceptOffer}
+                          busy={actionBusy}
+                          onPress={() => void runMatchAction(
+                            match.id,
+                            () => acceptWaitlistOffer(match.id),
+                          )}
+                        />
+                        <ActionButton
+                          label={copy.matchDeclineOffer}
+                          busy={actionBusy}
+                          onPress={() => void runMatchAction(
+                            match.id,
+                            () => declineWaitlistOffer(match.id),
+                          )}
+                          destructive
+                        />
+                      </>
                     ) : match.viewerStatus === "PARTICIPANT" || match.viewerStatus === "WAITLISTED" ? (
                       <ActionButton
                         label={match.viewerStatus === "WAITLISTED" ? copy.matchLeaveWaitlist : copy.matchLeave}

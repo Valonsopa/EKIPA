@@ -586,7 +586,7 @@ paths:
             format: uuid
       responses:
         "200":
-          description: Updated match; the first eligible waitlisted player is promoted after a participant leaves
+          description: Updated match; the first eligible waitlisted player receives a time-limited place offer after a participant leaves
           content:
             application/json:
               schema:
@@ -595,6 +595,52 @@ paths:
           description: Match is unavailable or hidden by a block
         "409":
           description: User is not a participant or waitlisted, or is the owner
+  /v1/matches/{id}/accept-offer:
+    post:
+      summary: Accept a time-limited waitlist place offer
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: User joined the match and the reserved place was consumed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Match"
+        "404":
+          description: Match is unavailable or hidden by a block
+        "409":
+          description: No active waitlist offer exists for the user
+  /v1/matches/{id}/decline-offer:
+    post:
+      summary: Decline a waitlist place offer and offer it to the next eligible player
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Offer declined; the next eligible waitlisted player may receive an offer
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Match"
+        "404":
+          description: Match is unavailable or hidden by a block
+        "409":
+          description: No active waitlist offer exists for the user
   /v1/matches/{id}/cancel:
     post:
       summary: Cancel an owned match and clear its waitlist
@@ -1072,7 +1118,7 @@ components:
           maximum: 64
     Match:
       type: object
-      required: [id, ownerId, ownerUsername, ownerDisplayName, activitySlug, title, startAt, endAt, maxPlayers, participantCount, availableSpots, status, viewerStatus, createdAt]
+      required: [id, ownerId, ownerUsername, ownerDisplayName, activitySlug, title, startAt, endAt, maxPlayers, participantCount, availableSpots, status, viewerStatus, offerExpiresAt, createdAt]
       properties:
         id:
           type: string
@@ -1107,7 +1153,10 @@ components:
           enum: [OPEN, FULL, CANCELLED]
         viewerStatus:
           type: string
-          enum: [OWNER, PARTICIPANT, WAITLISTED, NONE]
+          enum: [OWNER, PARTICIPANT, OFFERED, WAITLISTED, NONE]
+        offerExpiresAt:
+          type: [string, "null"]
+          format: date-time
         createdAt:
           type: string
           format: date-time

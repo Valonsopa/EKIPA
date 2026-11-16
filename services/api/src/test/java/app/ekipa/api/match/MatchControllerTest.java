@@ -58,10 +58,11 @@ class MatchControllerTest {
         selectActivity(rejected);
         Instant startAt = Instant.now().plusSeconds(3600);
         Instant endAt = startAt.plusSeconds(5400);
+        String title = "offer" + UUID.randomUUID().toString().replace("-", "").substring(0, 8);
         MvcResult created = mockMvc.perform(post("/v1/matches")
                         .header("Authorization", bearer(owner.tokens()))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(matchRequest(startAt, endAt, 2)))
+                        .content(matchRequest(startAt, endAt, 2, title)))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.status").value("OPEN"))
                 .andExpect(jsonPath("$.participantCount").value(1))
@@ -73,7 +74,7 @@ class MatchControllerTest {
 
         mockMvc.perform(get("/v1/matches")
                         .param("activity", ACTIVITY)
-                        .param("q", "casual evening")
+                        .param("q", title)
                         .header("Authorization", bearer(owner.tokens())))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[?(@.id == '%s')]".formatted(matchId), hasSize(1)));
@@ -92,14 +93,54 @@ class MatchControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("FULL"))
                 .andExpect(jsonPath("$.viewerStatus").value("WAITLISTED"));
+        mockMvc.perform(post("/v1/matches/{id}/waitlist", matchId)
+                        .header("Authorization", bearer(rejected.tokens())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.viewerStatus").value("WAITLISTED"));
+        mockMvc.perform(post("/v1/matches/{id}/leave", matchId)
+                        .header("Authorization", bearer(waiting.tokens())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.participantCount").value(2))
+                .andExpect(jsonPath("$.viewerStatus").value("NONE"));
+        mockMvc.perform(get("/v1/matches/{id}", matchId)
+                        .header("Authorization", bearer(rejected.tokens())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.viewerStatus").value("WAITLISTED"));
+        mockMvc.perform(post("/v1/matches/{id}/waitlist", matchId)
+                        .header("Authorization", bearer(waiting.tokens())))
+                .andExpect(status().isOk());
 
         mockMvc.perform(post("/v1/matches/{id}/leave", matchId)
                         .header("Authorization", bearer(participant.tokens())))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("FULL"))
-                .andExpect(jsonPath("$.participantCount").value(2))
+                .andExpect(jsonPath("$.participantCount").value(1))
                 .andExpect(jsonPath("$.availableSpots").value(0))
                 .andExpect(jsonPath("$.viewerStatus").value("NONE"));
+        mockMvc.perform(get("/v1/matches/{id}", matchId)
+                        .header("Authorization", bearer(rejected.tokens())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.viewerStatus").value("OFFERED"))
+                .andExpect(jsonPath("$.offerExpiresAt").isNotEmpty())
+                .andExpect(jsonPath("$.participantCount").value(1))
+                .andExpect(jsonPath("$.availableSpots").value(0));
+        mockMvc.perform(get("/v1/search")
+                        .param("q", title)
+                        .param("type", "MATCH")
+                        .header("Authorization", bearer(rejected.tokens())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].availableSpots").value(0));
+        mockMvc.perform(post("/v1/matches/{id}/join", matchId)
+                        .header("Authorization", bearer(waiting.tokens())))
+                .andExpect(status().isConflict());
+        mockMvc.perform(post("/v1/matches/{id}/accept-offer", matchId)
+                        .header("Authorization", bearer(rejected.tokens())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("FULL"))
+                .andExpect(jsonPath("$.participantCount").value(2))
+                .andExpect(jsonPath("$.availableSpots").value(0))
+                .andExpect(jsonPath("$.viewerStatus").value("PARTICIPANT"));
 
         mockMvc.perform(post("/v1/matches/{id}/leave", matchId)
                         .header("Authorization", bearer(owner.tokens())))
@@ -111,6 +152,64 @@ class MatchControllerTest {
                         .header("Authorization", bearer(owner.tokens())))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("CANCELLED"));
+    }
+
+    @Test
+    void expiredWaitlistOfferAdvancesToNextPlayerAndCanBeDeclined() throws Exception {
+        TestUser owner = verifiedUser();
+        TestUser participant = verifiedUser();
+        TestUser first = verifiedUser();
+        TestUser second = verifiedUser();
+        selectActivity(owner);
+        selectActivity(participant);
+        selectActivity(first);
+        selectActivity(second);
+        Instant startAt = Instant.now().plusSeconds(3600);
+        MvcResult created = mockMvc.perform(post("/v1/matches")
+                        .header("Authorization", bearer(owner.tokens()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(matchRequest(startAt, startAt.plusSeconds(5400), 2)))
+                .andExpect(status().isCreated())
+                .andReturn();
+        UUID matchId = UUID.fromString(
+                objectMapper.readTree(created.getResponse().getContentAsString()).get("id").asText());
+        mockMvc.perform(post("/v1/matches/{id}/join", matchId)
+                        .header("Authorization", bearer(participant.tokens())))
+                .andExpect(status().isOk());
+        mockMvc.perform(post("/v1/matches/{id}/waitlist", matchId)
+                        .header("Authorization", bearer(first.tokens())))
+                .andExpect(status().isOk());
+        mockMvc.perform(post("/v1/matches/{id}/waitlist", matchId)
+                        .header("Authorization", bearer(second.tokens())))
+                .andExpect(status().isOk());
+        mockMvc.perform(post("/v1/matches/{id}/leave", matchId)
+                        .header("Authorization", bearer(participant.tokens())))
+                .andExpect(status().isOk());
+
+        jdbcTemplate.update("""
+                UPDATE match_waitlist SET offer_expires_at = ?
+                WHERE match_id = ? AND user_id = ?
+                """, java.sql.Timestamp.from(Instant.now().minusSeconds(1)), matchId,
+                first.registration().userId());
+        mockMvc.perform(get("/v1/matches/{id}", matchId)
+                        .header("Authorization", bearer(owner.tokens())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("FULL"));
+        mockMvc.perform(get("/v1/matches/{id}", matchId)
+                        .header("Authorization", bearer(first.tokens())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.viewerStatus").value("NONE"));
+        mockMvc.perform(get("/v1/matches/{id}", matchId)
+                        .header("Authorization", bearer(second.tokens())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.viewerStatus").value("OFFERED"))
+                .andExpect(jsonPath("$.offerExpiresAt").isNotEmpty());
+        mockMvc.perform(post("/v1/matches/{id}/decline-offer", matchId)
+                        .header("Authorization", bearer(second.tokens())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("OPEN"))
+                .andExpect(jsonPath("$.availableSpots").value(1))
+                .andExpect(jsonPath("$.viewerStatus").value("NONE"));
     }
 
     @Test

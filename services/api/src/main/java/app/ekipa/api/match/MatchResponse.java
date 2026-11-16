@@ -18,4 +18,5 @@ public record MatchResponse(
         int availableSpots,
         MatchStatus status,
         MatchViewerStatus viewerStatus,
+        Instant offerExpiresAt,
         Instant createdAt) {}

@@ -226,7 +226,9 @@ public class SearchService {
         return jdbcTemplate.query("""
                 SELECT m.id, m.title, m.description, m.activity_slug, t.name AS activity_name,
                        p.username, m.start_at, m.end_at, m.max_players,
-                       (SELECT COUNT(*) FROM match_participants mp WHERE mp.match_id = m.id) AS participant_count
+                       (SELECT COUNT(*) FROM match_participants mp WHERE mp.match_id = m.id) AS participant_count,
+                       (SELECT COUNT(*) FROM match_waitlist mw
+                        WHERE mw.match_id = m.id AND mw.offer_expires_at > CURRENT_TIMESTAMP) AS offered_count
                 FROM matches m
                 JOIN player_profiles p ON p.user_id = m.owner_id
                 JOIN activity_translations t ON t.activity_slug = m.activity_slug AND t.locale = ?
@@ -258,6 +260,7 @@ public class SearchService {
                 (resultSet, rowNumber) -> {
                     int maxPlayers = resultSet.getInt("max_players");
                     int participantCount = resultSet.getInt("participant_count");
+                    int offeredCount = resultSet.getInt("offered_count");
                     return new SearchResult(
                             SearchResultType.MATCH,
                             resultSet.getObject("id", UUID.class).toString(),
@@ -277,7 +280,7 @@ public class SearchService {
                             resultSet.getTimestamp("end_at").toInstant(),
                             maxPlayers,
                             participantCount,
-                            Math.max(maxPlayers - participantCount, 0));
+                            Math.max(maxPlayers - participantCount - offeredCount, 0));
                 },
                 locale,
                 java.sql.Timestamp.from(clock.instant()),
