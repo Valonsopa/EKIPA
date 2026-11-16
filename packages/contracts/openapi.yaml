@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: EKIPA API
   version: 0.1.0
-  description: Activity catalog, account/profile, and initial player discovery APIs for EKIPA.
+  description: Activity catalog, account/profile, player discovery, individual availability, and casual match APIs for EKIPA.
 servers:
   - url: http://localhost:8080
 paths:
@@ -438,6 +438,180 @@ paths:
           description: Authentication required
         "429":
           description: The authenticated user exceeded the search request limit
+  /v1/matches:
+    get:
+      summary: Search upcoming public casual matches
+      description: Requires authentication. Returns public individual-slot casual matches, filtered by optional activity and title/description query. Private, ranked, team-vs-team, and venue-booking matches are not yet supported; reciprocal blocks hide matches.
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: activity
+          schema:
+            type: string
+            maxLength: 80
+        - in: query
+          name: q
+          schema:
+            type: string
+            minLength: 2
+            maxLength: 50
+      responses:
+        "200":
+          description: Up to 50 matching upcoming matches
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Match"
+        "400":
+          description: Search query is invalid
+        "401":
+          description: Authentication required
+        "429":
+          description: Match search request limit exceeded
+    post:
+      summary: Create a public casual match with individual player slots
+      description: The activity must be selected on the organizer's profile. The organizer is added as the first participant. Ranked rules, team-vs-team rosters, venues, invitations, and booking are not implemented.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MatchCreate"
+      responses:
+        "201":
+          description: Match created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Match"
+        "401":
+          description: Authentication required
+        "422":
+          description: Activity is not selected or match time window is invalid
+        "429":
+          description: Match creation request limit exceeded
+  /v1/matches/{id}:
+    get:
+      summary: Get a visible upcoming match
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Match details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Match"
+        "401":
+          description: Authentication required
+        "404":
+          description: Match is unavailable or hidden by a block
+  /v1/matches/{id}/join:
+    post:
+      summary: Join an upcoming match with available capacity
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Updated match participant count
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Match"
+        "404":
+          description: Match is unavailable or hidden by a block
+        "409":
+          description: Match is full or the user already joined/waitlisted
+        "422":
+          description: Activity is not selected on the user's profile
+        "429":
+          description: Join request limit exceeded
+  /v1/matches/{id}/waitlist:
+    post:
+      summary: Join the waitlist of a full match
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Match remains full; the user was added to its FIFO waitlist
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Match"
+        "404":
+          description: Match is unavailable or hidden by a block
+        "409":
+          description: Match is not full or the user already joined/waitlisted
+        "422":
+          description: Activity is not selected on the user's profile
+        "429":
+          description: Waitlist request limit exceeded
+  /v1/matches/{id}/leave:
+    post:
+      summary: Leave a match or remove yourself from its waitlist
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Updated match; the first eligible waitlisted player is promoted after a participant leaves
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Match"
+        "404":
+          description: Match is unavailable or hidden by a block
+        "409":
+          description: User is not a participant or waitlisted, or is the owner
+  /v1/matches/{id}/cancel:
+    post:
+      summary: Cancel an owned match and clear its waitlist
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Match cancelled
+        "404":
+          description: Match is not owned by the authenticated user
   /v1/availability:
     get:
       summary: List own posts and visible active availability posts
@@ -872,6 +1046,68 @@ components:
       type: http
       scheme: bearer
   schemas:
+    MatchCreate:
+      type: object
+      required: [activitySlug, title, startAt, endAt, maxPlayers]
+      properties:
+        activitySlug:
+          type: string
+          maxLength: 80
+        title:
+          type: string
+          minLength: 1
+          maxLength: 120
+        description:
+          type: [string, "null"]
+          maxLength: 500
+        startAt:
+          type: string
+          format: date-time
+        endAt:
+          type: string
+          format: date-time
+        maxPlayers:
+          type: integer
+          minimum: 2
+          maximum: 64
+    Match:
+      type: object
+      required: [id, ownerId, ownerUsername, ownerDisplayName, activitySlug, title, startAt, endAt, maxPlayers, participantCount, availableSpots, status, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        ownerId:
+          type: string
+          format: uuid
+        ownerUsername:
+          type: string
+        ownerDisplayName:
+          type: string
+        activitySlug:
+          type: string
+        title:
+          type: string
+        description:
+          type: [string, "null"]
+        startAt:
+          type: string
+          format: date-time
+        endAt:
+          type: string
+          format: date-time
+        maxPlayers:
+          type: integer
+        participantCount:
+          type: integer
+        availableSpots:
+          type: integer
+        status:
+          type: string
+          enum: [OPEN, FULL, CANCELLED]
+        createdAt:
+          type: string
+          format: date-time
     Activity:
       type: object
       required: [slug, name, description, iconKey, pilot, formats]

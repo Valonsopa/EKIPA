@@ -1,0 +1,275 @@
+package app.ekipa.api.match;
+
+import static org.hamcrest.Matchers.hasSize;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import app.ekipa.api.auth.LoginRequest;
+import app.ekipa.api.auth.RegistrationResponse;
+import app.ekipa.api.auth.TokenResponse;
+import app.ekipa.api.auth.VerifyEmailRequest;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.time.Instant;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
+class MatchControllerTest {
+    private static final String PASSWORD = "Secure-test-password-2026";
+    private static final String ACTIVITY = "counter-strike-2";
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private ObjectMapper objectMapper;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    @Test
+    void casualMatchJoinWaitlistAndPromotionRespectCapacity() throws Exception {
+        TestUser owner = verifiedUser();
+        TestUser participant = verifiedUser();
+        TestUser waiting = verifiedUser();
+        TestUser rejected = verifiedUser();
+        selectActivity(owner);
+        selectActivity(participant);
+        selectActivity(waiting);
+        selectActivity(rejected);
+        Instant startAt = Instant.now().plusSeconds(3600);
+        Instant endAt = startAt.plusSeconds(5400);
+        MvcResult created = mockMvc.perform(post("/v1/matches")
+                        .header("Authorization", bearer(owner.tokens()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(matchRequest(startAt, endAt, 2)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("OPEN"))
+                .andExpect(jsonPath("$.participantCount").value(1))
+                .andExpect(jsonPath("$.availableSpots").value(1))
+                .andReturn();
+        UUID matchId = UUID.fromString(
+                objectMapper.readTree(created.getResponse().getContentAsString()).get("id").asText());
+
+        mockMvc.perform(get("/v1/matches")
+                        .param("activity", ACTIVITY)
+                        .param("q", "casual evening")
+                        .header("Authorization", bearer(owner.tokens())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.id == '%s')]".formatted(matchId), hasSize(1)));
+        mockMvc.perform(post("/v1/matches/{id}/join", matchId)
+                        .header("Authorization", bearer(participant.tokens())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("FULL"))
+                .andExpect(jsonPath("$.participantCount").value(2))
+                .andExpect(jsonPath("$.availableSpots").value(0));
+        mockMvc.perform(post("/v1/matches/{id}/join", matchId)
+                        .header("Authorization", bearer(rejected.tokens())))
+                .andExpect(status().isConflict());
+        mockMvc.perform(post("/v1/matches/{id}/waitlist", matchId)
+                        .header("Authorization", bearer(waiting.tokens())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("FULL"));
+
+        mockMvc.perform(post("/v1/matches/{id}/leave", matchId)
+                        .header("Authorization", bearer(participant.tokens())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("FULL"))
+                .andExpect(jsonPath("$.participantCount").value(2))
+                .andExpect(jsonPath("$.availableSpots").value(0));
+
+        mockMvc.perform(post("/v1/matches/{id}/leave", matchId)
+                        .header("Authorization", bearer(owner.tokens())))
+                .andExpect(status().isConflict());
+        mockMvc.perform(post("/v1/matches/{id}/cancel", matchId)
+                        .header("Authorization", bearer(owner.tokens())))
+                .andExpect(status().isNoContent());
+        mockMvc.perform(get("/v1/matches/{id}", matchId)
+                        .header("Authorization", bearer(owner.tokens())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CANCELLED"));
+    }
+
+    @Test
+    void concurrentJoinRequestsCannotExceedMatchCapacity() throws Exception {
+        TestUser owner = verifiedUser();
+        TestUser first = verifiedUser();
+        TestUser second = verifiedUser();
+        selectActivity(owner);
+        selectActivity(first);
+        selectActivity(second);
+        Instant startAt = Instant.now().plusSeconds(3600);
+        MvcResult created = mockMvc.perform(post("/v1/matches")
+                        .header("Authorization", bearer(owner.tokens()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(matchRequest(startAt, startAt.plusSeconds(5400), 2)))
+                .andExpect(status().isCreated())
+                .andReturn();
+        UUID matchId = UUID.fromString(
+                objectMapper.readTree(created.getResponse().getContentAsString()).get("id").asText());
+
+        CountDownLatch ready = new CountDownLatch(2);
+        CountDownLatch start = new CountDownLatch(1);
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        try {
+            Future<Integer> firstStatus = executor.submit(() -> joinAtStart(first, matchId, ready, start));
+            Future<Integer> secondStatus = executor.submit(() -> joinAtStart(second, matchId, ready, start));
+            assertTrue(ready.await(10, TimeUnit.SECONDS));
+            start.countDown();
+            int one = firstStatus.get(10, TimeUnit.SECONDS);
+            int two = secondStatus.get(10, TimeUnit.SECONDS);
+            assertEquals(1, (one == 200 ? 1 : 0) + (two == 200 ? 1 : 0));
+            assertEquals(1, (one == 409 ? 1 : 0) + (two == 409 ? 1 : 0));
+        } finally {
+            executor.shutdownNow();
+        }
+
+        mockMvc.perform(get("/v1/matches/{id}", matchId)
+                        .header("Authorization", bearer(owner.tokens())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("FULL"))
+                .andExpect(jsonPath("$.participantCount").value(2))
+                .andExpect(jsonPath("$.availableSpots").value(0));
+    }
+
+    @Test
+    void discoveryHidesPrivateProfilesAndReciprocallyBlockedOrganizers() throws Exception {
+        TestUser owner = verifiedUser();
+        TestUser viewer = verifiedUser();
+        selectActivity(owner);
+        selectActivity(viewer);
+        String marker = "hidden" + UUID.randomUUID().toString().replace("-", "").substring(0, 8);
+        Instant startAt = Instant.now().plusSeconds(3600);
+        MvcResult created = mockMvc.perform(post("/v1/matches")
+                        .header("Authorization", bearer(owner.tokens()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(matchRequest(startAt, startAt.plusSeconds(5400), 2, marker)))
+                .andExpect(status().isCreated())
+                .andReturn();
+        UUID matchId = UUID.fromString(
+                objectMapper.readTree(created.getResponse().getContentAsString()).get("id").asText());
+        jdbcTemplate.update("UPDATE player_profiles SET visibility = 'PRIVATE' WHERE user_id = ?",
+                owner.registration().userId());
+
+        mockMvc.perform(get("/v1/matches")
+                        .param("q", marker)
+                        .header("Authorization", bearer(viewer.tokens())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(0)));
+        mockMvc.perform(get("/v1/matches/{id}", matchId)
+                        .header("Authorization", bearer(viewer.tokens())))
+                .andExpect(status().isNotFound());
+
+        jdbcTemplate.update("UPDATE player_profiles SET visibility = 'PUBLIC' WHERE user_id = ?",
+                owner.registration().userId());
+        jdbcTemplate.update("INSERT INTO user_blocks (blocker_user_id, blocked_user_id) VALUES (?, ?)",
+                viewer.registration().userId(), owner.registration().userId());
+        mockMvc.perform(get("/v1/matches")
+                        .param("q", marker)
+                        .header("Authorization", bearer(viewer.tokens())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(0)));
+        mockMvc.perform(post("/v1/matches/{id}/join", matchId)
+                        .header("Authorization", bearer(viewer.tokens())))
+                .andExpect(status().isNotFound());
+    }
+
+    private int joinAtStart(
+            TestUser user, UUID matchId, CountDownLatch ready, CountDownLatch start) throws Exception {
+        ready.countDown();
+        if (!start.await(10, TimeUnit.SECONDS)) {
+            throw new IllegalStateException("Concurrent join test did not start");
+        }
+        return mockMvc.perform(post("/v1/matches/{id}/join", matchId)
+                        .header("Authorization", bearer(user.tokens())))
+                .andReturn()
+                .getResponse()
+                .getStatus();
+    }
+
+    private String matchRequest(Instant startAt, Instant endAt, int maxPlayers) {
+        return matchRequest(startAt, endAt, maxPlayers, "Casual evening");
+    }
+
+    private String matchRequest(Instant startAt, Instant endAt, int maxPlayers, String title) {
+        return """
+                {
+                  "activitySlug":"%s",
+                  "title":"%s",
+                  "description":"Looking for players",
+                  "startAt":"%s",
+                  "endAt":"%s",
+                  "maxPlayers":%d
+                }
+                """.formatted(ACTIVITY, title, startAt, endAt, maxPlayers);
+    }
+
+    private void selectActivity(TestUser user) throws Exception {
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/v1/me/activities")
+                        .header("Authorization", bearer(user.tokens()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"activitySlugs\":[\"" + ACTIVITY + "\"]}"))
+                .andExpect(status().isOk());
+    }
+
+    private TestUser verifiedUser() throws Exception {
+        String username = "match_" + UUID.randomUUID().toString().substring(0, 8);
+        String email = username + "@example.test";
+        String request = """
+                {
+                  "email":"%s",
+                  "password":"%s",
+                  "username":"%s",
+                  "displayName":"Player %s",
+                  "locale":"en",
+                  "ageConfirmed":true
+                }
+                """.formatted(email, PASSWORD, username, username);
+        MvcResult registrationResult = mockMvc.perform(post("/v1/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(request))
+                .andExpect(status().isCreated())
+                .andReturn();
+        RegistrationResponse registration = objectMapper.readValue(
+                registrationResult.getResponse().getContentAsString(), RegistrationResponse.class);
+        mockMvc.perform(post("/v1/auth/verify-email")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new VerifyEmailRequest(
+                                registration.email(), registration.debugVerificationCode()))))
+                .andExpect(status().isOk());
+        MvcResult loginResult = mockMvc.perform(post("/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new LoginRequest(registration.email(), PASSWORD))))
+                .andExpect(status().isOk())
+                .andReturn();
+        return new TestUser(
+                objectMapper.readValue(registrationResult.getResponse().getContentAsString(), RegistrationResponse.class),
+                objectMapper.readValue(loginResult.getResponse().getContentAsString(), TokenResponse.class));
+    }
+
+    private static String bearer(TokenResponse tokens) {
+        return "Bearer " + tokens.accessToken();
+    }
+
+    private record TestUser(RegistrationResponse registration, TokenResponse tokens) {
+    }
+}

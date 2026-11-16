@@ -1,0 +1,20 @@
+package app.ekipa.api.match;
+
+import java.time.Instant;
+import java.util.UUID;
+
+public record MatchResponse(
+        UUID id,
+        UUID ownerId,
+        String ownerUsername,
+        String ownerDisplayName,
+        String activitySlug,
+        String title,
+        String description,
+        Instant startAt,
+        Instant endAt,
+        int maxPlayers,
+        int participantCount,
+        int availableSpots,
+        MatchStatus status,
+        Instant createdAt) {}
