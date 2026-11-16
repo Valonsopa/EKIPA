@@ -412,6 +412,12 @@ paths:
             maxLength: 120
           description: Case-insensitive partial match against the public profile city for player and availability results. No precise location is collected.
         - in: query
+          name: mode
+          schema:
+            type: string
+            enum: [PLAYER_LFG, INDIVIDUAL_LTP]
+          description: Restrict availability results to one Looking to Play mode.
+        - in: query
           name: locale
           schema:
             type: string

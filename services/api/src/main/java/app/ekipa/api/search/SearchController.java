@@ -1,5 +1,6 @@
 package app.ekipa.api.search;
 
+import app.ekipa.api.availability.AvailabilityMode;
 import app.ekipa.api.profile.UserRateLimitService;
 import app.ekipa.api.security.AuthPrincipal;
 import java.time.Duration;
@@ -32,11 +33,12 @@ public class SearchController {
             @RequestParam(value = "type", required = false) SearchResultType type,
             @RequestParam(value = "activity", required = false) String activitySlug,
             @RequestParam(value = "city", required = false) String city,
+            @RequestParam(value = "mode", required = false) AvailabilityMode availabilityMode,
             @RequestParam(value = "locale", defaultValue = "sq") String locale) {
         if (!SUPPORTED_LOCALES.contains(locale)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unsupported locale");
         }
         rateLimitService.consume(principal.userId(), "unified-search", 30, Duration.ofMinutes(1));
-        return searchService.search(principal.userId(), query, type, activitySlug, city, locale);
+        return searchService.search(principal.userId(), query, type, activitySlug, city, availabilityMode, locale);
     }
 }

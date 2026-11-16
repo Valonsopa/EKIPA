@@ -89,6 +89,7 @@ class SearchControllerTest {
         setCity(friendOwner, "Bitola");
         String marker = "night" + UUID.randomUUID().toString().replace("-", "").substring(0, 7);
         UUID publicPost = createAvailability(publicOwner, "PUBLIC", marker);
+        UUID lfgPost = createAvailability(publicOwner, "PUBLIC", "PLAYER_LFG", marker);
         UUID friendPost = createAvailability(friendOwner, "FRIENDS", marker);
         UUID blockedPost = createAvailability(blockedOwner, "PUBLIC", marker);
         UUID privatePost = createAvailability(privateOwner, "PRIVATE", marker);
@@ -104,8 +105,9 @@ class SearchControllerTest {
                         .param("type", "AVAILABILITY")
                         .header("Authorization", bearer(viewer.tokens())))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$", hasSize(3)))
+                .andExpect(jsonPath("$", hasSize(4)))
                 .andExpect(jsonPath("$[?(@.id == '%s')]".formatted(publicPost), hasSize(1)))
+                .andExpect(jsonPath("$[?(@.id == '%s')]".formatted(lfgPost), hasSize(1)))
                 .andExpect(jsonPath("$[?(@.id == '%s')]".formatted(friendPost), hasSize(1)))
                 .andExpect(jsonPath("$[?(@.id == '%s')]".formatted(privateProfilePost), hasSize(1)))
                 .andExpect(jsonPath("$[?(@.id == '%s')].city".formatted(privateProfilePost))
@@ -117,11 +119,23 @@ class SearchControllerTest {
                         .param("q", marker)
                         .param("type", "AVAILABILITY")
                         .param("city", "sKoPjE")
+                        .param("mode", "INDIVIDUAL_LTP")
                         .header("Authorization", bearer(viewer.tokens())))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", hasSize(1)))
                 .andExpect(jsonPath("$[0].id").value(publicPost.toString()))
                 .andExpect(jsonPath("$[0].city").value("Skopje"));
+
+        mockMvc.perform(get("/v1/search")
+                        .param("q", marker)
+                        .param("type", "AVAILABILITY")
+                        .param("city", "skopje")
+                        .param("mode", "PLAYER_LFG")
+                        .header("Authorization", bearer(viewer.tokens())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].id").value(lfgPost.toString()))
+                .andExpect(jsonPath("$[0].mode").value("PLAYER_LFG"));
     }
 
     @Test
@@ -168,21 +182,30 @@ class SearchControllerTest {
                         .param("city", "x".repeat(121))
                         .header("Authorization", bearer(user.tokens())))
                 .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/v1/search")
+                        .param("q", "valid")
+                        .param("mode", "TEAM_LFO")
+                        .header("Authorization", bearer(user.tokens())))
+                .andExpect(status().isBadRequest());
     }
 
     private UUID createAvailability(TestUser user, String visibility, String message) throws Exception {
+        return createAvailability(user, visibility, "INDIVIDUAL_LTP", message);
+    }
+
+    private UUID createAvailability(TestUser user, String visibility, String mode, String message) throws Exception {
         MvcResult result = mockMvc.perform(post("/v1/availability")
                         .header("Authorization", bearer(user.tokens()))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
                                   "activitySlug":"%s",
-                                  "mode":"INDIVIDUAL_LTP",
+                                  "mode":"%s",
                                   "message":"%s",
                                   "visibility":"%s",
                                   "expiresAt":"%s"
                                 }
-                                """.formatted(ACTIVITY, message, visibility, Instant.now().plusSeconds(7200))))
+                                """.formatted(ACTIVITY, mode, message, visibility, Instant.now().plusSeconds(7200))))
                 .andExpect(status().isCreated())
                 .andReturn();
         return UUID.fromString(objectMapper.readTree(result.getResponse().getContentAsString()).get("id").asText());

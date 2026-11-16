@@ -2,6 +2,7 @@ package app.ekipa.api.search;
 
 import app.ekipa.api.catalog.ActivityResponse;
 import app.ekipa.api.catalog.ActivityService;
+import app.ekipa.api.availability.AvailabilityMode;
 import app.ekipa.api.profile.PlayerSearchResponse;
 import app.ekipa.api.profile.PlayerSearchService;
 import java.time.Clock;
@@ -43,6 +44,7 @@ public class SearchService {
             SearchResultType type,
             String activitySlug,
             String city,
+            AvailabilityMode availabilityMode,
             String locale) {
         String normalizedQuery = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
         if (normalizedQuery.length() < 2 || normalizedQuery.length() > 50) {
@@ -97,7 +99,8 @@ public class SearchService {
         }
 
         if (type == null || type == SearchResultType.AVAILABILITY) {
-            results.addAll(searchAvailability(userId, normalizedQuery, normalizedActivity, normalizedCity, locale));
+            results.addAll(searchAvailability(
+                    userId, normalizedQuery, normalizedActivity, normalizedCity, availabilityMode, locale));
         }
 
         return results.stream()
@@ -110,7 +113,12 @@ public class SearchService {
     }
 
     private List<SearchResult> searchAvailability(
-            UUID userId, String query, String activitySlug, String city, String locale) {
+            UUID userId,
+            String query,
+            String activitySlug,
+            String city,
+            AvailabilityMode availabilityMode,
+            String locale) {
         return jdbcTemplate.query("""
                 SELECT a.id, a.user_id, p.username, p.display_name,
                        CASE WHEN p.visibility = 'PUBLIC' THEN p.city ELSE NULL END AS city,
@@ -139,6 +147,7 @@ public class SearchService {
                         OR (p.visibility = 'PUBLIC'
                             AND POSITION(? IN LOWER(COALESCE(p.city, ''))) > 0)
                     )
+                    AND (CAST(? AS VARCHAR) IS NULL OR a.mode = CAST(? AS VARCHAR))
                     AND (
                         POSITION(? IN LOWER(p.username)) > 0
                         OR POSITION(? IN LOWER(p.display_name)) > 0
@@ -172,6 +181,8 @@ public class SearchService {
                 activitySlug,
                 city,
                 city,
+                availabilityMode == null ? null : availabilityMode.name(),
+                availabilityMode == null ? null : availabilityMode.name(),
                 query,
                 query,
                 query,

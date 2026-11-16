@@ -29,6 +29,8 @@ export function PlayerSearchScreen({
   const [query, setQuery] = useState("");
   const [activitySlug, setActivitySlug] = useState<string | undefined>();
   const [city, setCity] = useState("");
+  const [availabilityMode, setAvailabilityMode] =
+    useState<Exclude<SearchResult["mode"], null> | undefined>();
   const [resultType, setResultType] = useState<SearchResult["type"] | undefined>();
   const [results, setResults] = useState<SearchResult[] | null>(null);
   const [busy, setBusy] = useState(false);
@@ -47,7 +49,9 @@ export function PlayerSearchScreen({
     setBusy(true);
     setError("");
     try {
-      setResults(await searchDiscoveries(trimmedQuery, locale, resultType, activitySlug, city));
+      setResults(await searchDiscoveries(
+        trimmedQuery, locale, resultType, activitySlug, city, availabilityMode,
+      ));
     } catch (reason) {
       if (reason instanceof SessionExpiredError) {
         onSessionExpired();
@@ -111,6 +115,24 @@ export function PlayerSearchScreen({
           style={styles.input}
           value={city}
         />
+        <Text style={styles.filterLabel}>{copy.searchAvailabilityModes}</Text>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters}>
+          <FilterChip
+            label={copy.searchAll}
+            selected={!availabilityMode}
+            onPress={() => setAvailabilityMode(undefined)}
+          />
+          <FilterChip
+            label={copy.availabilityLfg}
+            selected={availabilityMode === "PLAYER_LFG"}
+            onPress={() => setAvailabilityMode("PLAYER_LFG")}
+          />
+          <FilterChip
+            label={copy.availabilityLtp}
+            selected={availabilityMode === "INDIVIDUAL_LTP"}
+            onPress={() => setAvailabilityMode("INDIVIDUAL_LTP")}
+          />
+        </ScrollView>
         <Text style={styles.filterLabel}>{copy.searchTypes}</Text>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters}>
           <FilterChip label={copy.searchAll} selected={!resultType} onPress={() => setResultType(undefined)} />
