@@ -1,6 +1,8 @@
 package app.ekipa.api.search;
 
 import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -77,15 +79,21 @@ class SearchControllerTest {
         TestUser friendOwner = verifiedUser();
         TestUser blockedOwner = verifiedUser();
         TestUser privateOwner = verifiedUser();
+        TestUser privateProfileOwner = verifiedUser();
         selectActivity(publicOwner);
         selectActivity(friendOwner);
         selectActivity(blockedOwner);
         selectActivity(privateOwner);
+        selectActivity(privateProfileOwner);
+        setCity(publicOwner, "Skopje");
+        setCity(friendOwner, "Bitola");
         String marker = "night" + UUID.randomUUID().toString().replace("-", "").substring(0, 7);
         UUID publicPost = createAvailability(publicOwner, "PUBLIC", marker);
         UUID friendPost = createAvailability(friendOwner, "FRIENDS", marker);
         UUID blockedPost = createAvailability(blockedOwner, "PUBLIC", marker);
         UUID privatePost = createAvailability(privateOwner, "PRIVATE", marker);
+        UUID privateProfilePost = createAvailability(privateProfileOwner, "PUBLIC", marker);
+        setDisplayNameCityAndVisibility(privateProfileOwner, "Private city player", "Skopje", "PRIVATE");
 
         addFriendship(viewer.registration().userId(), friendOwner.registration().userId());
         jdbcTemplate.update("INSERT INTO user_blocks (blocker_user_id, blocked_user_id) VALUES (?, ?)",
@@ -96,11 +104,44 @@ class SearchControllerTest {
                         .param("type", "AVAILABILITY")
                         .header("Authorization", bearer(viewer.tokens())))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$", hasSize(2)))
+                .andExpect(jsonPath("$", hasSize(3)))
                 .andExpect(jsonPath("$[?(@.id == '%s')]".formatted(publicPost), hasSize(1)))
                 .andExpect(jsonPath("$[?(@.id == '%s')]".formatted(friendPost), hasSize(1)))
+                .andExpect(jsonPath("$[?(@.id == '%s')]".formatted(privateProfilePost), hasSize(1)))
+                .andExpect(jsonPath("$[?(@.id == '%s')].city".formatted(privateProfilePost))
+                        .value(hasItem(nullValue())))
                 .andExpect(jsonPath("$[?(@.id == '%s')]".formatted(blockedPost), hasSize(0)))
                 .andExpect(jsonPath("$[?(@.id == '%s')]".formatted(privatePost), hasSize(0)));
+
+        mockMvc.perform(get("/v1/search")
+                        .param("q", marker)
+                        .param("type", "AVAILABILITY")
+                        .param("city", "sKoPjE")
+                        .header("Authorization", bearer(viewer.tokens())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].id").value(publicPost.toString()))
+                .andExpect(jsonPath("$[0].city").value("Skopje"));
+    }
+
+    @Test
+    void playerSearchCanFilterByPublicProfileCity() throws Exception {
+        TestUser viewer = verifiedUser();
+        TestUser skopjePlayer = verifiedUser();
+        TestUser bitolaPlayer = verifiedUser();
+        String marker = "citymarker" + UUID.randomUUID().toString().replace("-", "").substring(0, 7);
+        setDisplayNameAndCity(skopjePlayer, marker, "Skopje");
+        setDisplayNameAndCity(bitolaPlayer, marker, "Bitola");
+
+        mockMvc.perform(get("/v1/search")
+                        .param("q", marker)
+                        .param("type", "PLAYER")
+                        .param("city", "SKOP")
+                        .header("Authorization", bearer(viewer.tokens())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].id").value(skopjePlayer.registration().userId().toString()))
+                .andExpect(jsonPath("$[0].city").value("Skopje"));
     }
 
     @Test
@@ -120,6 +161,11 @@ class SearchControllerTest {
         mockMvc.perform(get("/v1/search")
                         .param("q", "valid")
                         .param("locale", "fr")
+                        .header("Authorization", bearer(user.tokens())))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/v1/search")
+                        .param("q", "valid")
+                        .param("city", "x".repeat(121))
                         .header("Authorization", bearer(user.tokens())))
                 .andExpect(status().isBadRequest());
     }
@@ -154,6 +200,21 @@ class SearchControllerTest {
         UUID low = first.compareTo(second) < 0 ? first : second;
         UUID high = first.compareTo(second) < 0 ? second : first;
         jdbcTemplate.update("INSERT INTO friendships (low_user_id, high_user_id) VALUES (?, ?)", low, high);
+    }
+
+    private void setCity(TestUser user, String city) {
+        jdbcTemplate.update("UPDATE player_profiles SET city = ? WHERE user_id = ?", city,
+                user.registration().userId());
+    }
+
+    private void setDisplayNameAndCity(TestUser user, String displayName, String city) {
+        jdbcTemplate.update("UPDATE player_profiles SET display_name = ?, city = ? WHERE user_id = ?",
+                displayName, city, user.registration().userId());
+    }
+
+    private void setDisplayNameCityAndVisibility(TestUser user, String displayName, String city, String visibility) {
+        jdbcTemplate.update("UPDATE player_profiles SET display_name = ?, city = ?, visibility = ? WHERE user_id = ?",
+                displayName, city, visibility, user.registration().userId());
     }
 
     private TestUser verifiedUser() throws Exception {

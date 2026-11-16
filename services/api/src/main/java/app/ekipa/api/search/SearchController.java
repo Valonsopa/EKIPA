@@ -31,11 +31,12 @@ public class SearchController {
             @RequestParam("q") String query,
             @RequestParam(value = "type", required = false) SearchResultType type,
             @RequestParam(value = "activity", required = false) String activitySlug,
+            @RequestParam(value = "city", required = false) String city,
             @RequestParam(value = "locale", defaultValue = "sq") String locale) {
         if (!SUPPORTED_LOCALES.contains(locale)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unsupported locale");
         }
         rateLimitService.consume(principal.userId(), "unified-search", 30, Duration.ofMinutes(1));
-        return searchService.search(principal.userId(), query, type, activitySlug, locale);
+        return searchService.search(principal.userId(), query, type, activitySlug, city, locale);
     }
 }

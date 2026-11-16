@@ -42,6 +42,7 @@ public class SearchService {
             String query,
             SearchResultType type,
             String activitySlug,
+            String city,
             String locale) {
         String normalizedQuery = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
         if (normalizedQuery.length() < 2 || normalizedQuery.length() > 50) {
@@ -49,6 +50,11 @@ public class SearchService {
         }
         String normalizedActivity = activitySlug == null || activitySlug.isBlank()
                 ? null : activitySlug.trim().toLowerCase(Locale.ROOT);
+        String normalizedCity = city == null || city.isBlank()
+                ? null : city.trim().toLowerCase(Locale.ROOT);
+        if (normalizedCity != null && normalizedCity.length() > 120) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "City filter must be at most 120 characters");
+        }
         List<SearchResult> results = new ArrayList<>();
 
         if (type == null || type == SearchResultType.ACTIVITY) {
@@ -73,7 +79,8 @@ public class SearchService {
         }
 
         if (type == null || type == SearchResultType.PLAYER) {
-            for (PlayerSearchResponse player : playerSearchService.search(userId, normalizedQuery, normalizedActivity)) {
+            for (PlayerSearchResponse player : playerSearchService.search(
+                    userId, normalizedQuery, normalizedActivity, normalizedCity)) {
                 results.add(new SearchResult(
                         SearchResultType.PLAYER,
                         player.id().toString(),
@@ -90,7 +97,7 @@ public class SearchService {
         }
 
         if (type == null || type == SearchResultType.AVAILABILITY) {
-            results.addAll(searchAvailability(userId, normalizedQuery, normalizedActivity, locale));
+            results.addAll(searchAvailability(userId, normalizedQuery, normalizedActivity, normalizedCity, locale));
         }
 
         return results.stream()
@@ -103,9 +110,11 @@ public class SearchService {
     }
 
     private List<SearchResult> searchAvailability(
-            UUID userId, String query, String activitySlug, String locale) {
+            UUID userId, String query, String activitySlug, String city, String locale) {
         return jdbcTemplate.query("""
-                SELECT a.id, a.user_id, p.username, p.display_name, a.activity_slug, t.name AS activity_name,
+                SELECT a.id, a.user_id, p.username, p.display_name,
+                       CASE WHEN p.visibility = 'PUBLIC' THEN p.city ELSE NULL END AS city,
+                       a.activity_slug, t.name AS activity_name,
                        a.mode, a.message
                 FROM availability_posts a
                 JOIN player_profiles p ON p.user_id = a.user_id
@@ -126,6 +135,11 @@ public class SearchService {
                     )
                     AND (CAST(? AS VARCHAR) IS NULL OR a.activity_slug = CAST(? AS VARCHAR))
                     AND (
+                        CAST(? AS VARCHAR) IS NULL
+                        OR (p.visibility = 'PUBLIC'
+                            AND POSITION(? IN LOWER(COALESCE(p.city, ''))) > 0)
+                    )
+                    AND (
                         POSITION(? IN LOWER(p.username)) > 0
                         OR POSITION(? IN LOWER(p.display_name)) > 0
                         OR POSITION(? IN LOWER(a.message)) > 0
@@ -142,7 +156,7 @@ public class SearchService {
                         resultSet.getString("activity_name"),
                         resultSet.getString("activity_slug"),
                         resultSet.getString("username"),
-                        null,
+                        resultSet.getString("city"),
                         null,
                         resultSet.getString("mode"),
                         resultSet.getString("message"),
@@ -156,6 +170,8 @@ public class SearchService {
                 userId,
                 activitySlug,
                 activitySlug,
+                city,
+                city,
                 query,
                 query,
                 query,

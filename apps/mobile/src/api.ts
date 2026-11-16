@@ -237,10 +237,12 @@ export async function searchDiscoveries(
   locale: string,
   type?: SearchResult["type"],
   activitySlug?: string,
+  city?: string,
 ): Promise<SearchResult[]> {
   const params = new URLSearchParams({ q: query, locale });
   if (type) params.set("type", type);
   if (activitySlug) params.set("activity", activitySlug);
+  if (city?.trim()) params.set("city", city.trim());
   return authorizedRequest<SearchResult[]>(`/v1/search?${params.toString()}`);
 }
 

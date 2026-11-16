@@ -28,6 +28,7 @@ export function PlayerSearchScreen({
   const copy = getCopy(locale);
   const [query, setQuery] = useState("");
   const [activitySlug, setActivitySlug] = useState<string | undefined>();
+  const [city, setCity] = useState("");
   const [resultType, setResultType] = useState<SearchResult["type"] | undefined>();
   const [results, setResults] = useState<SearchResult[] | null>(null);
   const [busy, setBusy] = useState(false);
@@ -46,7 +47,7 @@ export function PlayerSearchScreen({
     setBusy(true);
     setError("");
     try {
-      setResults(await searchDiscoveries(trimmedQuery, locale, resultType, activitySlug));
+      setResults(await searchDiscoveries(trimmedQuery, locale, resultType, activitySlug, city));
     } catch (reason) {
       if (reason instanceof SessionExpiredError) {
         onSessionExpired();
@@ -98,6 +99,17 @@ export function PlayerSearchScreen({
           returnKeyType="search"
           style={styles.input}
           value={query}
+        />
+        <TextInput
+          accessibilityLabel={copy.searchCity}
+          autoCapitalize="words"
+          onChangeText={setCity}
+          onSubmitEditing={() => void submitSearch()}
+          placeholder={copy.searchCity}
+          placeholderTextColor="#72796b"
+          returnKeyType="search"
+          style={styles.input}
+          value={city}
         />
         <Text style={styles.filterLabel}>{copy.searchTypes}</Text>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters}>

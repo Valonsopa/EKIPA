@@ -22,12 +22,23 @@ public class PlayerSearchService {
 
     @Transactional(readOnly = true)
     public List<PlayerSearchResponse> search(UUID searchingUserId, String query, String activitySlug) {
+        return search(searchingUserId, query, activitySlug, null);
+    }
+
+    @Transactional(readOnly = true)
+    public List<PlayerSearchResponse> search(
+            UUID searchingUserId, String query, String activitySlug, String city) {
         String normalizedQuery = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
         if (normalizedQuery.length() < 2 || normalizedQuery.length() > 50) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Search query must be 2 to 50 characters");
         }
         String normalizedActivity = activitySlug == null || activitySlug.isBlank()
                 ? null : activitySlug.trim().toLowerCase(Locale.ROOT);
+        String normalizedCity = city == null || city.isBlank()
+                ? null : city.trim().toLowerCase(Locale.ROOT);
+        if (normalizedCity != null && normalizedCity.length() > 120) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "City filter must be at most 120 characters");
+        }
 
         List<PlayerRecord> players = jdbcTemplate.query("""
                 SELECT p.user_id, p.username, p.display_name, p.city, p.bio, p.locale
@@ -57,6 +68,10 @@ public class PlayerSearchService {
                             WHERE pa.user_id = p.user_id AND pa.activity_slug = CAST(? AS VARCHAR)
                         )
                     )
+                    AND (
+                        CAST(? AS VARCHAR) IS NULL
+                        OR POSITION(? IN LOWER(COALESCE(p.city, ''))) > 0
+                    )
                 ORDER BY
                     CASE WHEN LOWER(p.username) = ? THEN 0
                          WHEN POSITION(? IN LOWER(p.username)) = 1 THEN 1
@@ -79,6 +94,8 @@ public class PlayerSearchService {
                 normalizedQuery,
                 normalizedActivity,
                 normalizedActivity,
+                normalizedCity,
+                normalizedCity,
                 normalizedQuery,
                 normalizedQuery,
                 MAX_RESULTS);
