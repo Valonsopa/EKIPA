@@ -49,6 +49,7 @@ type Props = {
   activities: Activity[];
   onLoggedOut: () => void;
   onSearch: () => void;
+  onMatches: (activitySlugs: string[]) => void;
   onLocaleChange: (locale: Locale) => void;
 };
 
@@ -56,7 +57,14 @@ const LOCALES: Locale[] = ["sq", "mk", "en"];
 const VISIBILITIES: Profile["visibility"][] = ["PUBLIC", "FRIENDS", "PRIVATE"];
 const AVAILABILITY_START_DELAYS = [0, 1, 24] as const;
 
-export function ProfileScreen({ locale, activities, onLoggedOut, onSearch, onLocaleChange }: Props) {
+export function ProfileScreen({
+  locale,
+  activities,
+  onLoggedOut,
+  onSearch,
+  onMatches,
+  onLocaleChange,
+}: Props) {
   const copy = getCopy(locale);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [displayName, setDisplayName] = useState("");
@@ -394,6 +402,13 @@ export function ProfileScreen({ locale, activities, onLoggedOut, onSearch, onLoc
       <Text style={styles.title}>{copy.profileTitle}</Text>
       <Pressable accessibilityRole="button" onPress={onSearch} style={styles.searchLink}>
         <Text style={styles.searchLinkText}>{copy.explorePlayers}</Text>
+      </Pressable>
+      <Pressable
+        accessibilityRole="button"
+        onPress={() => onMatches(profile.activitySlugs)}
+        style={styles.searchLink}
+      >
+        <Text style={styles.searchLinkText}>{copy.matchesTitle}</Text>
       </Pressable>
       <View style={styles.identity}>
         <Text style={styles.username}>@{profile.username}</Text>

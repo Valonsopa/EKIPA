@@ -1072,7 +1072,7 @@ components:
           maximum: 64
     Match:
       type: object
-      required: [id, ownerId, ownerUsername, ownerDisplayName, activitySlug, title, startAt, endAt, maxPlayers, participantCount, availableSpots, status, createdAt]
+      required: [id, ownerId, ownerUsername, ownerDisplayName, activitySlug, title, startAt, endAt, maxPlayers, participantCount, availableSpots, status, viewerStatus, createdAt]
       properties:
         id:
           type: string
@@ -1105,6 +1105,9 @@ components:
         status:
           type: string
           enum: [OPEN, FULL, CANCELLED]
+        viewerStatus:
+          type: string
+          enum: [OWNER, PARTICIPANT, WAITLISTED, NONE]
         createdAt:
           type: string
           format: date-time

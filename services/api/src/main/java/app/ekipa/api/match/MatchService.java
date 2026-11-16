@@ -14,7 +14,19 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 public class MatchService {
     private static final String RESPONSE_SELECT = """
-            SELECT m.id, m.owner_id, p.username AS owner_username, p.display_name AS owner_display_name,
+            SELECT CASE
+                       WHEN m.owner_id = ? THEN 'OWNER'
+                       WHEN EXISTS (
+                           SELECT 1 FROM match_participants viewer
+                           WHERE viewer.match_id = m.id AND viewer.user_id = ?
+                       ) THEN 'PARTICIPANT'
+                       WHEN EXISTS (
+                           SELECT 1 FROM match_waitlist viewer
+                           WHERE viewer.match_id = m.id AND viewer.user_id = ?
+                       ) THEN 'WAITLISTED'
+                       ELSE 'NONE'
+                   END AS viewer_status,
+                   m.id, m.owner_id, p.username AS owner_username, p.display_name AS owner_display_name,
                    m.activity_slug, m.title, m.description, m.start_at, m.end_at, m.max_players,
                    (SELECT COUNT(*) FROM match_participants mp WHERE mp.match_id = m.id) AS participant_count,
                    m.status, m.created_at
@@ -101,6 +113,9 @@ public class MatchService {
                 """.formatted(RESPONSE_SELECT),
                 this::mapResponse,
                 userId,
+                userId,
+                userId,
+                userId,
                 timestamp(now),
                 userId,
                 userId,
@@ -137,6 +152,9 @@ public class MatchService {
                     ))
                 """.formatted(RESPONSE_SELECT),
                 this::mapResponse,
+                userId,
+                userId,
+                userId,
                 matchId,
                 userId,
                 timestamp(now),
@@ -246,6 +264,9 @@ public class MatchService {
         List<MatchResponse> rows = jdbcTemplate.query(
                 (RESPONSE_SELECT + " WHERE m.id = ? AND m.owner_id = ?"),
                 this::mapResponse,
+                userId,
+                userId,
+                userId,
                 id,
                 userId);
         return rows.stream().findFirst().orElseThrow(MatchService::notFound);
@@ -334,6 +355,7 @@ public class MatchService {
                 participantCount,
                 Math.max(maxPlayers - participantCount, 0),
                 MatchStatus.valueOf(resultSet.getString("status")),
+                MatchViewerStatus.valueOf(resultSet.getString("viewer_status")),
                 resultSet.getTimestamp("created_at").toInstant());
     }
 

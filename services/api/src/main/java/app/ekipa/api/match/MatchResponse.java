@@ -17,4 +17,5 @@ public record MatchResponse(
         int participantCount,
         int availableSpots,
         MatchStatus status,
+        MatchViewerStatus viewerStatus,
         Instant createdAt) {}

@@ -66,6 +66,7 @@ class MatchControllerTest {
                 .andExpect(jsonPath("$.status").value("OPEN"))
                 .andExpect(jsonPath("$.participantCount").value(1))
                 .andExpect(jsonPath("$.availableSpots").value(1))
+                .andExpect(jsonPath("$.viewerStatus").value("OWNER"))
                 .andReturn();
         UUID matchId = UUID.fromString(
                 objectMapper.readTree(created.getResponse().getContentAsString()).get("id").asText());
@@ -81,21 +82,24 @@ class MatchControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("FULL"))
                 .andExpect(jsonPath("$.participantCount").value(2))
-                .andExpect(jsonPath("$.availableSpots").value(0));
+                .andExpect(jsonPath("$.availableSpots").value(0))
+                .andExpect(jsonPath("$.viewerStatus").value("PARTICIPANT"));
         mockMvc.perform(post("/v1/matches/{id}/join", matchId)
                         .header("Authorization", bearer(rejected.tokens())))
                 .andExpect(status().isConflict());
         mockMvc.perform(post("/v1/matches/{id}/waitlist", matchId)
                         .header("Authorization", bearer(waiting.tokens())))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("FULL"));
+                .andExpect(jsonPath("$.status").value("FULL"))
+                .andExpect(jsonPath("$.viewerStatus").value("WAITLISTED"));
 
         mockMvc.perform(post("/v1/matches/{id}/leave", matchId)
                         .header("Authorization", bearer(participant.tokens())))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("FULL"))
                 .andExpect(jsonPath("$.participantCount").value(2))
-                .andExpect(jsonPath("$.availableSpots").value(0));
+                .andExpect(jsonPath("$.availableSpots").value(0))
+                .andExpect(jsonPath("$.viewerStatus").value("NONE"));
 
         mockMvc.perform(post("/v1/matches/{id}/leave", matchId)
                         .header("Authorization", bearer(owner.tokens())))

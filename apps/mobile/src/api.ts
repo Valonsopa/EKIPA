@@ -128,6 +128,24 @@ export type AvailabilityInvitation = {
   updatedAt: string;
 };
 
+export type Match = {
+  id: string;
+  ownerId: string;
+  ownerUsername: string;
+  ownerDisplayName: string;
+  activitySlug: string;
+  title: string;
+  description: string | null;
+  startAt: string;
+  endAt: string;
+  maxPlayers: number;
+  participantCount: number;
+  availableSpots: number;
+  status: "OPEN" | "FULL" | "CANCELLED";
+  viewerStatus: "OWNER" | "PARTICIPANT" | "WAITLISTED" | "NONE";
+  createdAt: string;
+};
+
 export class ApiError extends Error {
   constructor(
     message: string,
@@ -393,6 +411,52 @@ export async function cancelAvailabilityInvitation(invitationId: string): Promis
     `/v1/availability/invitations/${encodeURIComponent(invitationId)}/cancel`,
     { method: "POST" },
   );
+}
+
+export async function listMatches(activitySlug?: string, query?: string): Promise<Match[]> {
+  const params = new URLSearchParams();
+  if (activitySlug) params.set("activity", activitySlug);
+  if (query?.trim()) params.set("q", query.trim());
+  const suffix = params.size > 0 ? `?${params.toString()}` : "";
+  return authorizedRequest<Match[]>(`/v1/matches${suffix}`);
+}
+
+export async function createMatch(input: {
+  activitySlug: string;
+  title: string;
+  description: string;
+  startAt: string;
+  endAt: string;
+  maxPlayers: number;
+}): Promise<Match> {
+  return authorizedRequest<Match>("/v1/matches", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export async function joinMatch(matchId: string): Promise<Match> {
+  return authorizedRequest<Match>(`/v1/matches/${encodeURIComponent(matchId)}/join`, {
+    method: "POST",
+  });
+}
+
+export async function waitlistForMatch(matchId: string): Promise<Match> {
+  return authorizedRequest<Match>(`/v1/matches/${encodeURIComponent(matchId)}/waitlist`, {
+    method: "POST",
+  });
+}
+
+export async function leaveMatch(matchId: string): Promise<Match> {
+  return authorizedRequest<Match>(`/v1/matches/${encodeURIComponent(matchId)}/leave`, {
+    method: "POST",
+  });
+}
+
+export async function cancelMatch(matchId: string): Promise<void> {
+  await authorizedRequest<void>(`/v1/matches/${encodeURIComponent(matchId)}/cancel`, {
+    method: "POST",
+  });
 }
 
 export async function register(input: {
