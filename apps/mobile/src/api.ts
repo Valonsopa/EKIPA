@@ -54,6 +54,9 @@ export type SearchResult = {
   mode: "PLAYER_LFG" | "INDIVIDUAL_LTP" | null;
   message: string | null;
   activitySlugs: string[];
+  availableFrom: string | null;
+  availableUntil: string | null;
+  platform: string | null;
 };
 
 export type FriendRequest = {

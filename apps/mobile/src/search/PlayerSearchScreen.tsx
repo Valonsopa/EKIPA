@@ -211,6 +211,18 @@ export function PlayerSearchScreen({
                       <Text style={styles.details}>{result.subtitle}</Text>
                     ) : null}
                     {result.city ? <Text style={styles.details}>{result.city}</Text> : null}
+                    {result.type === "AVAILABILITY" && result.availableFrom && result.availableUntil ? (
+                      <Text style={styles.details}>
+                        {copy.availabilityWindow}: {new Date(result.availableFrom)
+                          .toLocaleString(locale, { timeZone: "Europe/Skopje" })}
+                        {" – "}
+                        {new Date(result.availableUntil).toLocaleString(locale, { timeZone: "Europe/Skopje" })}
+                        {" (Europe/Skopje)"}
+                      </Text>
+                    ) : null}
+                    {result.type === "AVAILABILITY" && result.platform ? (
+                      <Text style={styles.details}>{copy.availabilityPlatform}: {result.platform}</Text>
+                    ) : null}
                     {result.bio ? <Text style={styles.details}>{result.bio}</Text> : null}
                     {result.message ? <Text style={styles.details}>{result.message}</Text> : null}
                     {result.activitySlugs.length ? (

@@ -383,7 +383,7 @@ paths:
   /v1/search:
     get:
       summary: Search activities, visible players, and active availability posts
-      description: Requires authentication. Returns up to 20 typed results. Player profiles and availability posts respect visibility and reciprocal block rules; availability posts with elapsed specified time windows are excluded. Match, team, tournament, and venue search are not yet available.
+      description: Requires authentication. Returns up to 20 typed results. Player profiles and availability posts respect visibility and reciprocal block rules; availability posts with elapsed specified time windows are excluded. Availability text search also includes descriptive platform metadata and results include time-window/platform details. Match, team, tournament, and venue search are not yet available.
       security:
         - bearerAuth: []
       parameters:
@@ -1154,3 +1154,11 @@ components:
           type: array
           items:
             type: string
+        availableFrom:
+          type: [string, "null"]
+          format: date-time
+        availableUntil:
+          type: [string, "null"]
+          format: date-time
+        platform:
+          type: [string, "null"]

@@ -2,6 +2,7 @@ package app.ekipa.api.search;
 
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -81,12 +82,14 @@ class SearchControllerTest {
         TestUser privateOwner = verifiedUser();
         TestUser privateProfileOwner = verifiedUser();
         TestUser endedWindowOwner = verifiedUser();
+        TestUser platformOwner = verifiedUser();
         selectActivity(publicOwner);
         selectActivity(friendOwner);
         selectActivity(blockedOwner);
         selectActivity(privateOwner);
         selectActivity(privateProfileOwner);
         selectActivity(endedWindowOwner);
+        selectActivity(platformOwner);
         setCity(publicOwner, "Skopje");
         setCity(friendOwner, "Bitola");
         String marker = "night" + UUID.randomUUID().toString().replace("-", "").substring(0, 7);
@@ -97,6 +100,8 @@ class SearchControllerTest {
         UUID privatePost = createAvailability(privateOwner, "PRIVATE", marker);
         UUID privateProfilePost = createAvailability(privateProfileOwner, "PUBLIC", marker);
         UUID endedWindowPost = createAvailability(endedWindowOwner, "PUBLIC", marker);
+        UUID platformPost = createAvailability(platformOwner, "PUBLIC", "INDIVIDUAL_LTP",
+                "Looking for a game", marker);
         setDisplayNameCityAndVisibility(privateProfileOwner, "Private city player", "Skopje", "PRIVATE");
         jdbcTemplate.update("UPDATE availability_posts SET available_from = ?, available_until = ? WHERE id = ?",
                 java.sql.Timestamp.from(Instant.now().minusSeconds(7200)),
@@ -112,13 +117,19 @@ class SearchControllerTest {
                         .param("type", "AVAILABILITY")
                         .header("Authorization", bearer(viewer.tokens())))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$", hasSize(4)))
+                .andExpect(jsonPath("$", hasSize(5)))
                 .andExpect(jsonPath("$[?(@.id == '%s')]".formatted(publicPost), hasSize(1)))
                 .andExpect(jsonPath("$[?(@.id == '%s')]".formatted(lfgPost), hasSize(1)))
                 .andExpect(jsonPath("$[?(@.id == '%s')]".formatted(friendPost), hasSize(1)))
                 .andExpect(jsonPath("$[?(@.id == '%s')]".formatted(privateProfilePost), hasSize(1)))
                 .andExpect(jsonPath("$[?(@.id == '%s')].city".formatted(privateProfilePost))
                         .value(hasItem(nullValue())))
+                .andExpect(jsonPath("$[?(@.id == '%s')].platform".formatted(platformPost))
+                        .value(hasItem(marker)))
+                .andExpect(jsonPath("$[?(@.id == '%s')].availableFrom".formatted(platformPost))
+                        .value(hasItem(notNullValue())))
+                .andExpect(jsonPath("$[?(@.id == '%s')].availableUntil".formatted(platformPost))
+                        .value(hasItem(notNullValue())))
                 .andExpect(jsonPath("$[?(@.id == '%s')]".formatted(blockedPost), hasSize(0)))
                 .andExpect(jsonPath("$[?(@.id == '%s')]".formatted(endedWindowPost), hasSize(0)))
                 .andExpect(jsonPath("$[?(@.id == '%s')]".formatted(privatePost), hasSize(0)));
@@ -202,6 +213,13 @@ class SearchControllerTest {
     }
 
     private UUID createAvailability(TestUser user, String visibility, String mode, String message) throws Exception {
+        return createAvailability(user, visibility, mode, message, null);
+    }
+
+    private UUID createAvailability(
+            TestUser user, String visibility, String mode, String message, String platform) throws Exception {
+        Instant availableFrom = platform == null ? null : Instant.now().plusSeconds(60);
+        Instant availableUntil = platform == null ? null : Instant.now().plusSeconds(3600);
         MvcResult result = mockMvc.perform(post("/v1/availability")
                         .header("Authorization", bearer(user.tokens()))
                         .contentType(MediaType.APPLICATION_JSON)
@@ -211,9 +229,20 @@ class SearchControllerTest {
                                   "mode":"%s",
                                   "message":"%s",
                                   "visibility":"%s",
-                                  "expiresAt":"%s"
+                                  "expiresAt":"%s",
+                                  "platform":%s,
+                                  "availableFrom":%s,
+                                  "availableUntil":%s
                                 }
-                                """.formatted(ACTIVITY, mode, message, visibility, Instant.now().plusSeconds(7200))))
+                                """.formatted(
+                                ACTIVITY,
+                                mode,
+                                message,
+                                visibility,
+                                Instant.now().plusSeconds(7200),
+                                platform == null ? "null" : "\"" + platform + "\"",
+                                availableFrom == null ? "null" : "\"" + availableFrom + "\"",
+                                availableUntil == null ? "null" : "\"" + availableUntil + "\"")))
                 .andExpect(status().isCreated())
                 .andReturn();
         return UUID.fromString(objectMapper.readTree(result.getResponse().getContentAsString()).get("id").asText());

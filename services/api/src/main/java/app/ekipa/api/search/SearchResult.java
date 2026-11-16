@@ -1,5 +1,6 @@
 package app.ekipa.api.search;
 
+import java.time.Instant;
 import java.util.List;
 
 public record SearchResult(
@@ -13,5 +14,8 @@ public record SearchResult(
         String bio,
         String mode,
         String message,
-        List<String> activitySlugs) {
+        List<String> activitySlugs,
+        Instant availableFrom,
+        Instant availableUntil,
+        String platform) {
 }

@@ -75,7 +75,10 @@ public class SearchService {
                             null,
                             null,
                             null,
-                            List.of()));
+                            List.of(),
+                            null,
+                            null,
+                            null));
                 }
             }
         }
@@ -94,7 +97,10 @@ public class SearchService {
                         player.bio(),
                         null,
                         null,
-                        player.activitySlugs()));
+                        player.activitySlugs(),
+                        null,
+                        null,
+                        null));
             }
         }
 
@@ -123,7 +129,7 @@ public class SearchService {
                 SELECT a.id, a.user_id, p.username, p.display_name,
                        CASE WHEN p.visibility = 'PUBLIC' THEN p.city ELSE NULL END AS city,
                        a.activity_slug, t.name AS activity_name,
-                       a.mode, a.message
+                       a.mode, a.message, a.available_from, a.available_until, a.platform
                 FROM availability_posts a
                 JOIN player_profiles p ON p.user_id = a.user_id
                 JOIN activity_translations t ON t.activity_slug = a.activity_slug AND t.locale = ?
@@ -155,6 +161,7 @@ public class SearchService {
                         OR POSITION(? IN LOWER(a.message)) > 0
                         OR POSITION(? IN LOWER(a.activity_slug)) > 0
                         OR POSITION(? IN LOWER(t.name)) > 0
+                        OR POSITION(? IN LOWER(COALESCE(a.platform, ''))) > 0
                     )
                 ORDER BY a.expires_at, LOWER(p.username)
                 LIMIT 20
@@ -170,7 +177,10 @@ public class SearchService {
                         null,
                         resultSet.getString("mode"),
                         resultSet.getString("message"),
-                        List.of()),
+                        List.of(),
+                        timestamp(resultSet, "available_from"),
+                        timestamp(resultSet, "available_until"),
+                        resultSet.getString("platform")),
                 locale,
                 userId,
                 java.sql.Timestamp.from(clock.instant()),
@@ -189,7 +199,14 @@ public class SearchService {
                 query,
                 query,
                 query,
+                query,
                 query);
+    }
+
+    private static java.time.Instant timestamp(java.sql.ResultSet resultSet, String column)
+            throws java.sql.SQLException {
+        java.sql.Timestamp value = resultSet.getTimestamp(column);
+        return value == null ? null : value.toInstant();
     }
 
     private static int relevance(SearchResult result, String query) {
