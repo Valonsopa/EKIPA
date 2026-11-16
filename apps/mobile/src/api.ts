@@ -43,7 +43,7 @@ export type PublicPlayer = {
 };
 
 export type SearchResult = {
-  type: "ACTIVITY" | "PLAYER" | "AVAILABILITY";
+  type: "ACTIVITY" | "PLAYER" | "AVAILABILITY" | "MATCH";
   id: string;
   title: string;
   subtitle: string | null;
@@ -57,6 +57,11 @@ export type SearchResult = {
   availableFrom: string | null;
   availableUntil: string | null;
   platform: string | null;
+  matchStartAt: string | null;
+  matchEndAt: string | null;
+  maxPlayers: number | null;
+  participantCount: number | null;
+  availableSpots: number | null;
 };
 
 export type FriendRequest = {

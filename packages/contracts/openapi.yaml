@@ -382,8 +382,8 @@ paths:
           description: The authenticated user exceeded the search request limit
   /v1/search:
     get:
-      summary: Search activities, visible players, and active availability posts
-      description: Requires authentication. Returns up to 20 typed results. Player profiles and availability posts respect visibility and reciprocal block rules; availability posts with elapsed specified time windows are excluded. Availability text search also includes descriptive platform metadata and results include time-window/platform details. Match, team, tournament, and venue search are not yet available.
+      summary: Search activities, visible players, availability posts, and upcoming matches
+      description: Requires authentication. Returns up to 20 typed results. Player profiles, availability posts, and casual matches respect profile visibility and reciprocal block rules; availability posts with elapsed specified time windows and matches that have started are excluded. Availability text search includes descriptive platform metadata and results include time-window/platform details. Unified team, tournament, and venue search is not yet available.
       security:
         - bearerAuth: []
       parameters:
@@ -398,7 +398,7 @@ paths:
           name: type
           schema:
             type: string
-            enum: [ACTIVITY, PLAYER, AVAILABILITY]
+            enum: [ACTIVITY, PLAYER, AVAILABILITY, MATCH]
           description: Omit to search all currently supported result types.
         - in: query
           name: activity
@@ -1369,7 +1369,7 @@ components:
       properties:
         type:
           type: string
-          enum: [ACTIVITY, PLAYER, AVAILABILITY]
+          enum: [ACTIVITY, PLAYER, AVAILABILITY, MATCH]
         id:
           type: string
         title:
@@ -1401,3 +1401,15 @@ components:
           format: date-time
         platform:
           type: [string, "null"]
+        matchStartAt:
+          type: [string, "null"]
+          format: date-time
+        matchEndAt:
+          type: [string, "null"]
+          format: date-time
+        maxPlayers:
+          type: [integer, "null"]
+        participantCount:
+          type: [integer, "null"]
+        availableSpots:
+          type: [integer, "null"]

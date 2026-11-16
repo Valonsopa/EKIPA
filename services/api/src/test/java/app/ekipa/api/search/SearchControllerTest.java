@@ -178,6 +178,47 @@ class SearchControllerTest {
     }
 
     @Test
+    void unifiedSearchIncludesUpcomingMatchesAndRespectsProfileVisibilityAndBlocks() throws Exception {
+        TestUser viewer = verifiedUser();
+        TestUser publicOwner = verifiedUser();
+        TestUser privateOwner = verifiedUser();
+        TestUser blockedOwner = verifiedUser();
+        selectActivity(publicOwner);
+        selectActivity(privateOwner);
+        selectActivity(blockedOwner);
+        String marker = "matchsearch" + UUID.randomUUID().toString().replace("-", "").substring(0, 8);
+        Instant startAt = Instant.now().plusSeconds(3600);
+        UUID publicMatch = createMatch(publicOwner, marker, startAt);
+        createMatch(privateOwner, marker, startAt);
+        createMatch(blockedOwner, marker, startAt);
+        jdbcTemplate.update("UPDATE player_profiles SET visibility = 'PRIVATE' WHERE user_id = ?",
+                privateOwner.registration().userId());
+        jdbcTemplate.update("INSERT INTO user_blocks (blocker_user_id, blocked_user_id) VALUES (?, ?)",
+                viewer.registration().userId(), blockedOwner.registration().userId());
+
+        mockMvc.perform(get("/v1/search")
+                        .param("q", marker)
+                        .param("type", "MATCH")
+                        .header("Authorization", bearer(viewer.tokens())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].id").value(publicMatch.toString()))
+                .andExpect(jsonPath("$[0].type").value("MATCH"))
+                .andExpect(jsonPath("$[0].matchStartAt", notNullValue()))
+                .andExpect(jsonPath("$[0].matchEndAt", notNullValue()))
+                .andExpect(jsonPath("$[0].maxPlayers").value(2))
+                .andExpect(jsonPath("$[0].participantCount").value(1))
+                .andExpect(jsonPath("$[0].availableSpots").value(1));
+
+        mockMvc.perform(get("/v1/search")
+                        .param("q", marker)
+                        .header("Authorization", bearer(viewer.tokens())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.type == 'MATCH')]", hasSize(1)))
+                .andExpect(jsonPath("$[?(@.id == '%s')]".formatted(publicMatch), hasSize(1)));
+    }
+
+    @Test
     void unifiedSearchRequiresAuthenticationAndValidParameters() throws Exception {
         mockMvc.perform(get("/v1/search").param("q", "player"))
                 .andExpect(status().isUnauthorized());
@@ -243,6 +284,25 @@ class SearchControllerTest {
                                 platform == null ? "null" : "\"" + platform + "\"",
                                 availableFrom == null ? "null" : "\"" + availableFrom + "\"",
                                 availableUntil == null ? "null" : "\"" + availableUntil + "\"")))
+                .andExpect(status().isCreated())
+                .andReturn();
+        return UUID.fromString(objectMapper.readTree(result.getResponse().getContentAsString()).get("id").asText());
+    }
+
+    private UUID createMatch(TestUser owner, String title, Instant startAt) throws Exception {
+        MvcResult result = mockMvc.perform(post("/v1/matches")
+                        .header("Authorization", bearer(owner.tokens()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "activitySlug":"%s",
+                                  "title":"%s",
+                                  "description":"Unified search test",
+                                  "startAt":"%s",
+                                  "endAt":"%s",
+                                  "maxPlayers":2
+                                }
+                                """.formatted(ACTIVITY, title, startAt, startAt.plusSeconds(5400))))
                 .andExpect(status().isCreated())
                 .andReturn();
         return UUID.fromString(objectMapper.readTree(result.getResponse().getContentAsString()).get("id").asText());

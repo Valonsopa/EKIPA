@@ -78,6 +78,11 @@ public class SearchService {
                             List.of(),
                             null,
                             null,
+                            null,
+                            null,
+                            null,
+                            null,
+                            null,
                             null));
                 }
             }
@@ -100,6 +105,11 @@ public class SearchService {
                         player.activitySlugs(),
                         null,
                         null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
                         null));
             }
         }
@@ -107,6 +117,10 @@ public class SearchService {
         if (type == null || type == SearchResultType.AVAILABILITY) {
             results.addAll(searchAvailability(
                     userId, normalizedQuery, normalizedActivity, normalizedCity, availabilityMode, locale));
+        }
+
+        if (type == null || type == SearchResultType.MATCH) {
+            results.addAll(searchMatches(userId, normalizedQuery, normalizedActivity, locale));
         }
 
         return results.stream()
@@ -180,7 +194,12 @@ public class SearchService {
                         List.of(),
                         timestamp(resultSet, "available_from"),
                         timestamp(resultSet, "available_until"),
-                        resultSet.getString("platform")),
+                        resultSet.getString("platform"),
+                        null,
+                        null,
+                        null,
+                        null,
+                        null),
                 locale,
                 userId,
                 java.sql.Timestamp.from(clock.instant()),
@@ -195,6 +214,81 @@ public class SearchService {
                 city,
                 availabilityMode == null ? null : availabilityMode.name(),
                 availabilityMode == null ? null : availabilityMode.name(),
+                query,
+                query,
+                query,
+                query,
+                query,
+                query);
+    }
+
+    private List<SearchResult> searchMatches(UUID userId, String query, String activitySlug, String locale) {
+        return jdbcTemplate.query("""
+                SELECT m.id, m.title, m.description, m.activity_slug, t.name AS activity_name,
+                       p.username, m.start_at, m.end_at, m.max_players,
+                       (SELECT COUNT(*) FROM match_participants mp WHERE mp.match_id = m.id) AS participant_count
+                FROM matches m
+                JOIN player_profiles p ON p.user_id = m.owner_id
+                JOIN activity_translations t ON t.activity_slug = m.activity_slug AND t.locale = ?
+                WHERE m.status IN ('OPEN', 'FULL') AND m.start_at > ?
+                    AND (m.owner_id = ? OR p.visibility = 'PUBLIC' OR (
+                        p.visibility = 'FRIENDS' AND EXISTS (
+                            SELECT 1 FROM friendships f
+                            WHERE (f.low_user_id = ? AND f.high_user_id = m.owner_id)
+                                OR (f.high_user_id = ? AND f.low_user_id = m.owner_id)
+                        )
+                    ))
+                    AND (m.owner_id = ? OR NOT EXISTS (
+                        SELECT 1 FROM user_blocks b
+                        WHERE (b.blocker_user_id = ? AND b.blocked_user_id = m.owner_id)
+                            OR (b.blocker_user_id = m.owner_id AND b.blocked_user_id = ?)
+                    ))
+                    AND (CAST(? AS VARCHAR) IS NULL OR m.activity_slug = CAST(? AS VARCHAR))
+                    AND (
+                        POSITION(? IN LOWER(m.title)) > 0
+                        OR POSITION(? IN LOWER(COALESCE(m.description, ''))) > 0
+                        OR POSITION(? IN LOWER(m.activity_slug)) > 0
+                        OR POSITION(? IN LOWER(t.name)) > 0
+                        OR POSITION(? IN LOWER(p.username)) > 0
+                        OR POSITION(? IN LOWER(p.display_name)) > 0
+                    )
+                ORDER BY m.start_at, LOWER(m.title)
+                LIMIT 20
+                """,
+                (resultSet, rowNumber) -> {
+                    int maxPlayers = resultSet.getInt("max_players");
+                    int participantCount = resultSet.getInt("participant_count");
+                    return new SearchResult(
+                            SearchResultType.MATCH,
+                            resultSet.getObject("id", UUID.class).toString(),
+                            resultSet.getString("title"),
+                            resultSet.getString("activity_name"),
+                            resultSet.getString("activity_slug"),
+                            resultSet.getString("username"),
+                            null,
+                            null,
+                            null,
+                            resultSet.getString("description"),
+                            List.of(resultSet.getString("activity_slug")),
+                            null,
+                            null,
+                            null,
+                            resultSet.getTimestamp("start_at").toInstant(),
+                            resultSet.getTimestamp("end_at").toInstant(),
+                            maxPlayers,
+                            participantCount,
+                            Math.max(maxPlayers - participantCount, 0));
+                },
+                locale,
+                java.sql.Timestamp.from(clock.instant()),
+                userId,
+                userId,
+                userId,
+                userId,
+                userId,
+                userId,
+                activitySlug,
+                activitySlug,
                 query,
                 query,
                 query,

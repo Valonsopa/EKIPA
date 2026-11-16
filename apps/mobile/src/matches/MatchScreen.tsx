@@ -25,6 +25,7 @@ type Props = {
   locale: Locale;
   activities: Activity[];
   selectedActivitySlugs: string[];
+  initialQuery?: string;
   onClose: () => void;
   onSessionExpired: () => void;
 };
@@ -37,6 +38,7 @@ export function MatchScreen({
   locale,
   activities,
   selectedActivitySlugs,
+  initialQuery,
   onClose,
   onSessionExpired,
 }: Props) {
@@ -47,7 +49,7 @@ export function MatchScreen({
   const [description, setDescription] = useState("");
   const [startDelay, setStartDelay] = useState<(typeof START_DELAYS)[number]>(1);
   const [maxPlayers, setMaxPlayers] = useState<(typeof PLAYER_CAPACITIES)[number]>(5);
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(initialQuery ?? "");
   const [matches, setMatches] = useState<Match[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -72,7 +74,7 @@ export function MatchScreen({
   }
 
   useEffect(() => {
-    void loadMatches("");
+    void loadMatches(initialQuery ?? "");
   }, []);
 
   function searchMatches() {

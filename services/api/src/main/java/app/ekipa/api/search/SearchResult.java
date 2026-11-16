@@ -17,5 +17,10 @@ public record SearchResult(
         List<String> activitySlugs,
         Instant availableFrom,
         Instant availableUntil,
-        String platform) {
+        String platform,
+        Instant matchStartAt,
+        Instant matchEndAt,
+        Integer maxPlayers,
+        Integer participantCount,
+        Integer availableSpots) {
 }

@@ -36,6 +36,7 @@ export default function App() {
   const [error, setError] = useState(false);
   const [screen, setScreen] = useState<"home" | "auth" | "profile" | "search" | "matches">("home");
   const [selectedActivitySlugs, setSelectedActivitySlugs] = useState<string[]>([]);
+  const [matchQuery, setMatchQuery] = useState("");
   const [authMode, setAuthMode] = useState<"login" | "register">("login");
   const [sessionChecking, setSessionChecking] = useState(true);
   const [sessionStorageError, setSessionStorageError] = useState(false);
@@ -111,6 +112,7 @@ export default function App() {
         onSearch={() => setScreen("search")}
         onMatches={(activitySlugs) => {
           setSelectedActivitySlugs(activitySlugs);
+          setMatchQuery("");
           setScreen("matches");
         }}
         onLocaleChange={setLocale}
@@ -124,6 +126,10 @@ export default function App() {
         activities={activities}
         onClose={() => setScreen("profile")}
         onSessionExpired={() => void returnHome()}
+        onOpenMatches={(query) => {
+          setMatchQuery(query);
+          setScreen("matches");
+        }}
       />
     );
   }
@@ -133,6 +139,7 @@ export default function App() {
         locale={locale}
         activities={activities}
         selectedActivitySlugs={selectedActivitySlugs}
+        initialQuery={matchQuery}
         onClose={() => setScreen("profile")}
         onSessionExpired={() => void returnHome()}
       />

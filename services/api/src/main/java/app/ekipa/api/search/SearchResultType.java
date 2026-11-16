@@ -3,5 +3,6 @@ package app.ekipa.api.search;
 public enum SearchResultType {
     ACTIVITY,
     PLAYER,
-    AVAILABILITY
+    AVAILABILITY,
+    MATCH
 }

@@ -17,6 +17,7 @@ type Props = {
   activities: Activity[];
   onClose: () => void;
   onSessionExpired: () => void;
+  onOpenMatches: (query: string) => void;
 };
 
 export function PlayerSearchScreen({
@@ -24,6 +25,7 @@ export function PlayerSearchScreen({
   activities,
   onClose,
   onSessionExpired,
+  onOpenMatches,
 }: Props) {
   const copy = getCopy(locale);
   const [query, setQuery] = useState("");
@@ -151,6 +153,11 @@ export function PlayerSearchScreen({
             selected={resultType === "AVAILABILITY"}
             onPress={() => setResultType("AVAILABILITY")}
           />
+          <FilterChip
+            label={copy.searchMatches}
+            selected={resultType === "MATCH"}
+            onPress={() => setResultType("MATCH")}
+          />
         </ScrollView>
         <Text style={styles.filterLabel}>{copy.filterByActivity}</Text>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters}>
@@ -199,7 +206,9 @@ export function PlayerSearchScreen({
                         ? copy.searchActivities
                         : result.type === "PLAYER"
                           ? copy.searchPlayersTab
-                          : copy.searchAvailability}
+                          : result.type === "AVAILABILITY"
+                            ? copy.searchAvailability
+                            : copy.searchMatches}
                     </Text>
                     <Text style={styles.displayName}>{result.title}</Text>
                     {result.username ? <Text style={styles.username}>@{result.username}</Text> : null}
@@ -223,6 +232,20 @@ export function PlayerSearchScreen({
                     {result.type === "AVAILABILITY" && result.platform ? (
                       <Text style={styles.details}>{copy.availabilityPlatform}: {result.platform}</Text>
                     ) : null}
+                    {result.type === "MATCH" && result.matchStartAt ? (
+                      <Text style={styles.details}>
+                        {new Date(result.matchStartAt).toLocaleString(locale, {
+                          timeZone: "Europe/Skopje",
+                          year: "numeric",
+                          month: "short",
+                          day: "numeric",
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        })}{" "}
+                        (Europe/Skopje) · {result.participantCount}/{result.maxPlayers} ·{" "}
+                        {result.availableSpots} {copy.matchSpots}
+                      </Text>
+                    ) : null}
                     {result.bio ? <Text style={styles.details}>{result.bio}</Text> : null}
                     {result.message ? <Text style={styles.details}>{result.message}</Text> : null}
                     {result.activitySlugs.length ? (
@@ -243,6 +266,15 @@ export function PlayerSearchScreen({
                         <Text style={styles.friendButtonText}>
                           {requestingUserId === result.id ? copy.loading : copy.addFriend}
                         </Text>
+                      </Pressable>
+                    ) : null}
+                    {result.type === "MATCH" ? (
+                      <Pressable
+                        accessibilityRole="button"
+                        onPress={() => onOpenMatches(result.title)}
+                        style={styles.friendButton}
+                      >
+                        <Text style={styles.friendButtonText}>{copy.openMatches}</Text>
                       </Pressable>
                     ) : null}
                   </View>
