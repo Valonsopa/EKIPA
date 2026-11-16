@@ -15,6 +15,7 @@ import {
   fetchActivities,
   readSession,
   type Activity,
+  type SocialUser,
 } from "./src/api";
 import { ProfileScreen } from "./src/profile/ProfileScreen";
 import { PlayerSearchScreen } from "./src/search/PlayerSearchScreen";
@@ -37,6 +38,7 @@ export default function App() {
   const [screen, setScreen] = useState<"home" | "auth" | "profile" | "search" | "matches">("home");
   const [selectedActivitySlugs, setSelectedActivitySlugs] = useState<string[]>([]);
   const [matchQuery, setMatchQuery] = useState("");
+  const [friends, setFriends] = useState<SocialUser[]>([]);
   const [authMode, setAuthMode] = useState<"login" | "register">("login");
   const [sessionChecking, setSessionChecking] = useState(true);
   const [sessionStorageError, setSessionStorageError] = useState(false);
@@ -109,9 +111,13 @@ export default function App() {
         locale={locale}
         activities={activities}
         onLoggedOut={() => void returnHome()}
-        onSearch={() => setScreen("search")}
-        onMatches={(activitySlugs) => {
+        onSearch={(profileFriends) => {
+          setFriends(profileFriends);
+          setScreen("search");
+        }}
+        onMatches={(activitySlugs, profileFriends) => {
           setSelectedActivitySlugs(activitySlugs);
+          setFriends(profileFriends);
           setMatchQuery("");
           setScreen("matches");
         }}
@@ -139,6 +145,7 @@ export default function App() {
         locale={locale}
         activities={activities}
         selectedActivitySlugs={selectedActivitySlugs}
+        friends={friends}
         initialQuery={matchQuery}
         onClose={() => setScreen("profile")}
         onSessionExpired={() => void returnHome()}

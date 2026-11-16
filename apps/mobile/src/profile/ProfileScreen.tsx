@@ -48,8 +48,8 @@ type Props = {
   locale: Locale;
   activities: Activity[];
   onLoggedOut: () => void;
-  onSearch: () => void;
-  onMatches: (activitySlugs: string[]) => void;
+  onSearch: (friends: SocialUser[]) => void;
+  onMatches: (activitySlugs: string[], friends: SocialUser[]) => void;
   onLocaleChange: (locale: Locale) => void;
 };
 
@@ -400,12 +400,12 @@ export function ProfileScreen({
         </Pressable>
       </View>
       <Text style={styles.title}>{copy.profileTitle}</Text>
-      <Pressable accessibilityRole="button" onPress={onSearch} style={styles.searchLink}>
+      <Pressable accessibilityRole="button" onPress={() => onSearch(friends)} style={styles.searchLink}>
         <Text style={styles.searchLinkText}>{copy.explorePlayers}</Text>
       </Pressable>
       <Pressable
         accessibilityRole="button"
-        onPress={() => onMatches(profile.activitySlugs)}
+        onPress={() => onMatches(profile.activitySlugs, friends)}
         style={styles.searchLink}
       >
         <Text style={styles.searchLinkText}>{copy.matchesTitle}</Text>

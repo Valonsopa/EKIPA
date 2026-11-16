@@ -10,15 +10,19 @@ import {
   View,
 } from "react-native";
 import { getCopy, type Locale } from "@ekipa/i18n";
-import type { Activity, Match } from "../api";
+import type { Activity, Match, MatchInvitation, SocialUser } from "../api";
 import {
   acceptWaitlistOffer,
+  cancelMatchInvitation,
   cancelMatch,
   createMatch,
   declineWaitlistOffer,
+  inviteToMatch,
   joinMatch,
   leaveMatch,
+  listMatchInvitations,
   listMatches,
+  respondToMatchInvitation,
   SessionExpiredError,
   waitlistForMatch,
 } from "../api";
@@ -27,6 +31,7 @@ type Props = {
   locale: Locale;
   activities: Activity[];
   selectedActivitySlugs: string[];
+  friends: SocialUser[];
   initialQuery?: string;
   onClose: () => void;
   onSessionExpired: () => void;
@@ -40,6 +45,7 @@ export function MatchScreen({
   locale,
   activities,
   selectedActivitySlugs,
+  friends,
   initialQuery,
   onClose,
   onSessionExpired,
@@ -53,6 +59,7 @@ export function MatchScreen({
   const [maxPlayers, setMaxPlayers] = useState<(typeof PLAYER_CAPACITIES)[number]>(5);
   const [query, setQuery] = useState(initialQuery ?? "");
   const [matches, setMatches] = useState<Match[]>([]);
+  const [invitations, setInvitations] = useState<MatchInvitation[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [busyMatchId, setBusyMatchId] = useState("");
@@ -75,8 +82,21 @@ export function MatchScreen({
     }
   }
 
+  async function loadInvitations() {
+    try {
+      setInvitations(await listMatchInvitations());
+    } catch (reason) {
+      if (reason instanceof SessionExpiredError) {
+        onSessionExpired();
+      } else {
+        setError(copy.matchError);
+      }
+    }
+  }
+
   useEffect(() => {
     void loadMatches(initialQuery ?? "");
+    void loadInvitations();
   }, []);
 
   function searchMatches() {
@@ -129,7 +149,7 @@ export function MatchScreen({
     try {
       await action();
       setNotice(copy.matchUpdated);
-      await loadMatches();
+      await Promise.all([loadMatches(), loadInvitations()]);
     } catch (reason) {
       if (reason instanceof SessionExpiredError) {
         onSessionExpired();
@@ -167,6 +187,55 @@ export function MatchScreen({
         </View>
         <Text style={styles.title}>{copy.matchesTitle}</Text>
         <Text style={styles.description}>{copy.matchesDescription}</Text>
+
+        {invitations.length > 0 ? (
+          <View style={styles.card}>
+            <Text style={styles.sectionTitle}>{copy.matchInvitations}</Text>
+            {invitations.map((invitation) => (
+              <View key={invitation.id} style={styles.invitation}>
+                <Text style={styles.matchTitle}>{invitation.matchTitle}</Text>
+                <Text style={styles.details}>
+                  {invitation.incoming
+                    ? copy.matchInvitationFrom.replace("{name}", invitation.inviterUsername)
+                    : copy.matchInvitationTo.replace("{name}", invitation.inviteeUsername)}
+                </Text>
+                {invitation.status === "PENDING" && invitation.incoming ? (
+                  <>
+                    <ActionButton
+                      label={copy.matchAcceptInvitation}
+                      busy={busyMatchId === invitation.matchId}
+                      onPress={() => void runMatchAction(
+                        invitation.matchId,
+                        () => respondToMatchInvitation(invitation.id, "accept"),
+                      )}
+                    />
+                    <ActionButton
+                      label={copy.matchDeclineInvitation}
+                      busy={busyMatchId === invitation.matchId}
+                      onPress={() => void runMatchAction(
+                        invitation.matchId,
+                        () => respondToMatchInvitation(invitation.id, "decline"),
+                      )}
+                      destructive
+                    />
+                  </>
+                ) : invitation.status === "PENDING" ? (
+                  <ActionButton
+                    label={copy.matchCancelInvitation}
+                    busy={busyMatchId === invitation.matchId}
+                    onPress={() => void runMatchAction(
+                      invitation.matchId,
+                      () => cancelMatchInvitation(invitation.id),
+                    )}
+                    destructive
+                  />
+                ) : (
+                  <Text style={styles.notice}>{copy.matchInvitationAccepted}</Text>
+                )}
+              </View>
+            ))}
+          </View>
+        ) : null}
 
         <View style={styles.card}>
           <Text style={styles.sectionTitle}>{copy.createMatch}</Text>
@@ -322,6 +391,26 @@ export function MatchScreen({
                     (Europe/Skopje)
                   </Text>
                   {match.description ? <Text style={styles.details}>{match.description}</Text> : null}
+                  {match.viewerStatus === "OWNER" && friends.length > 0 ? (
+                    <View style={styles.invitation}>
+                      {friends
+                        .filter((friend) => !invitations.some((invitation) =>
+                          invitation.matchId === match.id
+                            && invitation.inviteeUserId === friend.id
+                            && (invitation.status === "PENDING" || invitation.status === "ACCEPTED")))
+                        .map((friend) => (
+                          <ActionButton
+                            key={friend.id}
+                            label={`${copy.matchInviteFriend}: ${friend.displayName}`}
+                            busy={actionBusy}
+                            onPress={() => void runMatchAction(
+                              match.id,
+                              () => inviteToMatch(match.id, friend.id),
+                            )}
+                          />
+                        ))}
+                    </View>
+                  ) : null}
                   {match.status !== "CANCELLED" ? (
                     match.viewerStatus === "OWNER" ? (
                       <ActionButton
@@ -446,6 +535,7 @@ const styles = StyleSheet.create({
   description: { color: "#aeb4a3", fontSize: 14, lineHeight: 21, marginTop: 9, marginBottom: 18 },
   sectionTitle: { color: "#f4f6ed", fontSize: 18, fontWeight: "800" },
   card: { backgroundColor: "#1d211a", borderColor: "#2b3125", borderWidth: 1, borderRadius: 16, padding: 16, marginTop: 12 },
+  invitation: { gap: 8, marginTop: 8 },
   label: { color: "#aeb4a3", fontSize: 12, fontWeight: "700", marginTop: 14 },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 10 },
   chip: { borderWidth: 1, borderColor: "#41483a", borderRadius: 999, paddingHorizontal: 12, paddingVertical: 8 },

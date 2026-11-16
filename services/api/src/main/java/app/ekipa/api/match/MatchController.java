@@ -85,4 +85,45 @@ public class MatchController {
     public void cancel(@AuthenticationPrincipal AuthPrincipal principal, @PathVariable UUID id) {
         matchService.cancel(principal.userId(), id);
     }
+
+    @PostMapping("/{id}/invitations")
+    @ResponseStatus(HttpStatus.CREATED)
+    public MatchInvitationResponse invite(
+            @AuthenticationPrincipal AuthPrincipal principal,
+            @PathVariable UUID id,
+            @Valid @RequestBody MatchInviteRequest request) {
+        rateLimitService.consume(principal.userId(), "match-invite", 10, Duration.ofHours(1));
+        return matchService.invite(principal.userId(), id, request.userId());
+    }
+
+    @GetMapping("/invitations")
+    public List<MatchInvitationResponse> listInvitations(@AuthenticationPrincipal AuthPrincipal principal) {
+        return matchService.listInvitations(principal.userId());
+    }
+
+    @PostMapping("/invitations/{invitationId}/accept")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void acceptInvitation(
+            @AuthenticationPrincipal AuthPrincipal principal,
+            @PathVariable UUID invitationId) {
+        rateLimitService.consume(principal.userId(), "match-invitation-response", 30, Duration.ofMinutes(1));
+        matchService.respondToInvitation(principal.userId(), invitationId, true);
+    }
+
+    @PostMapping("/invitations/{invitationId}/decline")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void declineInvitation(
+            @AuthenticationPrincipal AuthPrincipal principal,
+            @PathVariable UUID invitationId) {
+        rateLimitService.consume(principal.userId(), "match-invitation-response", 30, Duration.ofMinutes(1));
+        matchService.respondToInvitation(principal.userId(), invitationId, false);
+    }
+
+    @PostMapping("/invitations/{invitationId}/cancel")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void cancelInvitation(
+            @AuthenticationPrincipal AuthPrincipal principal,
+            @PathVariable UUID invitationId) {
+        matchService.cancelInvitation(principal.userId(), invitationId);
+    }
 }

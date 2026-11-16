@@ -658,6 +658,110 @@ paths:
           description: Match cancelled
         "404":
           description: Match is not owned by the authenticated user
+  /v1/matches/{id}/invitations:
+    post:
+      summary: Invite a friend to an upcoming match
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MatchInvite"
+      responses:
+        "201":
+          description: Pending invitation created or existing pending invitation returned
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MatchInvitation"
+        "400":
+          description: Cannot invite yourself
+        "404":
+          description: Match or eligible friend is unavailable
+        "409":
+          description: Match is no longer upcoming
+        "429":
+          description: Invitation request limit exceeded
+  /v1/matches/invitations:
+    get:
+      summary: List pending received invitations and pending or accepted sent invitations
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Active match invitations visible to the authenticated user
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/MatchInvitation"
+  /v1/matches/invitations/{invitationId}/accept:
+    post:
+      summary: Accept a match invitation and join if capacity remains
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: invitationId
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Invitation accepted and participant added
+        "404":
+          description: Invitation is unavailable or hidden by a block
+        "409":
+          description: Invitation expired, match unavailable/full, or user already joined/waitlisted
+        "422":
+          description: Activity is not selected on the user's profile
+  /v1/matches/invitations/{invitationId}/decline:
+    post:
+      summary: Decline a pending match invitation
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: invitationId
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Invitation declined
+        "404":
+          description: Invitation is unavailable or hidden by a block
+        "409":
+          description: Invitation is no longer pending
+  /v1/matches/invitations/{invitationId}/cancel:
+    post:
+      summary: Cancel a pending match invitation sent by the authenticated organizer
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: invitationId
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Invitation cancelled
+        "404":
+          description: Pending invitation not found
   /v1/availability:
     get:
       summary: List own posts and visible active availability posts
@@ -1092,6 +1196,51 @@ components:
       type: http
       scheme: bearer
   schemas:
+    MatchInvite:
+      type: object
+      required: [userId]
+      properties:
+        userId:
+          type: string
+          format: uuid
+    MatchInvitation:
+      type: object
+      required: [id, matchId, matchTitle, activitySlug, inviterUserId, inviterUsername, inviteeUserId, inviteeUsername, status, incoming, expiresAt, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        matchId:
+          type: string
+          format: uuid
+        matchTitle:
+          type: string
+        activitySlug:
+          type: string
+        inviterUserId:
+          type: string
+          format: uuid
+        inviterUsername:
+          type: string
+        inviteeUserId:
+          type: string
+          format: uuid
+        inviteeUsername:
+          type: string
+        status:
+          type: string
+          enum: [PENDING, ACCEPTED, DECLINED, CANCELLED]
+        incoming:
+          type: boolean
+        expiresAt:
+          type: string
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
     MatchCreate:
       type: object
       required: [activitySlug, title, startAt, endAt, maxPlayers]

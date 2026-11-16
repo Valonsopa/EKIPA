@@ -109,6 +109,11 @@ class MatchControllerTest {
         mockMvc.perform(post("/v1/matches/{id}/waitlist", matchId)
                         .header("Authorization", bearer(waiting.tokens())))
                 .andExpect(status().isOk());
+        jdbcTemplate.update("UPDATE match_waitlist SET created_at = ? WHERE match_id = ? AND user_id = ?",
+                java.sql.Timestamp.from(Instant.now().minusSeconds(10)), matchId,
+                rejected.registration().userId());
+        jdbcTemplate.update("UPDATE match_waitlist SET created_at = ? WHERE match_id = ? AND user_id = ?",
+                java.sql.Timestamp.from(Instant.now()), matchId, waiting.registration().userId());
 
         mockMvc.perform(post("/v1/matches/{id}/leave", matchId)
                         .header("Authorization", bearer(participant.tokens())))
@@ -210,6 +215,153 @@ class MatchControllerTest {
                 .andExpect(jsonPath("$.status").value("OPEN"))
                 .andExpect(jsonPath("$.availableSpots").value(1))
                 .andExpect(jsonPath("$.viewerStatus").value("NONE"));
+    }
+
+    @Test
+    void matchInvitationRequiresFriendshipAndOnlyJoinsAfterAcceptance() throws Exception {
+        TestUser owner = verifiedUser();
+        TestUser invitee = verifiedUser();
+        TestUser participant = verifiedUser();
+        TestUser secondInvitee = verifiedUser();
+        selectActivity(owner);
+        selectActivity(invitee);
+        selectActivity(participant);
+        selectActivity(secondInvitee);
+        addFriendship(owner.registration().userId(), secondInvitee.registration().userId());
+        Instant startAt = Instant.now().plusSeconds(3600);
+        MvcResult created = mockMvc.perform(post("/v1/matches")
+                        .header("Authorization", bearer(owner.tokens()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(matchRequest(startAt, startAt.plusSeconds(5400), 2)))
+                .andExpect(status().isCreated())
+                .andReturn();
+        UUID matchId = UUID.fromString(
+                objectMapper.readTree(created.getResponse().getContentAsString()).get("id").asText());
+        String invitationBody = "{\"userId\":\"" + invitee.registration().userId() + "\"}";
+
+        mockMvc.perform(post("/v1/matches/{id}/invitations", matchId)
+                        .header("Authorization", bearer(owner.tokens()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(invitationBody))
+                .andExpect(status().isNotFound());
+        addFriendship(owner.registration().userId(), invitee.registration().userId());
+        MvcResult invitation = mockMvc.perform(post("/v1/matches/{id}/invitations", matchId)
+                        .header("Authorization", bearer(owner.tokens()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(invitationBody))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("PENDING"))
+                .andExpect(jsonPath("$.incoming").value(false))
+                .andReturn();
+        UUID invitationId = UUID.fromString(
+                objectMapper.readTree(invitation.getResponse().getContentAsString()).get("id").asText());
+        mockMvc.perform(post("/v1/matches/{id}/invitations", matchId)
+                        .header("Authorization", bearer(owner.tokens()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(invitationBody))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").value(invitationId.toString()));
+        mockMvc.perform(get("/v1/matches/invitations")
+                        .header("Authorization", bearer(invitee.tokens())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].incoming").value(true))
+                .andExpect(jsonPath("$[0].status").value("PENDING"));
+
+        mockMvc.perform(post("/v1/matches/{id}/join", matchId)
+                        .header("Authorization", bearer(participant.tokens())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("FULL"));
+        mockMvc.perform(post("/v1/matches/invitations/{invitationId}/accept", invitationId)
+                        .header("Authorization", bearer(invitee.tokens())))
+                .andExpect(status().isConflict());
+        mockMvc.perform(get("/v1/matches/invitations")
+                        .header("Authorization", bearer(invitee.tokens())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].status").value("PENDING"));
+        mockMvc.perform(post("/v1/matches/{id}/leave", matchId)
+                        .header("Authorization", bearer(participant.tokens())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("OPEN"));
+        mockMvc.perform(post("/v1/matches/invitations/{invitationId}/accept", invitationId)
+                        .header("Authorization", bearer(invitee.tokens())))
+                .andExpect(status().isNoContent());
+        mockMvc.perform(get("/v1/matches/{id}", matchId)
+                        .header("Authorization", bearer(owner.tokens())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("FULL"))
+                .andExpect(jsonPath("$.participantCount").value(2));
+        mockMvc.perform(get("/v1/matches/invitations")
+                        .header("Authorization", bearer(owner.tokens())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].status").value("ACCEPTED"));
+
+        String secondInvitationBody = "{\"userId\":\"" + secondInvitee.registration().userId() + "\"}";
+        MvcResult secondInvitation = mockMvc.perform(post("/v1/matches/{id}/invitations", matchId)
+                        .header("Authorization", bearer(owner.tokens()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(secondInvitationBody))
+                .andExpect(status().isCreated())
+                .andReturn();
+        UUID secondInvitationId = UUID.fromString(
+                objectMapper.readTree(secondInvitation.getResponse().getContentAsString()).get("id").asText());
+        mockMvc.perform(post("/v1/matches/invitations/{invitationId}/decline", secondInvitationId)
+                        .header("Authorization", bearer(secondInvitee.tokens())))
+                .andExpect(status().isNoContent());
+        mockMvc.perform(post("/v1/matches/{id}/invitations", matchId)
+                        .header("Authorization", bearer(owner.tokens()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(secondInvitationBody))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("PENDING"));
+        mockMvc.perform(post("/v1/matches/invitations/{invitationId}/cancel", secondInvitationId)
+                        .header("Authorization", bearer(owner.tokens())))
+                .andExpect(status().isNoContent());
+        mockMvc.perform(get("/v1/matches/invitations")
+                        .header("Authorization", bearer(owner.tokens())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].status").value("ACCEPTED"));
+    }
+
+    @Test
+    void matchInvitationCannotBeSentAcrossABlock() throws Exception {
+        TestUser owner = verifiedUser();
+        TestUser invitee = verifiedUser();
+        selectActivity(owner);
+        addFriendship(owner.registration().userId(), invitee.registration().userId());
+        Instant startAt = Instant.now().plusSeconds(3600);
+        MvcResult created = mockMvc.perform(post("/v1/matches")
+                        .header("Authorization", bearer(owner.tokens()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(matchRequest(startAt, startAt.plusSeconds(5400), 2)))
+                .andExpect(status().isCreated())
+                .andReturn();
+        UUID matchId = UUID.fromString(
+                objectMapper.readTree(created.getResponse().getContentAsString()).get("id").asText());
+        MvcResult invitation = mockMvc.perform(post("/v1/matches/{id}/invitations", matchId)
+                        .header("Authorization", bearer(owner.tokens()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"userId\":\"" + invitee.registration().userId() + "\"}"))
+                .andExpect(status().isCreated())
+                .andReturn();
+        UUID invitationId = UUID.fromString(
+                objectMapper.readTree(invitation.getResponse().getContentAsString()).get("id").asText());
+        jdbcTemplate.update("INSERT INTO user_blocks (blocker_user_id, blocked_user_id) VALUES (?, ?)",
+                owner.registration().userId(), invitee.registration().userId());
+
+        mockMvc.perform(get("/v1/matches/invitations")
+                        .header("Authorization", bearer(invitee.tokens())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(0)));
+        mockMvc.perform(post("/v1/matches/invitations/{invitationId}/accept", invitationId)
+                        .header("Authorization", bearer(invitee.tokens())))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(post("/v1/matches/{id}/invitations", matchId)
+                        .header("Authorization", bearer(owner.tokens()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"userId\":\"" + invitee.registration().userId() + "\"}"))
+                .andExpect(status().isNotFound());
     }
 
     @Test
@@ -332,6 +484,12 @@ class MatchControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"activitySlugs\":[\"" + ACTIVITY + "\"]}"))
                 .andExpect(status().isOk());
+    }
+
+    private void addFriendship(UUID first, UUID second) {
+        UUID low = first.compareTo(second) < 0 ? first : second;
+        UUID high = first.compareTo(second) < 0 ? second : first;
+        jdbcTemplate.update("INSERT INTO friendships (low_user_id, high_user_id) VALUES (?, ?)", low, high);
     }
 
     private TestUser verifiedUser() throws Exception {

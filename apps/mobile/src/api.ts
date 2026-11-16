@@ -152,6 +152,22 @@ export type Match = {
   createdAt: string;
 };
 
+export type MatchInvitation = {
+  id: string;
+  matchId: string;
+  matchTitle: string;
+  activitySlug: string;
+  inviterUserId: string;
+  inviterUsername: string;
+  inviteeUserId: string;
+  inviteeUsername: string;
+  status: "PENDING" | "ACCEPTED" | "DECLINED" | "CANCELLED";
+  incoming: boolean;
+  expiresAt: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
 export class ApiError extends Error {
   constructor(
     message: string,
@@ -475,6 +491,34 @@ export async function cancelMatch(matchId: string): Promise<void> {
   await authorizedRequest<void>(`/v1/matches/${encodeURIComponent(matchId)}/cancel`, {
     method: "POST",
   });
+}
+
+export async function listMatchInvitations(): Promise<MatchInvitation[]> {
+  return authorizedRequest<MatchInvitation[]>("/v1/matches/invitations");
+}
+
+export async function inviteToMatch(matchId: string, userId: string): Promise<MatchInvitation> {
+  return authorizedRequest<MatchInvitation>(
+    `/v1/matches/${encodeURIComponent(matchId)}/invitations`,
+    { method: "POST", body: JSON.stringify({ userId }) },
+  );
+}
+
+export async function respondToMatchInvitation(
+  invitationId: string,
+  response: "accept" | "decline",
+): Promise<void> {
+  await authorizedRequest<void>(
+    `/v1/matches/invitations/${encodeURIComponent(invitationId)}/${response}`,
+    { method: "POST" },
+  );
+}
+
+export async function cancelMatchInvitation(invitationId: string): Promise<void> {
+  await authorizedRequest<void>(
+    `/v1/matches/invitations/${encodeURIComponent(invitationId)}/cancel`,
+    { method: "POST" },
+  );
 }
 
 export async function register(input: {

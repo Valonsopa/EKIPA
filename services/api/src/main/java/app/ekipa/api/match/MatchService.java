@@ -16,6 +16,13 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class MatchService {
+    private static final String INVITATION_COLUMNS = """
+            i.id, i.match_id, m.title AS match_title, m.activity_slug,
+            i.inviter_user_id, inviter.username AS inviter_username,
+            i.invitee_user_id, invitee.username AS invitee_username,
+            i.status, i.expires_at, i.created_at, i.updated_at
+            """;
+
     private static final String RESPONSE_SELECT = """
             SELECT CASE
                        WHEN m.owner_id = ? THEN 'OWNER'
@@ -95,6 +102,196 @@ public class MatchService {
                 INSERT INTO match_participants (match_id, user_id, joined_at) VALUES (?, ?, ?)
                 """, id, userId, timestamp(now));
         return findOwned(id, userId);
+    }
+
+    @Transactional
+    public MatchInvitationResponse invite(UUID inviterId, UUID matchId, UUID inviteeId) {
+        if (inviterId.equals(inviteeId)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cannot invite yourself");
+        }
+        List<java.sql.Timestamp> starts = jdbcTemplate.queryForList("""
+                SELECT start_at FROM matches WHERE id = ? AND owner_id = ? AND status IN ('OPEN', 'FULL')
+                FOR UPDATE
+                """, java.sql.Timestamp.class, matchId, inviterId);
+        if (starts.isEmpty()) {
+            throw notFound();
+        }
+        Instant startAt = starts.get(0).toInstant();
+        Instant now = clock.instant();
+        if (!startAt.isAfter(now)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Match is no longer upcoming");
+        }
+        lockUsers(inviterId, inviteeId);
+        if (!isFriend(inviterId, inviteeId) || isBlocked(inviterId, inviteeId) || !isVerified(inviteeId)) {
+            throw notFound();
+        }
+
+        List<MatchInvitationResponse> existing = jdbcTemplate.query("""
+                SELECT %s
+                FROM match_invitations i
+                JOIN matches m ON m.id = i.match_id
+                JOIN player_profiles inviter ON inviter.user_id = i.inviter_user_id
+                JOIN player_profiles invitee ON invitee.user_id = i.invitee_user_id
+                WHERE i.match_id = ? AND i.invitee_user_id = ?
+                """.formatted(INVITATION_COLUMNS), this::mapInvitation, matchId, inviteeId);
+        if (!existing.isEmpty()) {
+            MatchInvitationResponse invitation = existing.get(0);
+            if (invitation.status() == MatchInvitationStatus.PENDING
+                    || invitation.status() == MatchInvitationStatus.ACCEPTED) {
+                return invitation;
+            }
+            jdbcTemplate.update("""
+                    UPDATE match_invitations SET status = 'PENDING', expires_at = ?, updated_at = ?
+                    WHERE id = ?
+                    """, timestamp(startAt), timestamp(now), invitation.id());
+            return findInvitation(invitation.id(), inviterId);
+        }
+
+        UUID id = UUID.randomUUID();
+        jdbcTemplate.update("""
+                INSERT INTO match_invitations
+                    (id, match_id, inviter_user_id, invitee_user_id, status, expires_at, created_at, updated_at)
+                VALUES (?, ?, ?, ?, 'PENDING', ?, ?, ?)
+                """,
+                id,
+                matchId,
+                inviterId,
+                inviteeId,
+                timestamp(startAt),
+                timestamp(now),
+                timestamp(now));
+        return findInvitation(id, inviterId);
+    }
+
+    @Transactional(readOnly = true)
+    public List<MatchInvitationResponse> listInvitations(UUID userId) {
+        Instant now = clock.instant();
+        return jdbcTemplate.query("""
+                SELECT %s
+                FROM match_invitations i
+                JOIN matches m ON m.id = i.match_id
+                JOIN player_profiles inviter ON inviter.user_id = i.inviter_user_id
+                JOIN player_profiles invitee ON invitee.user_id = i.invitee_user_id
+                WHERE ((i.invitee_user_id = ? AND i.status = 'PENDING')
+                    OR (i.inviter_user_id = ? AND i.status IN ('PENDING', 'ACCEPTED')))
+                    AND i.expires_at > ? AND m.start_at > ? AND m.status IN ('OPEN', 'FULL')
+                    AND NOT EXISTS (
+                        SELECT 1 FROM user_blocks b
+                        WHERE (b.blocker_user_id = ? AND b.blocked_user_id = i.inviter_user_id)
+                            OR (b.blocker_user_id = i.inviter_user_id AND b.blocked_user_id = ?)
+                    )
+                ORDER BY i.created_at DESC
+                LIMIT 100
+                """.formatted(INVITATION_COLUMNS),
+                (resultSet, rowNumber) -> mapInvitation(resultSet, rowNumber, userId),
+                userId,
+                userId,
+                timestamp(now),
+                timestamp(now),
+                userId,
+                userId);
+    }
+
+    @Transactional
+    public void respondToInvitation(UUID userId, UUID invitationId, boolean accept) {
+        MatchInvitationReference reference = findInvitationReference(invitationId, userId, true);
+        List<UUID> matchRows = jdbcTemplate.queryForList(
+                "SELECT id FROM matches WHERE id = ? FOR UPDATE", UUID.class, reference.matchId());
+        if (matchRows.isEmpty()) {
+            throw notFound();
+        }
+        lockUsers(reference.inviterId(), reference.inviteeId());
+        List<UUID> locked = jdbcTemplate.queryForList("""
+                SELECT id FROM match_invitations
+                WHERE id = ? AND invitee_user_id = ? FOR UPDATE
+                """, UUID.class, invitationId, userId);
+        if (locked.isEmpty()) {
+            throw notFound();
+        }
+        List<InvitationState> rows = jdbcTemplate.query("""
+                SELECT i.status, i.expires_at, m.owner_id, m.activity_slug, m.status AS match_status, m.start_at
+                FROM match_invitations i
+                JOIN matches m ON m.id = i.match_id
+                WHERE i.id = ? AND i.invitee_user_id = ?
+                """,
+                (resultSet, rowNumber) -> new InvitationState(
+                        MatchInvitationStatus.valueOf(resultSet.getString("status")),
+                        resultSet.getTimestamp("expires_at").toInstant(),
+                        resultSet.getObject("owner_id", UUID.class),
+                        resultSet.getString("activity_slug"),
+                        MatchStatus.valueOf(resultSet.getString("match_status")),
+                        resultSet.getTimestamp("start_at").toInstant()),
+                invitationId,
+                userId);
+        InvitationState invitation = rows.stream().findFirst().orElseThrow(MatchService::notFound);
+        if (isBlocked(invitation.inviterId(), userId)) {
+            throw notFound();
+        }
+        if (invitation.status() != MatchInvitationStatus.PENDING) {
+            if (accept && invitation.status() == MatchInvitationStatus.ACCEPTED) {
+                return;
+            }
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Invitation is no longer pending");
+        }
+        Instant now = clock.instant();
+        if (!invitation.expiresAt().isAfter(now)
+                || !invitation.startAt().isAfter(now)
+                || (invitation.matchStatus() != MatchStatus.OPEN && invitation.matchStatus() != MatchStatus.FULL)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Match is no longer available");
+        }
+        if (!accept) {
+            jdbcTemplate.update("""
+                    UPDATE match_invitations SET status = 'DECLINED', updated_at = ? WHERE id = ?
+                    """, timestamp(now), invitationId);
+            return;
+        }
+
+        ensureSelectedActivity(userId, invitation.activitySlug());
+        if (isParticipant(reference.matchId(), userId) || isWaitlisted(reference.matchId(), userId)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "User already joined or is waitlisted");
+        }
+        Integer availableCapacity = jdbcTemplate.queryForObject("""
+                SELECT m.max_players
+                    - (SELECT COUNT(*) FROM match_participants mp WHERE mp.match_id = m.id)
+                    - (SELECT COUNT(*) FROM match_waitlist mw
+                       WHERE mw.match_id = m.id AND mw.offer_expires_at > ?)
+                FROM matches m WHERE m.id = ?
+                """, Integer.class, timestamp(now), reference.matchId());
+        if (availableCapacity == null || availableCapacity <= 0) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Match has no available places");
+        }
+        jdbcTemplate.update("""
+                INSERT INTO match_participants (match_id, user_id, joined_at) VALUES (?, ?, ?)
+                """, reference.matchId(), userId, timestamp(now));
+        jdbcTemplate.update("""
+                UPDATE match_invitations SET status = 'ACCEPTED', updated_at = ? WHERE id = ?
+                """, timestamp(now), invitationId);
+        refreshStatus(reference.matchId());
+    }
+
+    @Transactional
+    public void cancelInvitation(UUID userId, UUID invitationId) {
+        MatchInvitationReference reference = findInvitationReference(invitationId, userId, false);
+        List<UUID> matchRows = jdbcTemplate.queryForList(
+                "SELECT id FROM matches WHERE id = ? FOR UPDATE", UUID.class, reference.matchId());
+        if (matchRows.isEmpty()) {
+            throw notFound();
+        }
+        lockUsers(reference.inviterId(), reference.inviteeId());
+        List<UUID> locked = jdbcTemplate.queryForList("""
+                SELECT id FROM match_invitations
+                WHERE id = ? AND inviter_user_id = ? FOR UPDATE
+                """, UUID.class, invitationId, userId);
+        if (locked.isEmpty()) {
+            throw notFound();
+        }
+        int updated = jdbcTemplate.update("""
+                UPDATE match_invitations SET status = 'CANCELLED', updated_at = ?
+                WHERE id = ? AND inviter_user_id = ? AND status = 'PENDING' AND expires_at > ?
+                """, timestamp(clock.instant()), invitationId, userId, timestamp(clock.instant()));
+        if (updated == 0) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Pending match invitation not found");
+        }
     }
 
     @Transactional
@@ -340,6 +537,59 @@ public class MatchService {
         return get(userId, matchId);
     }
 
+    private MatchInvitationResponse findInvitation(UUID id, UUID viewerId) {
+        List<MatchInvitationResponse> rows = jdbcTemplate.query("""
+                SELECT %s
+                FROM match_invitations i
+                JOIN matches m ON m.id = i.match_id
+                JOIN player_profiles inviter ON inviter.user_id = i.inviter_user_id
+                JOIN player_profiles invitee ON invitee.user_id = i.invitee_user_id
+                WHERE i.id = ?
+                """.formatted(INVITATION_COLUMNS),
+                (resultSet, rowNumber) -> mapInvitation(resultSet, rowNumber, viewerId),
+                id);
+        return rows.stream().findFirst().orElseThrow(MatchService::notFound);
+    }
+
+    private MatchInvitationReference findInvitationReference(UUID id, UUID userId, boolean invitee) {
+        String ownerColumn = invitee ? "invitee_user_id" : "inviter_user_id";
+        List<MatchInvitationReference> rows = jdbcTemplate.query("""
+                SELECT match_id, inviter_user_id, invitee_user_id
+                FROM match_invitations WHERE id = ? AND %s = ?
+                """.formatted(ownerColumn),
+                (resultSet, rowNumber) -> new MatchInvitationReference(
+                        resultSet.getObject("match_id", UUID.class),
+                        resultSet.getObject("inviter_user_id", UUID.class),
+                        resultSet.getObject("invitee_user_id", UUID.class)),
+                id,
+                userId);
+        return rows.stream().findFirst().orElseThrow(MatchService::notFound);
+    }
+
+    private MatchInvitationResponse mapInvitation(java.sql.ResultSet resultSet, int rowNumber)
+            throws java.sql.SQLException {
+        return mapInvitation(resultSet, rowNumber, null);
+    }
+
+    private MatchInvitationResponse mapInvitation(
+            java.sql.ResultSet resultSet, int rowNumber, UUID viewerId) throws java.sql.SQLException {
+        UUID inviteeId = resultSet.getObject("invitee_user_id", UUID.class);
+        return new MatchInvitationResponse(
+                resultSet.getObject("id", UUID.class),
+                resultSet.getObject("match_id", UUID.class),
+                resultSet.getString("match_title"),
+                resultSet.getString("activity_slug"),
+                resultSet.getObject("inviter_user_id", UUID.class),
+                resultSet.getString("inviter_username"),
+                inviteeId,
+                resultSet.getString("invitee_username"),
+                MatchInvitationStatus.valueOf(resultSet.getString("status")),
+                viewerId != null && inviteeId.equals(viewerId),
+                resultSet.getTimestamp("expires_at").toInstant(),
+                resultSet.getTimestamp("created_at").toInstant(),
+                resultSet.getTimestamp("updated_at").toInstant());
+    }
+
     private boolean isParticipant(UUID matchId, UUID userId) {
         return exists("SELECT COUNT(*) FROM match_participants WHERE match_id = ? AND user_id = ?", matchId, userId);
     }
@@ -362,6 +612,38 @@ public class MatchService {
     private boolean exists(String sql, UUID matchId, UUID userId) {
         Integer count = jdbcTemplate.queryForObject(sql, Integer.class, matchId, userId);
         return count != null && count > 0;
+    }
+
+    private boolean isFriend(UUID firstId, UUID secondId) {
+        Integer count = jdbcTemplate.queryForObject("""
+                SELECT COUNT(*) FROM friendships
+                WHERE (low_user_id = ? AND high_user_id = ?)
+                    OR (low_user_id = ? AND high_user_id = ?)
+                """, Integer.class, firstId, secondId, secondId, firstId);
+        return count != null && count > 0;
+    }
+
+    private boolean isBlocked(UUID firstId, UUID secondId) {
+        Integer count = jdbcTemplate.queryForObject("""
+                SELECT COUNT(*) FROM user_blocks
+                WHERE (blocker_user_id = ? AND blocked_user_id = ?)
+                    OR (blocker_user_id = ? AND blocked_user_id = ?)
+                """, Integer.class, firstId, secondId, secondId, firstId);
+        return count != null && count > 0;
+    }
+
+    private boolean isVerified(UUID userId) {
+        Integer count = jdbcTemplate.queryForObject("""
+                SELECT COUNT(*) FROM users WHERE id = ? AND email_verified = TRUE
+                """, Integer.class, userId);
+        return count != null && count > 0;
+    }
+
+    private void lockUsers(UUID firstId, UUID secondId) {
+        UUID low = firstId.compareTo(secondId) < 0 ? firstId : secondId;
+        UUID high = firstId.compareTo(secondId) < 0 ? secondId : firstId;
+        jdbcTemplate.queryForList("SELECT id FROM users WHERE id = ? FOR UPDATE", UUID.class, low);
+        jdbcTemplate.queryForList("SELECT id FROM users WHERE id = ? FOR UPDATE", UUID.class, high);
     }
 
     private void promoteWaitlisted(UUID matchId) {
@@ -502,5 +784,17 @@ public class MatchService {
 
     private static ResponseStatusException notFound() {
         return new ResponseStatusException(HttpStatus.NOT_FOUND, "Match not found");
+    }
+
+    private record MatchInvitationReference(UUID matchId, UUID inviterId, UUID inviteeId) {
+    }
+
+    private record InvitationState(
+            MatchInvitationStatus status,
+            Instant expiresAt,
+            UUID inviterId,
+            String activitySlug,
+            MatchStatus matchStatus,
+            Instant startAt) {
     }
 }
