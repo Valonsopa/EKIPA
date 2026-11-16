@@ -42,6 +42,9 @@ class AvailabilityControllerTest {
     @Autowired
     private JdbcTemplate jdbcTemplate;
 
+    @Autowired
+    private AvailabilityExpiryService expiryService;
+
     @Test
     void availabilityRequiresSelectedActivityAndIsVisibleAccordingToPrivacy() throws Exception {
         TestUser owner = verifiedUser();
@@ -95,6 +98,20 @@ class AvailabilityControllerTest {
                         .header("Authorization", bearer(owner.tokens())))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].status").value("EXPIRED"));
+    }
+
+    @Test
+    void expiryServiceMarksExpiredPostsWithoutWaitingForAReadRequest() throws Exception {
+        TestUser owner = verifiedUser();
+        UUID postId = createAvailability(owner);
+        jdbcTemplate.update("UPDATE availability_posts SET expires_at = ? WHERE id = ?",
+                java.sql.Timestamp.from(Instant.now().minusSeconds(1)), postId);
+
+        expiryService.expireDuePosts();
+
+        org.assertj.core.api.Assertions.assertThat(jdbcTemplate.queryForObject(
+                "SELECT status FROM availability_posts WHERE id = ?", String.class, postId))
+                .isEqualTo("EXPIRED");
     }
 
     @Test

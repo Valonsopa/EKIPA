@@ -25,12 +25,17 @@ public class AvailabilityService {
     private final JdbcTemplate jdbcTemplate;
     private final Clock clock;
     private final AvailabilityInvitationService invitationService;
+    private final AvailabilityExpiryService expiryService;
 
     public AvailabilityService(
-            JdbcTemplate jdbcTemplate, Clock clock, AvailabilityInvitationService invitationService) {
+            JdbcTemplate jdbcTemplate,
+            Clock clock,
+            AvailabilityInvitationService invitationService,
+            AvailabilityExpiryService expiryService) {
         this.jdbcTemplate = jdbcTemplate;
         this.clock = clock;
         this.invitationService = invitationService;
+        this.expiryService = expiryService;
     }
 
     private static void validateAvailabilityWindow(
@@ -104,16 +109,7 @@ public class AvailabilityService {
     @Transactional
     public List<AvailabilityResponse> list(UUID userId, String activitySlug) {
         Instant now = clock.instant();
-        jdbcTemplate.update("""
-                UPDATE availability_posts SET status = 'EXPIRED', updated_at = ?
-                WHERE status = 'OPEN' AND expires_at <= ?
-                """, java.sql.Timestamp.from(now), java.sql.Timestamp.from(now));
-        jdbcTemplate.update("""
-                UPDATE availability_invitations SET status = 'CANCELLED', updated_at = ?
-                WHERE status = 'PENDING' AND availability_id IN (
-                    SELECT id FROM availability_posts WHERE status = 'EXPIRED'
-                )
-                """, java.sql.Timestamp.from(now));
+        expiryService.expireDuePosts();
         String normalizedActivity = activitySlug == null || activitySlug.isBlank()
                 ? null : activitySlug.trim().toLowerCase(Locale.ROOT);
         return jdbcTemplate.query("""
