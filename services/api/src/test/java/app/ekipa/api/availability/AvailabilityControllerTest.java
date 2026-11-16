@@ -143,6 +143,86 @@ class AvailabilityControllerTest {
     }
 
     @Test
+    void availabilityMatchingUsesOverlappingTimeWindowsAndCompatiblePlatforms() throws Exception {
+        TestUser owner = verifiedUser();
+        TestUser overlap = verifiedUser();
+        TestUser differentTime = verifiedUser();
+        TestUser differentPlatform = verifiedUser();
+        TestUser unspecifiedConstraints = verifiedUser();
+        TestUser elapsedWindow = verifiedUser();
+        Instant start = Instant.now().plusSeconds(3600);
+        Instant end = start.plusSeconds(7200);
+        createAvailability(owner, "PLAYER_LFG", "PUBLIC", start, end, "PC");
+        UUID overlapId = createAvailability(
+                overlap, "INDIVIDUAL_LTP", "PUBLIC", start.plusSeconds(3600), end.plusSeconds(3600), "pc");
+        UUID differentTimeId = createAvailability(
+                differentTime, "INDIVIDUAL_LTP", "PUBLIC", end, end.plusSeconds(3600), "PC");
+        UUID differentPlatformId = createAvailability(
+                differentPlatform, "INDIVIDUAL_LTP", "PUBLIC", start, end, "PlayStation");
+        UUID unspecifiedId = createAvailability(
+                unspecifiedConstraints, "INDIVIDUAL_LTP", "PUBLIC", null, null, null);
+        UUID elapsedId = createAvailability(
+                elapsedWindow, "INDIVIDUAL_LTP", "PUBLIC", start, end, "PC");
+        jdbcTemplate.update("UPDATE availability_posts SET available_from = ?, available_until = ? WHERE id = ?",
+                java.sql.Timestamp.from(Instant.now().minusSeconds(7200)),
+                java.sql.Timestamp.from(Instant.now().minusSeconds(3600)),
+                elapsedId);
+
+        mockMvc.perform(get("/v1/availability/matches")
+                        .param("activity", ACTIVITY)
+                        .header("Authorization", bearer(owner.tokens())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.id == '%s')]".formatted(overlapId), hasSize(1)))
+                .andExpect(jsonPath("$[?(@.id == '%s')]".formatted(unspecifiedId), hasSize(1)))
+                .andExpect(jsonPath("$[?(@.id == '%s')]".formatted(differentTimeId), hasSize(0)))
+                .andExpect(jsonPath("$[?(@.id == '%s')]".formatted(differentPlatformId), hasSize(0)))
+                .andExpect(jsonPath("$[?(@.id == '%s')]".formatted(elapsedId), hasSize(0)))
+                .andExpect(jsonPath("$[?(@.id == '%s')].platform".formatted(overlapId)).value(contains("pc")));
+    }
+
+    @Test
+    void availabilityCreationRejectsIncompleteOrInvalidTimeWindows() throws Exception {
+        TestUser owner = verifiedUser();
+        mockMvc.perform(put("/v1/me/activities")
+                        .header("Authorization", bearer(owner.tokens()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"activitySlugs\":[\"" + ACTIVITY + "\"]}"))
+                .andExpect(status().isOk());
+
+        String partialWindow = """
+                {"activitySlug":"%s","mode":"PLAYER_LFG","visibility":"PUBLIC",
+                 "expiresAt":"%s","availableFrom":"%s","availableUntil":null}
+                """.formatted(ACTIVITY, Instant.now().plusSeconds(7200), Instant.now().plusSeconds(3600));
+        mockMvc.perform(post("/v1/availability")
+                        .header("Authorization", bearer(owner.tokens()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(partialWindow))
+                .andExpect(status().isUnprocessableEntity());
+
+        String afterExpiry = """
+                {"activitySlug":"%s","mode":"PLAYER_LFG","visibility":"PUBLIC",
+                 "expiresAt":"%s","availableFrom":"%s","availableUntil":"%s"}
+                """.formatted(ACTIVITY, Instant.now().plusSeconds(3600),
+                Instant.now().plusSeconds(7200), Instant.now().plusSeconds(10800));
+        mockMvc.perform(post("/v1/availability")
+                        .header("Authorization", bearer(owner.tokens()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(afterExpiry))
+                .andExpect(status().isUnprocessableEntity());
+
+        Instant now = Instant.now();
+        String availableNow = """
+                {"activitySlug":"%s","mode":"PLAYER_LFG","visibility":"PUBLIC",
+                 "expiresAt":"%s","availableFrom":"%s","availableUntil":"%s"}
+                """.formatted(ACTIVITY, now.plusSeconds(7200), now.minusSeconds(10), now.plusSeconds(3600));
+        mockMvc.perform(post("/v1/availability")
+                        .header("Authorization", bearer(owner.tokens()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(availableNow))
+                .andExpect(status().isCreated());
+    }
+
+    @Test
     void availabilityMatchingRequiresAuthenticationAndEnforcesRateLimit() throws Exception {
         mockMvc.perform(get("/v1/availability/matches"))
                 .andExpect(status().isUnauthorized());
@@ -292,6 +372,12 @@ class AvailabilityControllerTest {
     }
 
     private UUID createAvailability(TestUser owner, String mode, String visibility) throws Exception {
+        return createAvailability(owner, mode, visibility, null, null, null);
+    }
+
+    private UUID createAvailability(
+            TestUser owner, String mode, String visibility, Instant availableFrom, Instant availableUntil, String platform)
+            throws Exception {
         mockMvc.perform(put("/v1/me/activities")
                         .header("Authorization", bearer(owner.tokens()))
                         .contentType(MediaType.APPLICATION_JSON)
@@ -300,7 +386,7 @@ class AvailabilityControllerTest {
         MvcResult result = mockMvc.perform(post("/v1/availability")
                         .header("Authorization", bearer(owner.tokens()))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(createRequest(mode, visibility)))
+                        .content(createRequest(mode, visibility, availableFrom, availableUntil, platform)))
                 .andExpect(status().isCreated())
                 .andReturn();
         return UUID.fromString(objectMapper.readTree(result.getResponse().getContentAsString()).get("id").asText());
@@ -322,15 +408,34 @@ class AvailabilityControllerTest {
     }
 
     private String createRequest(String mode, String visibility) {
+        return createRequest(mode, visibility, null, null, null);
+    }
+
+    private String createRequest(
+            String mode, String visibility, Instant availableFrom, Instant availableUntil, String platform) {
         return """
                 {
                   "activitySlug":"%s",
                   "mode":"%s",
                   "message":"Looking for a game",
                   "visibility":"%s",
-                  "expiresAt":"%s"
+                  "expiresAt":"%s",
+                  "availableFrom":%s,
+                  "availableUntil":%s,
+                  "platform":%s
                 }
-                """.formatted(ACTIVITY, mode, visibility, Instant.now().plusSeconds(7200));
+                """.formatted(
+                ACTIVITY,
+                mode,
+                visibility,
+                Instant.now().plusSeconds(24 * 3600),
+                jsonValue(availableFrom),
+                jsonValue(availableUntil),
+                platform == null ? "null" : "\"" + platform + "\"");
+    }
+
+    private static String jsonValue(Instant value) {
+        return value == null ? "null" : "\"" + value + "\"";
     }
 
     private TestUser verifiedUser() throws Exception {

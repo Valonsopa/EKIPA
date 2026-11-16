@@ -10,5 +10,8 @@ public record AvailabilityCreateRequest(
         @NotNull AvailabilityMode mode,
         @Size(max = 280) String message,
         @NotNull AvailabilityVisibility visibility,
-        @NotNull Instant expiresAt) {
+        @NotNull Instant expiresAt,
+        Instant availableFrom,
+        Instant availableUntil,
+        @Size(max = 80) String platform) {
 }

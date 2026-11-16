@@ -54,6 +54,7 @@ type Props = {
 
 const LOCALES: Locale[] = ["sq", "mk", "en"];
 const VISIBILITIES: Profile["visibility"][] = ["PUBLIC", "FRIENDS", "PRIVATE"];
+const AVAILABILITY_START_DELAYS = [0, 1, 24] as const;
 
 export function ProfileScreen({ locale, activities, onLoggedOut, onSearch, onLocaleChange }: Props) {
   const copy = getCopy(locale);
@@ -80,6 +81,8 @@ export function ProfileScreen({ locale, activities, onLoggedOut, onSearch, onLoc
   const [availabilityVisibility, setAvailabilityVisibility] =
     useState<AvailabilityPost["visibility"]>("PUBLIC");
   const [availabilityMessage, setAvailabilityMessage] = useState("");
+  const [availabilityPlatform, setAvailabilityPlatform] = useState("");
+  const [availabilityStartDelay, setAvailabilityStartDelay] = useState<(typeof AVAILABILITY_START_DELAYS)[number]>(0);
   const [availabilityBusy, setAvailabilityBusy] = useState(false);
   const [matchingBusy, setMatchingBusy] = useState(false);
   const [error, setError] = useState("");
@@ -207,14 +210,20 @@ export function ProfileScreen({ locale, activities, onLoggedOut, onSearch, onLoc
     setAvailabilityError("");
     setNotice("");
     try {
+      const availableFrom = new Date(Date.now() + availabilityStartDelay * 60 * 60 * 1000);
+      const availableUntil = new Date(availableFrom.getTime() + 2 * 60 * 60 * 1000);
       await createAvailability({
         activitySlug: availabilityActivity,
         mode: availabilityMode,
         message: availabilityMessage,
         visibility: availabilityVisibility,
-        expiresAt: new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString(),
+        expiresAt: new Date(availableUntil.getTime() + 2 * 60 * 60 * 1000).toISOString(),
+        availableFrom: availableFrom.toISOString(),
+        availableUntil: availableUntil.toISOString(),
+        platform: availabilityPlatform.trim() || null,
       });
       setAvailabilityMessage("");
+      setAvailabilityPlatform("");
       setAvailabilityMatches([]);
       setAvailabilityMatchesLoaded(false);
       setNotice(copy.availabilityCreated);
@@ -504,6 +513,27 @@ export function ProfileScreen({ locale, activities, onLoggedOut, onSearch, onLoc
             style={styles.input}
             value={availabilityMessage}
           />
+          <Text style={styles.label}>{copy.availabilityStart}</Text>
+          <View style={styles.optionRow}>
+            {AVAILABILITY_START_DELAYS.map((delay) => (
+              <OptionButton
+                key={delay}
+                label={delay === 0
+                  ? copy.availabilityStartNow
+                  : delay === 1 ? copy.availabilityStartInHour : copy.availabilityStartIn24Hours}
+                selected={availabilityStartDelay === delay}
+                onPress={() => setAvailabilityStartDelay(delay)}
+              />
+            ))}
+          </View>
+          <TextInput
+            maxLength={80}
+            onChangeText={setAvailabilityPlatform}
+            placeholder={copy.availabilityPlatform}
+            placeholderTextColor="#72796b"
+            style={styles.input}
+            value={availabilityPlatform}
+          />
           <View style={styles.optionRow}>
             {VISIBILITIES.map((item) => (
               <OptionButton
@@ -538,6 +568,15 @@ export function ProfileScreen({ locale, activities, onLoggedOut, onSearch, onLoc
             <Text style={styles.socialUsername}>
               {copy.expiresAt}: {new Date(post.expiresAt).toLocaleString(locale)}
             </Text>
+            {post.availableFrom && post.availableUntil ? (
+              <Text style={styles.socialUsername}>
+                {copy.availabilityWindow}: {new Date(post.availableFrom).toLocaleString(locale, { timeZone: "Europe/Skopje" })}
+                {" – "}
+                {new Date(post.availableUntil).toLocaleString(locale, { timeZone: "Europe/Skopje" })}
+                {" (Europe/Skopje)"}
+              </Text>
+            ) : null}
+            {post.platform ? <Text style={styles.socialUsername}>{copy.availabilityPlatform}: {post.platform}</Text> : null}
             {post.userId === profile.id && post.status === "OPEN" ? (
               <>
                 <OptionButton
@@ -588,6 +627,15 @@ export function ProfileScreen({ locale, activities, onLoggedOut, onSearch, onLoc
           </Text>
           {match.city ? <Text style={styles.bodyText}>{match.city}</Text> : null}
           {match.sameCity ? <Text style={styles.socialUsername}>{copy.sameCity}</Text> : null}
+          {match.availableFrom && match.availableUntil ? (
+            <Text style={styles.socialUsername}>
+              {copy.availabilityWindow}: {new Date(match.availableFrom).toLocaleString(locale, { timeZone: "Europe/Skopje" })}
+              {" – "}
+              {new Date(match.availableUntil).toLocaleString(locale, { timeZone: "Europe/Skopje" })}
+              {" (Europe/Skopje)"}
+            </Text>
+          ) : null}
+          {match.platform ? <Text style={styles.socialUsername}>{copy.availabilityPlatform}: {match.platform}</Text> : null}
           {match.message ? <Text style={styles.bodyText}>{match.message}</Text> : null}
           {friends.some((friend) => friend.id === match.userId)
             && !availabilityInvitations.some((invitation) =>

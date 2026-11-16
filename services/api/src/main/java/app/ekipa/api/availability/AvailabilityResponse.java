@@ -14,5 +14,8 @@ public record AvailabilityResponse(
         AvailabilityVisibility visibility,
         AvailabilityStatus status,
         Instant expiresAt,
-        Instant createdAt) {
+        Instant createdAt,
+        Instant availableFrom,
+        Instant availableUntil,
+        String platform) {
 }

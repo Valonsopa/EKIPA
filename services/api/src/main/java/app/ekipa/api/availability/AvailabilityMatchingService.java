@@ -36,6 +36,7 @@ public class AvailabilityMatchingService {
                 SELECT source.id AS source_id, candidate.id, candidate.user_id,
                        candidate_profile.username, candidate_profile.display_name,
                        candidate.activity_slug, source.mode AS source_mode, candidate.mode,
+                       candidate.available_from, candidate.available_until, candidate.platform,
                        CASE WHEN candidate_profile.visibility = 'PUBLIC' THEN candidate_profile.city ELSE NULL END AS city,
                        candidate.message, candidate.expires_at,
                        CASE WHEN source_profile.visibility = 'PUBLIC'
@@ -53,6 +54,13 @@ public class AvailabilityMatchingService {
                     AND source.status = 'OPEN' AND source.expires_at > ?
                     AND candidate.user_id <> source.user_id
                     AND candidate.status = 'OPEN' AND candidate.expires_at > ?
+                    AND (source.available_until IS NULL OR source.available_until > ?)
+                    AND (candidate.available_until IS NULL OR candidate.available_until > ?)
+                    AND (source.available_from IS NULL OR candidate.available_from IS NULL
+                         OR (source.available_from < candidate.available_until
+                             AND candidate.available_from < source.available_until))
+                    AND (source.platform IS NULL OR candidate.platform IS NULL
+                         OR LOWER(source.platform) = LOWER(candidate.platform))
                     AND (CAST(? AS VARCHAR) IS NULL OR source.activity_slug = CAST(? AS VARCHAR))
                     AND (candidate.visibility = 'PUBLIC' OR (
                         candidate.visibility = 'FRIENDS' AND EXISTS (
@@ -81,8 +89,13 @@ public class AvailabilityMatchingService {
                         resultSet.getString("city"),
                         resultSet.getString("message"),
                         resultSet.getTimestamp("expires_at").toInstant(),
-                        resultSet.getBoolean("same_city")),
+                        resultSet.getBoolean("same_city"),
+                        timestamp(resultSet, "available_from"),
+                        timestamp(resultSet, "available_until"),
+                        resultSet.getString("platform")),
                 userId,
+                java.sql.Timestamp.from(now),
+                java.sql.Timestamp.from(now),
                 java.sql.Timestamp.from(now),
                 java.sql.Timestamp.from(now),
                 normalizedActivity,
@@ -93,5 +106,10 @@ public class AvailabilityMatchingService {
         LinkedHashMap<UUID, AvailabilityMatchResponse> uniqueByPost = new LinkedHashMap<>();
         matches.forEach(match -> uniqueByPost.putIfAbsent(match.id(), match));
         return List.copyOf(uniqueByPost.values());
+    }
+
+    private static Instant timestamp(java.sql.ResultSet resultSet, String column) throws java.sql.SQLException {
+        java.sql.Timestamp value = resultSet.getTimestamp(column);
+        return value == null ? null : value.toInstant();
     }
 }

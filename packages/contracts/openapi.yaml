@@ -462,7 +462,7 @@ paths:
           description: Authentication required
     post:
       summary: Create an individual availability post
-      description: Only PLAYER_LFG and INDIVIDUAL_LTP are currently supported. The activity must be selected on the player's profile; expiry must be 15 minutes to 7 days in the future.
+      description: Only PLAYER_LFG and INDIVIDUAL_LTP are currently supported. The activity must be selected on the player's profile; expiry must be 15 minutes to 7 days in the future. Optional availability windows require both timestamps, must not have ended, and must end no later than expiry. Platform is descriptive metadata, not a matchmaking integration.
       security:
         - bearerAuth: []
       requestBody:
@@ -487,6 +487,15 @@ paths:
                 expiresAt:
                   type: string
                   format: date-time
+                availableFrom:
+                  type: [string, "null"]
+                  format: date-time
+                availableUntil:
+                  type: [string, "null"]
+                  format: date-time
+                platform:
+                  type: [string, "null"]
+                  maxLength: 80
       responses:
         "201":
           description: Created availability post
@@ -497,11 +506,11 @@ paths:
         "401":
           description: Authentication required
         "422":
-          description: Activity is not selected or expiry is outside the allowed range
+          description: Activity is not selected, expiry is outside the allowed range, or availability window is invalid
   /v1/availability/matches:
     get:
       summary: Recommend compatible active individual availability posts
-      description: Requires authentication and at least one active availability post belonging to the caller. Matches only complementary PLAYER_LFG and INDIVIDUAL_LTP posts for the same activity, respecting visibility, expiry, and reciprocal blocks. Same-city public profiles are ranked first; this is a recommendation only and does not create an invitation or reserve a match place.
+      description: Requires authentication and at least one active availability post belonging to the caller. Matches only complementary PLAYER_LFG and INDIVIDUAL_LTP posts for the same activity, respecting visibility, expiry, reciprocal blocks, windows that have not elapsed, overlapping windows, and matching platforms when both are specified. Missing time or platform metadata is treated as unspecified. Same-city public profiles are ranked first; platform is descriptive metadata, and this recommendation does not create an invitation or reserve a match place.
       security:
         - bearerAuth: []
       parameters:
@@ -989,7 +998,7 @@ components:
           format: date-time
     AvailabilityPost:
       type: object
-      required: [id, userId, username, displayName, activitySlug, mode, visibility, status, expiresAt, createdAt]
+      required: [id, userId, username, displayName, activitySlug, mode, visibility, status, expiresAt, createdAt, availableFrom, availableUntil, platform]
       properties:
         id:
           type: string
@@ -1020,9 +1029,17 @@ components:
         createdAt:
           type: string
           format: date-time
+        availableFrom:
+          type: [string, "null"]
+          format: date-time
+        availableUntil:
+          type: [string, "null"]
+          format: date-time
+        platform:
+          type: [string, "null"]
     AvailabilityMatch:
       type: object
-      required: [sourceAvailabilityId, id, userId, username, displayName, activitySlug, sourceMode, mode, expiresAt, sameCity]
+      required: [sourceAvailabilityId, id, userId, username, displayName, activitySlug, sourceMode, mode, expiresAt, sameCity, availableFrom, availableUntil, platform]
       properties:
         sourceAvailabilityId:
           type: string
@@ -1054,6 +1071,14 @@ components:
           format: date-time
         sameCity:
           type: boolean
+        availableFrom:
+          type: [string, "null"]
+          format: date-time
+        availableUntil:
+          type: [string, "null"]
+          format: date-time
+        platform:
+          type: [string, "null"]
     AvailabilityInvitation:
       type: object
       required: [id, availabilityId, ownerUserId, ownerUsername, ownerDisplayName, inviteeUserId, inviteeUsername, inviteeDisplayName, activitySlug, mode, status, incoming, expiresAt, createdAt, updatedAt]

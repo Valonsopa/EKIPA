@@ -15,5 +15,8 @@ public record AvailabilityMatchResponse(
         String city,
         String message,
         Instant expiresAt,
-        boolean sameCity) {
+        boolean sameCity,
+        Instant availableFrom,
+        Instant availableUntil,
+        String platform) {
 }

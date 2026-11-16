@@ -83,6 +83,9 @@ export type AvailabilityPost = {
   status: "OPEN" | "CLOSED" | "EXPIRED";
   expiresAt: string;
   createdAt: string;
+  availableFrom: string | null;
+  availableUntil: string | null;
+  platform: string | null;
 };
 
 export type AvailabilityMatch = {
@@ -98,6 +101,9 @@ export type AvailabilityMatch = {
   message: string | null;
   expiresAt: string;
   sameCity: boolean;
+  availableFrom: string | null;
+  availableUntil: string | null;
+  platform: string | null;
 };
 
 export type AvailabilityInvitation = {
@@ -335,6 +341,9 @@ export async function createAvailability(input: {
   message: string;
   visibility: AvailabilityPost["visibility"];
   expiresAt: string;
+  availableFrom: string;
+  availableUntil: string;
+  platform: string | null;
 }): Promise<AvailabilityPost> {
   return authorizedRequest<AvailabilityPost>("/v1/availability", {
     method: "POST",

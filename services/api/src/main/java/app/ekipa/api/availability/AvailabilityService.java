@@ -18,7 +18,8 @@ public class AvailabilityService {
     private static final Duration MAX_DURATION = Duration.ofDays(7);
     private static final String RESPONSE_COLUMNS = """
             a.id, a.user_id, p.username, p.display_name, a.activity_slug, a.mode,
-            a.message, a.visibility, a.status, a.expires_at, a.created_at
+            a.message, a.visibility, a.status, a.expires_at, a.created_at,
+            a.available_from, a.available_until, a.platform
             """;
 
     private final JdbcTemplate jdbcTemplate;
@@ -32,10 +33,43 @@ public class AvailabilityService {
         this.invitationService = invitationService;
     }
 
+    private static void validateAvailabilityWindow(
+            Instant availableFrom, Instant availableUntil, Instant expiresAt, Instant now) {
+        if ((availableFrom == null) != (availableUntil == null)) {
+            throw new ResponseStatusException(
+                    HttpStatus.UNPROCESSABLE_ENTITY, "Availability start and end must be provided together");
+        }
+        if (availableFrom != null
+                && (!availableUntil.isAfter(now)
+                    || !availableUntil.isAfter(availableFrom)
+                    || availableUntil.isAfter(expiresAt))) {
+            throw new ResponseStatusException(
+                    HttpStatus.UNPROCESSABLE_ENTITY, "Availability window must not have ended and must end before expiry");
+        }
+    }
+
+    private static java.sql.Timestamp timestamp(Instant value) {
+        return value == null ? null : java.sql.Timestamp.from(value);
+    }
+
+    private static Instant instant(java.sql.ResultSet resultSet, String column) throws java.sql.SQLException {
+        java.sql.Timestamp value = resultSet.getTimestamp(column);
+        return value == null ? null : value.toInstant();
+    }
+
+    private static String normalizePlatform(String platform) {
+        if (platform == null) {
+            return null;
+        }
+        String normalized = platform.trim();
+        return normalized.isEmpty() ? null : normalized;
+    }
+
     @Transactional
     public AvailabilityResponse create(UUID userId, AvailabilityCreateRequest request) {
         Instant now = clock.instant();
         validateExpiry(request.expiresAt(), now);
+        validateAvailabilityWindow(request.availableFrom(), request.availableUntil(), request.expiresAt(), now);
         String activitySlug = request.activitySlug().trim().toLowerCase(Locale.ROOT);
         Integer selected = jdbcTemplate.queryForObject("""
                 SELECT COUNT(*) FROM player_activities
@@ -48,8 +82,9 @@ public class AvailabilityService {
         UUID id = UUID.randomUUID();
         jdbcTemplate.update("""
                 INSERT INTO availability_posts
-                    (id, user_id, activity_slug, mode, message, visibility, status, expires_at, created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, 'OPEN', ?, ?, ?)
+                    (id, user_id, activity_slug, mode, message, visibility, status, expires_at,
+                     available_from, available_until, platform, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, 'OPEN', ?, ?, ?, ?, ?, ?)
                 """,
                 id,
                 userId,
@@ -58,6 +93,9 @@ public class AvailabilityService {
                 normalizeMessage(request.message()),
                 request.visibility().name(),
                 java.sql.Timestamp.from(request.expiresAt()),
+                timestamp(request.availableFrom()),
+                timestamp(request.availableUntil()),
+                normalizePlatform(request.platform()),
                 java.sql.Timestamp.from(now),
                 java.sql.Timestamp.from(now));
         return findOwned(id, userId);
@@ -179,7 +217,10 @@ public class AvailabilityService {
                 AvailabilityVisibility.valueOf(resultSet.getString("visibility")),
                 AvailabilityStatus.valueOf(resultSet.getString("status")),
                 resultSet.getTimestamp("expires_at").toInstant(),
-                resultSet.getTimestamp("created_at").toInstant());
+                resultSet.getTimestamp("created_at").toInstant(),
+                instant(resultSet, "available_from"),
+                instant(resultSet, "available_until"),
+                resultSet.getString("platform"));
     }
 
     private static void validateExpiry(Instant expiresAt, Instant now) {
