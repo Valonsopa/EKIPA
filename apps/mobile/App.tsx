@@ -20,6 +20,7 @@ import {
 import { ProfileScreen } from "./src/profile/ProfileScreen";
 import { PlayerSearchScreen } from "./src/search/PlayerSearchScreen";
 import { MatchScreen } from "./src/matches/MatchScreen";
+import { CasualSquadScreen } from "./src/squads/CasualSquadScreen";
 
 const LOCALES: Locale[] = ["sq", "mk", "en"];
 
@@ -35,7 +36,9 @@ export default function App() {
   const [activities, setActivities] = useState<Activity[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
-  const [screen, setScreen] = useState<"home" | "auth" | "profile" | "search" | "matches">("home");
+  const [screen, setScreen] = useState<
+    "home" | "auth" | "profile" | "search" | "matches" | "squads"
+  >("home");
   const [selectedActivitySlugs, setSelectedActivitySlugs] = useState<string[]>([]);
   const [matchQuery, setMatchQuery] = useState("");
   const [friends, setFriends] = useState<SocialUser[]>([]);
@@ -121,6 +124,10 @@ export default function App() {
           setMatchQuery("");
           setScreen("matches");
         }}
+        onCasualSquads={(activitySlugs) => {
+          setSelectedActivitySlugs(activitySlugs);
+          setScreen("squads");
+        }}
         onLocaleChange={setLocale}
       />
     );
@@ -147,6 +154,17 @@ export default function App() {
         selectedActivitySlugs={selectedActivitySlugs}
         friends={friends}
         initialQuery={matchQuery}
+        onClose={() => setScreen("profile")}
+        onSessionExpired={() => void returnHome()}
+      />
+    );
+  }
+  if (screen === "squads") {
+    return (
+      <CasualSquadScreen
+        locale={locale}
+        activities={activities}
+        selectedActivitySlugs={selectedActivitySlugs}
         onClose={() => setScreen("profile")}
         onSessionExpired={() => void returnHome()}
       />

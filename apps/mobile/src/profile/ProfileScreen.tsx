@@ -50,6 +50,7 @@ type Props = {
   onLoggedOut: () => void;
   onSearch: (friends: SocialUser[]) => void;
   onMatches: (activitySlugs: string[], friends: SocialUser[]) => void;
+  onCasualSquads: (activitySlugs: string[]) => void;
   onLocaleChange: (locale: Locale) => void;
 };
 
@@ -63,6 +64,7 @@ export function ProfileScreen({
   onLoggedOut,
   onSearch,
   onMatches,
+  onCasualSquads,
   onLocaleChange,
 }: Props) {
   const copy = getCopy(locale);
@@ -409,6 +411,13 @@ export function ProfileScreen({
         style={styles.searchLink}
       >
         <Text style={styles.searchLinkText}>{copy.matchesTitle}</Text>
+      </Pressable>
+      <Pressable
+        accessibilityRole="button"
+        onPress={() => onCasualSquads(profile.activitySlugs)}
+        style={styles.searchLink}
+      >
+        <Text style={styles.searchLinkText}>{copy.casualSquadsTitle}</Text>
       </Pressable>
       <View style={styles.identity}>
         <Text style={styles.username}>@{profile.username}</Text>

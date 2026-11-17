@@ -168,6 +168,22 @@ export type MatchInvitation = {
   updatedAt: string;
 };
 
+export type CasualSquad = {
+  id: string;
+  ownerId: string;
+  ownerUsername: string;
+  activitySlug: string;
+  activityName: string;
+  formatCode: string;
+  name: string;
+  description: string | null;
+  maxMembers: number;
+  memberCount: number;
+  status: "OPEN" | "FULL" | "CANCELLED";
+  viewerStatus: "OWNER" | "MEMBER" | "NONE";
+  createdAt: string;
+};
+
 export class ApiError extends Error {
   constructor(
     message: string,
@@ -519,6 +535,48 @@ export async function cancelMatchInvitation(invitationId: string): Promise<void>
     `/v1/matches/invitations/${encodeURIComponent(invitationId)}/cancel`,
     { method: "POST" },
   );
+}
+
+export async function listCasualSquads(
+  activitySlug?: string,
+  query?: string,
+  locale: "sq" | "mk" | "en" = "sq",
+): Promise<CasualSquad[]> {
+  const params = new URLSearchParams({ locale });
+  if (activitySlug) params.set("activity", activitySlug);
+  if (query?.trim()) params.set("q", query.trim());
+  return authorizedRequest<CasualSquad[]>(`/v1/casual-squads?${params.toString()}`);
+}
+
+export async function createCasualSquad(input: {
+  activitySlug: string;
+  formatCode: string;
+  name: string;
+  description: string;
+  maxMembers: number;
+}): Promise<CasualSquad> {
+  return authorizedRequest<CasualSquad>("/v1/casual-squads", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export async function joinCasualSquad(squadId: string): Promise<CasualSquad> {
+  return authorizedRequest<CasualSquad>(`/v1/casual-squads/${encodeURIComponent(squadId)}/join`, {
+    method: "POST",
+  });
+}
+
+export async function leaveCasualSquad(squadId: string): Promise<void> {
+  return authorizedRequest<void>(`/v1/casual-squads/${encodeURIComponent(squadId)}/leave`, {
+    method: "POST",
+  });
+}
+
+export async function cancelCasualSquad(squadId: string): Promise<void> {
+  await authorizedRequest<void>(`/v1/casual-squads/${encodeURIComponent(squadId)}/cancel`, {
+    method: "POST",
+  });
 }
 
 export async function register(input: {

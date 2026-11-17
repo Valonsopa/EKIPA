@@ -438,6 +438,123 @@ paths:
           description: Authentication required
         "429":
           description: The authenticated user exceeded the search request limit
+  /v1/casual-squads:
+    get:
+      summary: List public casual squads visible to the authenticated user
+      description: Returns open or full casual squads, respecting owner profile visibility and reciprocal blocks. Casual squad membership does not create official-team membership.
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: activity
+          schema:
+            type: string
+        - in: query
+          name: q
+          schema:
+            type: string
+            minLength: 2
+            maxLength: 50
+        - in: query
+          name: locale
+          schema:
+            type: string
+            enum: [sq, mk, en]
+            default: sq
+      responses:
+        "200":
+          description: Up to 50 matching casual squads
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/CasualSquad"
+        "401":
+          description: Authentication required
+    post:
+      summary: Create a casual squad
+      description: The activity must be selected on the creator profile and the format must exist in the activity catalog. This does not create an official team.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CasualSquadCreate"
+      responses:
+        "201":
+          description: Casual squad created with its creator as owner and first member
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CasualSquad"
+        "422":
+          description: Activity or format unavailable, or activity not selected on profile
+        "429":
+          description: Casual squad creation limit exceeded
+  /v1/casual-squads/{id}/join:
+    post:
+      summary: Join an open casual squad
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Updated squad membership and capacity
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CasualSquad"
+        "404":
+          description: Squad is unavailable or hidden by a block or profile privacy
+        "409":
+          description: Squad is full or closed
+        "422":
+          description: Activity is not selected on the user's profile
+  /v1/casual-squads/{id}/leave:
+    post:
+      summary: Leave a casual squad
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Membership ended; the squad capacity and status were updated
+        "404":
+          description: Squad is unavailable or hidden
+        "409":
+          description: The owner must close the squad instead of leaving it
+  /v1/casual-squads/{id}/cancel:
+    post:
+      summary: Close an owned casual squad
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Squad closed and removed from discovery
+        "404":
+          description: Open squad not owned by the authenticated user
   /v1/matches:
     get:
       summary: Search upcoming public casual matches
@@ -1196,6 +1313,62 @@ components:
       type: http
       scheme: bearer
   schemas:
+    CasualSquadCreate:
+      type: object
+      required: [activitySlug, formatCode, name, maxMembers]
+      properties:
+        activitySlug:
+          type: string
+          maxLength: 80
+        formatCode:
+          type: string
+          maxLength: 40
+        name:
+          type: string
+          minLength: 3
+          maxLength: 100
+        description:
+          type: string
+          maxLength: 500
+        maxMembers:
+          type: integer
+          minimum: 2
+          maximum: 16
+    CasualSquad:
+      type: object
+      required: [id, ownerId, ownerUsername, activitySlug, activityName, formatCode, name, maxMembers, memberCount, status, viewerStatus, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        ownerId:
+          type: string
+          format: uuid
+        ownerUsername:
+          type: string
+        activitySlug:
+          type: string
+        activityName:
+          type: string
+        formatCode:
+          type: string
+        name:
+          type: string
+        description:
+          type: [string, "null"]
+        maxMembers:
+          type: integer
+        memberCount:
+          type: integer
+        status:
+          type: string
+          enum: [OPEN, FULL, CANCELLED]
+        viewerStatus:
+          type: string
+          enum: [OWNER, MEMBER, NONE]
+        createdAt:
+          type: string
+          format: date-time
     MatchInvite:
       type: object
       required: [userId]
