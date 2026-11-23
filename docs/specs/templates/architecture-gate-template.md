@@ -35,4 +35,4 @@ State constraints, expected load, consistency needs, privacy, and dependencies.
 
 ## Open decisions
 
-- 
+-

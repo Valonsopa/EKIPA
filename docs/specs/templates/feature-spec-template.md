@@ -24,7 +24,7 @@ State evidence in code, migrations, OpenAPI, tests, and status. Link exact paths
 
 ### Functional requirements
 
-1. 
+1.
 
 ### Non-functional requirements
 
