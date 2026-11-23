@@ -398,7 +398,7 @@ paths:
           name: type
           schema:
             type: string
-            enum: [ACTIVITY, PLAYER, AVAILABILITY, MATCH]
+            enum: [ACTIVITY, PLAYER, AVAILABILITY, MATCH, TEAM]
           description: Omit to search all currently supported result types.
         - in: query
           name: activity
@@ -2020,7 +2020,7 @@ components:
       properties:
         type:
           type: string
-          enum: [ACTIVITY, PLAYER, AVAILABILITY, MATCH]
+          enum: [ACTIVITY, PLAYER, AVAILABILITY, MATCH, TEAM]
         id:
           type: string
         title:

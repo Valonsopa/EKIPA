@@ -231,7 +231,7 @@ class SearchControllerTest {
                         .param("q", "valid")
                         .param("type", "TEAM")
                         .header("Authorization", bearer(user.tokens())))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isOk());
         mockMvc.perform(get("/v1/search")
                         .param("q", "valid")
                         .param("locale", "fr")

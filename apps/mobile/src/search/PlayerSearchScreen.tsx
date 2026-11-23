@@ -158,6 +158,11 @@ export function PlayerSearchScreen({
             selected={resultType === "MATCH"}
             onPress={() => setResultType("MATCH")}
           />
+          <FilterChip
+            label={copy.searchTeams}
+            selected={resultType === "TEAM"}
+            onPress={() => setResultType("TEAM")}
+          />
         </ScrollView>
         <Text style={styles.filterLabel}>{copy.filterByActivity}</Text>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters}>
@@ -208,7 +213,9 @@ export function PlayerSearchScreen({
                           ? copy.searchPlayersTab
                           : result.type === "AVAILABILITY"
                             ? copy.searchAvailability
-                            : copy.searchMatches}
+                            : result.type === "MATCH"
+                              ? copy.searchMatches
+                              : copy.searchTeams}
                     </Text>
                     <Text style={styles.displayName}>{result.title}</Text>
                     {result.username ? <Text style={styles.username}>@{result.username}</Text> : null}

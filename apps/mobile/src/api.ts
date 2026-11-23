@@ -43,7 +43,7 @@ export type PublicPlayer = {
 };
 
 export type SearchResult = {
-  type: "ACTIVITY" | "PLAYER" | "AVAILABILITY" | "MATCH";
+  type: "ACTIVITY" | "PLAYER" | "AVAILABILITY" | "MATCH" | "TEAM";
   id: string;
   title: string;
   subtitle: string | null;

@@ -123,6 +123,10 @@ public class SearchService {
             results.addAll(searchMatches(userId, normalizedQuery, normalizedActivity, locale));
         }
 
+        if (type == null || type == SearchResultType.TEAM) {
+            results.addAll(searchTeams(userId, normalizedQuery, normalizedActivity, locale));
+        }
+
         return results.stream()
                 .sorted(Comparator
                         .comparingInt((SearchResult result) -> relevance(result, normalizedQuery))
@@ -130,6 +134,51 @@ public class SearchService {
                         .thenComparing(result -> result.title().toLowerCase(Locale.ROOT)))
                 .limit(MAX_RESULTS)
                 .toList();
+    }
+
+    private List<SearchResult> searchTeams(UUID userId, String query, String activitySlug, String locale) {
+        return jdbcTemplate.query("""
+                SELECT t.id, t.name, t.description, t.activity_slug, a.name AS activity_name,
+                       p.username, p.city
+                FROM official_teams t
+                JOIN player_profiles p ON p.user_id = t.owner_user_id
+                JOIN activity_translations a ON a.activity_slug = t.activity_slug AND a.locale = ?
+                WHERE t.status IN ('PENDING', 'ACTIVE')
+                  AND (t.owner_user_id = ? OR p.visibility = 'PUBLIC' OR (
+                      p.visibility = 'FRIENDS' AND EXISTS (
+                          SELECT 1 FROM friendships f
+                          WHERE (f.low_user_id = ? AND f.high_user_id = t.owner_user_id)
+                             OR (f.high_user_id = ? AND f.low_user_id = t.owner_user_id)
+                  )))
+                  AND NOT EXISTS (
+                      SELECT 1 FROM user_blocks b
+                      WHERE (b.blocker_user_id = ? AND b.blocked_user_id = t.owner_user_id)
+                         OR (b.blocker_user_id = t.owner_user_id AND b.blocked_user_id = ?)
+                  )
+                  AND (CAST(? AS VARCHAR) IS NULL OR t.activity_slug = CAST(? AS VARCHAR))
+                  AND (POSITION(? IN LOWER(t.name)) > 0
+                       OR POSITION(? IN LOWER(COALESCE(t.description, ''))) > 0
+                       OR POSITION(? IN LOWER(t.activity_slug)) > 0
+                       OR POSITION(? IN LOWER(a.name)) > 0
+                       OR POSITION(? IN LOWER(p.username)) > 0)
+                ORDER BY CASE WHEN t.status = 'ACTIVE' THEN 0 ELSE 1 END, t.created_at DESC
+                LIMIT 20
+                """,
+                (rs, row) -> new SearchResult(
+                        SearchResultType.TEAM,
+                        rs.getObject("id", UUID.class).toString(),
+                        rs.getString("name"),
+                        rs.getString("activity_name"),
+                        rs.getString("activity_slug"),
+                        rs.getString("username"),
+                        rs.getString("city"),
+                        rs.getString("description"),
+                        null,
+                        rs.getString("description"),
+                        List.of(rs.getString("activity_slug")),
+                        null, null, null, null, null, null, null, null),
+                locale, userId, userId, userId, userId, userId,
+                activitySlug, activitySlug, query, query, query, query, query);
     }
 
     private List<SearchResult> searchAvailability(

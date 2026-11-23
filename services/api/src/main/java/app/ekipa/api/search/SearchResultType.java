@@ -4,5 +4,6 @@ public enum SearchResultType {
     ACTIVITY,
     PLAYER,
     AVAILABILITY,
-    MATCH
+    MATCH,
+    TEAM
 }
