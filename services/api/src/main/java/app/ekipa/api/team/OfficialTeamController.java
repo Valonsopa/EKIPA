@@ -83,6 +83,14 @@ public class OfficialTeamController {
         teamService.leave(principal.userId(), id);
     }
 
+    @GetMapping("/{id}/members")
+    public List<OfficialTeamMemberResponse> members(
+            @AuthenticationPrincipal AuthPrincipal principal,
+            @PathVariable UUID id) {
+        rateLimitService.consume(principal.userId(), "team-roster", 30, Duration.ofMinutes(1));
+        return teamService.members(principal.userId(), id);
+    }
+
     @GetMapping("/invitations")
     public List<OfficialTeamInvitationResponse> invitations(
             @AuthenticationPrincipal AuthPrincipal principal) {

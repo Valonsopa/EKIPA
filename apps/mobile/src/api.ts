@@ -214,6 +214,14 @@ export type OfficialTeamInvitation = {
   updatedAt: string;
 };
 
+export type OfficialTeamMember = {
+  userId: string;
+  username: string;
+  displayName: string;
+  role: "OWNER" | "CAPTAIN" | "MEMBER";
+  joinedAt: string;
+};
+
 export class ApiError extends Error {
   constructor(
     message: string,
@@ -662,6 +670,12 @@ export async function cancelOfficialTeamInvitation(invitationId: string): Promis
   await authorizedRequest<void>(
     `/v1/teams/invitations/${encodeURIComponent(invitationId)}/cancel`,
     { method: "POST" },
+  );
+}
+
+export async function listOfficialTeamMembers(teamId: string): Promise<OfficialTeamMember[]> {
+  return authorizedRequest<OfficialTeamMember[]>(
+    `/v1/teams/${encodeURIComponent(teamId)}/members`,
   );
 }
 

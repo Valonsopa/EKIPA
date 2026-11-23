@@ -177,6 +177,43 @@ public class OfficialTeamService {
                 """, teamId, userId);
     }
 
+    @Transactional(readOnly = true)
+    public List<OfficialTeamMemberResponse> members(UUID viewerId, UUID teamId) {
+        Integer visible = jdbcTemplate.queryForObject("""
+                SELECT COUNT(*)
+                FROM official_teams t
+                WHERE t.id = ? AND t.status IN ('PENDING', 'ACTIVE')
+                  AND (
+                      t.owner_user_id = ?
+                      OR EXISTS (
+                          SELECT 1 FROM official_team_memberships vm
+                          WHERE vm.team_id = t.id AND vm.user_id = ?
+                      )
+                  )
+                  AND NOT EXISTS (
+                      SELECT 1 FROM user_blocks b
+                      WHERE (b.blocker_user_id = ? AND b.blocked_user_id = t.owner_user_id)
+                         OR (b.blocker_user_id = t.owner_user_id AND b.blocked_user_id = ?)
+                  )
+                """, Integer.class, teamId, viewerId, viewerId, viewerId, viewerId);
+        if (visible == null || visible == 0) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Team roster not found");
+        }
+        return jdbcTemplate.query("""
+                SELECT m.user_id, p.username, p.display_name, m.role, m.joined_at
+                FROM official_team_memberships m
+                JOIN player_profiles p ON p.user_id = m.user_id
+                WHERE m.team_id = ?
+                ORDER BY CASE m.role WHEN 'OWNER' THEN 0 WHEN 'CAPTAIN' THEN 1 ELSE 2 END,
+                         m.joined_at, LOWER(p.username)
+                """, (rs, row) -> new OfficialTeamMemberResponse(
+                        rs.getObject("user_id", UUID.class),
+                        rs.getString("username"),
+                        rs.getString("display_name"),
+                        rs.getString("role"),
+                        rs.getTimestamp("joined_at").toInstant()), teamId);
+    }
+
     private OfficialTeamResponse findVisible(UUID teamId, UUID viewerId, String locale) {
         List<OfficialTeamResponse> rows = jdbcTemplate.query("""
                 SELECT %s

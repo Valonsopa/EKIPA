@@ -7,11 +7,13 @@ import {
   inviteToOfficialTeam,
   listOfficialTeams,
   listOfficialTeamInvitations,
+  listOfficialTeamMembers,
   respondToOfficialTeamInvitation,
   SessionExpiredError,
   type Activity,
   type OfficialTeam,
   type OfficialTeamInvitation,
+  type OfficialTeamMember,
 } from "../api";
 
 type Props = {
@@ -26,6 +28,7 @@ export function OfficialTeamScreen({ locale, activities, selectedActivitySlugs, 
   const copy = getCopy(locale);
   const [teams, setTeams] = useState<OfficialTeam[]>([]);
   const [invitations, setInvitations] = useState<OfficialTeamInvitation[]>([]);
+  const [roster, setRoster] = useState<Record<string, OfficialTeamMember[]>>({});
   const [activity, setActivity] = useState(selectedActivitySlugs[0] ?? "");
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
@@ -102,15 +105,25 @@ export function OfficialTeamScreen({ locale, activities, selectedActivitySlugs, 
   }
 
   async function respond(invitation: OfficialTeamInvitation, response: "accept" | "decline") {
-      setBusy(true);
-      try {
-        await respondToOfficialTeamInvitation(invitation.id, response);
-        await load();
-      } catch (caught) {
-        if (caught instanceof SessionExpiredError) onSessionExpired();
-        else setError(copy.officialTeamError);
-      } finally {
-        setBusy(false);
+    setBusy(true);
+    try {
+      await respondToOfficialTeamInvitation(invitation.id, response);
+      await load();
+    } catch (caught) {
+      if (caught instanceof SessionExpiredError) onSessionExpired();
+      else setError(copy.officialTeamError);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function showRoster(team: OfficialTeam) {
+    try {
+      const members = await listOfficialTeamMembers(team.id);
+      setRoster((current) => ({ ...current, [team.id]: members }));
+    } catch (caught) {
+      if (caught instanceof SessionExpiredError) onSessionExpired();
+      else setError(copy.officialTeamError);
     }
   }
 
@@ -143,6 +156,10 @@ export function OfficialTeamScreen({ locale, activities, selectedActivitySlugs, 
           <Text style={styles.meta}>{team.activityName} · {team.memberCount} · {team.status}</Text>
           {team.viewerStatus === "OWNER" ? <Pressable disabled={busy} onPress={() => void archive(team)}><Text style={styles.action}>{copy.officialTeamArchive}</Text></Pressable> : null}
           {team.viewerStatus === "OWNER" ? <Pressable disabled={busy} onPress={() => void invite(team)}><Text style={styles.action}>{copy.officialTeamInvite}</Text></Pressable> : null}
+          <Pressable onPress={() => void showRoster(team)}><Text style={styles.action}>{copy.officialTeamRoster}</Text></Pressable>
+          {roster[team.id]?.map((member) => (
+            <Text key={member.userId} style={styles.meta}>@{member.username} · {member.role}</Text>
+          ))}
         </View>
       ))}
       {invitations.filter((item) => item.incoming && item.status === "PENDING").map((invitation) => (

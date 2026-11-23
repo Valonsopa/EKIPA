@@ -732,6 +732,30 @@ paths:
           description: Membership not found
         "409":
           description: Owner cannot leave the team
+  /v1/teams/{id}/members:
+    get:
+      summary: List the roster of an official team
+      description: Only current team members can view the roster, and reciprocal blocks hide it.
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Team members ordered by owner, captain, then member
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/OfficialTeamMember"
+        "404":
+          description: Team roster is unavailable
   /v1/teams/invitations/{invitationId}/{response}:
     post:
       summary: Accept or decline an official-team invitation
@@ -1667,6 +1691,23 @@ components:
           type: string
           format: date-time
         updatedAt:
+          type: string
+          format: date-time
+    OfficialTeamMember:
+      type: object
+      required: [userId, username, displayName, role, joinedAt]
+      properties:
+        userId:
+          type: string
+          format: uuid
+        username:
+          type: string
+        displayName:
+          type: string
+        role:
+          type: string
+          enum: [OWNER, CAPTAIN, MEMBER]
+        joinedAt:
           type: string
           format: date-time
     MatchInvite:
