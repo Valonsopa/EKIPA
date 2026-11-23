@@ -184,6 +184,20 @@ export type CasualSquad = {
   createdAt: string;
 };
 
+export type OfficialTeam = {
+  id: string;
+  ownerId: string;
+  ownerUsername: string;
+  activitySlug: string;
+  activityName: string;
+  name: string;
+  description: string | null;
+  status: "PENDING" | "ACTIVE" | "ARCHIVED";
+  memberCount: number;
+  viewerStatus: "OWNER" | "MEMBER" | "NONE";
+  createdAt: string;
+};
+
 export class ApiError extends Error {
   constructor(
     message: string,
@@ -576,6 +590,34 @@ export async function leaveCasualSquad(squadId: string): Promise<void> {
 export async function cancelCasualSquad(squadId: string): Promise<void> {
   await authorizedRequest<void>(`/v1/casual-squads/${encodeURIComponent(squadId)}/cancel`, {
     method: "POST",
+  });
+}
+
+export async function listOfficialTeams(
+  activitySlug?: string,
+  query?: string,
+  locale: "sq" | "mk" | "en" = "sq",
+): Promise<OfficialTeam[]> {
+  const params = new URLSearchParams({ locale });
+  if (activitySlug) params.set("activity", activitySlug);
+  if (query?.trim()) params.set("q", query.trim());
+  return authorizedRequest<OfficialTeam[]>(`/v1/teams?${params.toString()}`);
+}
+
+export async function createOfficialTeam(input: {
+  activitySlug: string;
+  name: string;
+  description: string;
+}): Promise<OfficialTeam> {
+  return authorizedRequest<OfficialTeam>("/v1/teams", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export async function archiveOfficialTeam(teamId: string): Promise<void> {
+  await authorizedRequest<void>(`/v1/teams/${encodeURIComponent(teamId)}`, {
+    method: "DELETE",
   });
 }
 

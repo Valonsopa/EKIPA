@@ -1,0 +1,204 @@
+package app.ekipa.api.team;
+
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Timestamp;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.List;
+import java.util.Locale;
+import java.util.UUID;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+@Service
+public class OfficialTeamService {
+    private static final String COLUMNS = """
+            t.id, t.owner_user_id, p.username AS owner_username, t.activity_slug,
+            a.name AS activity_name, t.name, t.description, t.status,
+            (SELECT COUNT(*) FROM official_team_memberships m WHERE m.team_id = t.id) AS member_count,
+            CASE WHEN t.owner_user_id = ? THEN 'OWNER'
+                 WHEN EXISTS (SELECT 1 FROM official_team_memberships vm
+                              WHERE vm.team_id = t.id AND vm.user_id = ?)
+                 THEN 'MEMBER' ELSE 'NONE' END AS viewer_status,
+            t.created_at
+            """;
+
+    private final JdbcTemplate jdbcTemplate;
+    private final Clock clock;
+
+    public OfficialTeamService(JdbcTemplate jdbcTemplate, Clock clock) {
+        this.jdbcTemplate = jdbcTemplate;
+        this.clock = clock;
+    }
+
+    @Transactional
+    public OfficialTeamResponse create(UUID ownerId, OfficialTeamCreateRequest request) {
+        String activity = request.activitySlug().trim().toLowerCase(Locale.ROOT);
+        String name = request.name().trim();
+        if (!hasSelectedActivity(ownerId, activity)) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Activity is not selected on profile");
+        }
+        if (!isEmailVerified(ownerId)) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Verified account is required to create an official team");
+        }
+        if (!hasValidLicense(ownerId, activity)) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Gold I rank or a team creator license is required");
+        }
+
+        UUID teamId = UUID.randomUUID();
+        Timestamp now = Timestamp.from(clock.instant());
+        try {
+            jdbcTemplate.update("""
+                    INSERT INTO official_teams
+                        (id, owner_user_id, activity_slug, name, name_normalized, description,
+                         status, created_at, updated_at)
+                    VALUES (?, ?, ?, ?, ?, ?, 'PENDING', ?, ?)
+                    """,
+                    teamId, ownerId, activity, name, name.toLowerCase(Locale.ROOT),
+                    request.description() == null || request.description().isBlank()
+                            ? null : request.description().trim(),
+                    now, now);
+            jdbcTemplate.update("""
+                    INSERT INTO official_team_memberships
+                        (team_id, user_id, activity_slug, role, joined_at)
+                    VALUES (?, ?, ?, 'OWNER', ?)
+                    """, teamId, ownerId, activity, now);
+        } catch (DuplicateKeyException exception) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "An active team with this name or membership already exists");
+        }
+        return findVisible(teamId, ownerId, "sq");
+    }
+
+    @Transactional(readOnly = true)
+    public List<OfficialTeamResponse> list(UUID viewerId, String activitySlug, String query, String locale) {
+        String activity = activitySlug == null || activitySlug.isBlank()
+                ? null : activitySlug.trim().toLowerCase(Locale.ROOT);
+        String normalizedQuery = query == null || query.isBlank()
+                ? null : query.trim().toLowerCase(Locale.ROOT);
+        String normalizedLocale = locale == null ? "sq" : locale.toLowerCase(Locale.ROOT);
+        if (!List.of("sq", "mk", "en").contains(normalizedLocale)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unsupported locale");
+        }
+        if (normalizedQuery != null && (normalizedQuery.length() < 2 || normalizedQuery.length() > 50)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Search query must be 2 to 50 characters");
+        }
+        return jdbcTemplate.query("""
+                SELECT %s
+                FROM official_teams t
+                JOIN player_profiles p ON p.user_id = t.owner_user_id
+                JOIN activity_translations a
+                  ON a.activity_slug = t.activity_slug AND a.locale = ?
+                WHERE t.status IN ('PENDING', 'ACTIVE')
+                  AND (t.owner_user_id = ? OR p.visibility = 'PUBLIC' OR (
+                      p.visibility = 'FRIENDS' AND EXISTS (
+                          SELECT 1 FROM friendships f
+                          WHERE (f.low_user_id = ? AND f.high_user_id = t.owner_user_id)
+                             OR (f.high_user_id = ? AND f.low_user_id = t.owner_user_id)
+                      )
+                  ))
+                  AND NOT EXISTS (
+                      SELECT 1 FROM user_blocks b
+                      WHERE (b.blocker_user_id = ? AND b.blocked_user_id = t.owner_user_id)
+                         OR (b.blocker_user_id = t.owner_user_id AND b.blocked_user_id = ?)
+                  )
+                  AND (CAST(? AS VARCHAR) IS NULL OR t.activity_slug = CAST(? AS VARCHAR))
+                  AND (CAST(? AS VARCHAR) IS NULL OR
+                       POSITION(CAST(? AS VARCHAR) IN LOWER(t.name)) > 0 OR
+                       POSITION(CAST(? AS VARCHAR) IN LOWER(COALESCE(t.description, ''))) > 0 OR
+                       POSITION(CAST(? AS VARCHAR) IN LOWER(p.username)) > 0)
+                ORDER BY CASE WHEN t.status = 'ACTIVE' THEN 0 ELSE 1 END,
+                         t.created_at DESC, LOWER(t.name)
+                LIMIT 50
+                """.formatted(COLUMNS), this::map,
+                viewerId, viewerId, normalizedLocale,
+                viewerId, viewerId, viewerId,
+                viewerId, viewerId,
+                activity, activity,
+                normalizedQuery, normalizedQuery, normalizedQuery, normalizedQuery);
+    }
+
+    @Transactional
+    public void archive(UUID ownerId, UUID teamId) {
+        int updated = jdbcTemplate.update("""
+                UPDATE official_teams
+                SET status = 'ARCHIVED', updated_at = ?
+                WHERE id = ? AND owner_user_id = ? AND status IN ('PENDING', 'ACTIVE')
+                """, Timestamp.from(clock.instant()), teamId, ownerId);
+        if (updated == 0) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Official team not found");
+        }
+    }
+
+    private OfficialTeamResponse findVisible(UUID teamId, UUID viewerId, String locale) {
+        List<OfficialTeamResponse> rows = jdbcTemplate.query("""
+                SELECT %s
+                FROM official_teams t
+                JOIN player_profiles p ON p.user_id = t.owner_user_id
+                JOIN activity_translations a
+                  ON a.activity_slug = t.activity_slug AND a.locale = ?
+                WHERE t.id = ? AND (
+                    t.owner_user_id = ? OR p.visibility = 'PUBLIC' OR (
+                        p.visibility = 'FRIENDS' AND EXISTS (
+                            SELECT 1 FROM friendships f
+                            WHERE (f.low_user_id = ? AND f.high_user_id = t.owner_user_id)
+                               OR (f.high_user_id = ? AND f.low_user_id = t.owner_user_id)
+                        )
+                    )
+                ) AND NOT EXISTS (
+                    SELECT 1 FROM user_blocks b
+                    WHERE (b.blocker_user_id = ? AND b.blocked_user_id = t.owner_user_id)
+                       OR (b.blocker_user_id = t.owner_user_id AND b.blocked_user_id = ?)
+                )
+                """.formatted(COLUMNS), this::map,
+                viewerId, viewerId, locale, teamId,
+                viewerId, viewerId, viewerId, viewerId, viewerId);
+        return rows.stream().findFirst().orElseThrow(
+                () -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Official team not found"));
+    }
+
+    private boolean hasSelectedActivity(UUID userId, String activity) {
+        Integer count = jdbcTemplate.queryForObject("""
+                SELECT COUNT(*) FROM player_activities WHERE user_id = ? AND activity_slug = ?
+                """, Integer.class, userId, activity);
+        return count != null && count > 0;
+    }
+
+    private boolean isEmailVerified(UUID userId) {
+        Integer count = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM users WHERE id = ? AND email_verified = TRUE", Integer.class, userId);
+        return count != null && count > 0;
+    }
+
+    private boolean hasValidLicense(UUID userId, String activity) {
+        Integer count = jdbcTemplate.queryForObject("""
+                SELECT COUNT(*) FROM team_creator_licenses
+                WHERE user_id = ? AND activity_slug = ?
+                  AND (expires_at IS NULL OR expires_at > ?)
+                """, Integer.class, userId, activity, Timestamp.from(clock.instant()));
+        return count != null && count > 0;
+    }
+
+    private OfficialTeamResponse map(ResultSet resultSet, int rowNumber) throws SQLException {
+        return new OfficialTeamResponse(
+                resultSet.getObject("id", UUID.class),
+                resultSet.getObject("owner_user_id", UUID.class),
+                resultSet.getString("owner_username"),
+                resultSet.getString("activity_slug"),
+                resultSet.getString("activity_name"),
+                resultSet.getString("name"),
+                resultSet.getString("description"),
+                OfficialTeamStatus.valueOf(resultSet.getString("status")),
+                resultSet.getInt("member_count"),
+                OfficialTeamViewerStatus.valueOf(resultSet.getString("viewer_status")),
+                resultSet.getTimestamp("created_at").toInstant());
+    }
+}

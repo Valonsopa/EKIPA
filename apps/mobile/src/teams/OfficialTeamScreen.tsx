@@ -1,0 +1,128 @@
+import { useCallback, useEffect, useState } from "react";
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { getCopy, type Locale } from "@ekipa/i18n";
+import {
+  archiveOfficialTeam,
+  createOfficialTeam,
+  listOfficialTeams,
+  SessionExpiredError,
+  type Activity,
+  type OfficialTeam,
+} from "../api";
+
+type Props = {
+  locale: Locale;
+  activities: Activity[];
+  selectedActivitySlugs: string[];
+  onClose: () => void;
+  onSessionExpired: () => void;
+};
+
+export function OfficialTeamScreen({ locale, activities, selectedActivitySlugs, onClose, onSessionExpired }: Props) {
+  const copy = getCopy(locale);
+  const [teams, setTeams] = useState<OfficialTeam[]>([]);
+  const [activity, setActivity] = useState(selectedActivitySlugs[0] ?? "");
+  const [name, setName] = useState("");
+  const [description, setDescription] = useState("");
+  const [query, setQuery] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      setTeams(await listOfficialTeams(activity || undefined, query, locale));
+      setError("");
+    } catch (caught) {
+      if (caught instanceof SessionExpiredError) return onSessionExpired();
+      setError(copy.officialTeamError);
+    } finally {
+      setLoading(false);
+    }
+  }, [activity, copy.officialTeamError, locale, onSessionExpired, query]);
+
+  useEffect(() => { void load(); }, [load]);
+
+  async function create() {
+    if (!activity || name.trim().length < 3) return;
+    setBusy(true);
+    try {
+      await createOfficialTeam({ activitySlug: activity, name: name.trim(), description: description.trim() });
+      setName("");
+      setDescription("");
+      await load();
+    } catch (caught) {
+      if (caught instanceof SessionExpiredError) onSessionExpired();
+      else setError(copy.officialTeamEligibilityError);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function archive(team: OfficialTeam) {
+    setBusy(true);
+    try {
+      await archiveOfficialTeam(team.id);
+      await load();
+    } catch (caught) {
+      if (caught instanceof SessionExpiredError) onSessionExpired();
+      else setError(copy.officialTeamError);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <ScrollView contentContainerStyle={styles.screen} keyboardShouldPersistTaps="handled">
+      <View style={styles.top}>
+        <Text style={styles.wordmark}>EKIPA</Text>
+        <Pressable onPress={onClose}><Text style={styles.close}>{copy.close}</Text></Pressable>
+      </View>
+      <Text style={styles.title}>{copy.officialTeamsTitle}</Text>
+      <Text style={styles.description}>{copy.officialTeamsDescription}</Text>
+      <TextInput value={name} onChangeText={setName} placeholder={copy.officialTeamName} placeholderTextColor="#72796b" style={styles.input} />
+      <TextInput value={description} onChangeText={setDescription} placeholder={copy.officialTeamDescription} placeholderTextColor="#72796b" style={styles.input} />
+      <View style={styles.activityRow}>
+        {activities.filter((item) => selectedActivitySlugs.includes(item.slug)).map((item) => (
+          <Pressable key={item.slug} onPress={() => setActivity(item.slug)} style={[styles.chip, activity === item.slug && styles.selectedChip]}>
+            <Text style={styles.chipText}>{item.name}</Text>
+          </Pressable>
+        ))}
+      </View>
+      <Pressable disabled={busy || name.trim().length < 3 || !activity} onPress={() => void create()} style={styles.button}>
+        <Text style={styles.buttonText}>{copy.officialTeamCreate}</Text>
+      </Pressable>
+      <TextInput value={query} onChangeText={setQuery} onSubmitEditing={() => void load()} placeholder={copy.officialTeamSearch} placeholderTextColor="#72796b" style={styles.input} />
+      {error ? <Text style={styles.error}>{error}</Text> : null}
+      {loading ? <ActivityIndicator color="#d7f36b" /> : teams.map((team) => (
+        <View key={team.id} style={styles.card}>
+          <Text style={styles.teamName}>{team.name}</Text>
+          <Text style={styles.meta}>{team.activityName} · {team.memberCount} · {team.status}</Text>
+          {team.viewerStatus === "OWNER" ? <Pressable disabled={busy} onPress={() => void archive(team)}><Text style={styles.action}>{copy.officialTeamArchive}</Text></Pressable> : null}
+        </View>
+      ))}
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { padding: 24, gap: 14, backgroundColor: "#11150f", flexGrow: 1 },
+  top: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  wordmark: { color: "#d7f36b", fontSize: 22, fontWeight: "800" },
+  close: { color: "#d7f36b", fontWeight: "700" },
+  title: { color: "#f5f7ef", fontSize: 28, fontWeight: "800" },
+  description: { color: "#b9c1ae", lineHeight: 20 },
+  input: { backgroundColor: "#20271c", color: "#f5f7ef", borderRadius: 10, padding: 13 },
+  activityRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  chip: { padding: 10, borderRadius: 18, backgroundColor: "#20271c" },
+  selectedChip: { backgroundColor: "#607d28" },
+  chipText: { color: "#f5f7ef" },
+  button: { backgroundColor: "#d7f36b", padding: 14, borderRadius: 10, alignItems: "center" },
+  buttonText: { color: "#11150f", fontWeight: "800" },
+  error: { color: "#ff9d9d" },
+  card: { backgroundColor: "#20271c", borderRadius: 12, padding: 15, gap: 5 },
+  teamName: { color: "#f5f7ef", fontSize: 18, fontWeight: "700" },
+  meta: { color: "#b9c1ae" },
+  action: { color: "#d7f36b", fontWeight: "700" },
+});

@@ -555,6 +555,79 @@ paths:
           description: Squad closed and removed from discovery
         "404":
           description: Open squad not owned by the authenticated user
+  /v1/teams:
+    get:
+      summary: List visible official teams
+      description: Returns pending and active official teams while respecting owner visibility and reciprocal blocks.
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: activity
+          schema:
+            type: string
+        - in: query
+          name: q
+          schema:
+            type: string
+            minLength: 2
+            maxLength: 50
+        - in: query
+          name: locale
+          schema:
+            type: string
+            enum: [sq, mk, en]
+            default: sq
+      responses:
+        "200":
+          description: Up to 50 visible official teams
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/OfficialTeam"
+        "401":
+          description: Authentication required
+    post:
+      summary: Create a pending official team
+      description: Requires a verified account, selected activity, and an unexpired team creator license granted by an administrator. The creator is inserted atomically as owner.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OfficialTeamCreate"
+      responses:
+        "201":
+          description: Pending team created with owner membership
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OfficialTeam"
+        "409":
+          description: User already has an official team for this activity, or the name is already used
+        "422":
+          description: Account, profile activity, or creator-license eligibility is missing
+  /v1/teams/{id}:
+    delete:
+      summary: Archive an owned official team
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Team archived and removed from discovery
+        "404":
+          description: Team not found or not owned by the authenticated user
   /v1/matches:
     get:
       summary: Search upcoming public casual matches
@@ -1363,6 +1436,51 @@ components:
         status:
           type: string
           enum: [OPEN, FULL, CANCELLED]
+        viewerStatus:
+          type: string
+          enum: [OWNER, MEMBER, NONE]
+        createdAt:
+          type: string
+          format: date-time
+    OfficialTeamCreate:
+      type: object
+      required: [activitySlug, name]
+      properties:
+        activitySlug:
+          type: string
+          maxLength: 80
+        name:
+          type: string
+          minLength: 3
+          maxLength: 100
+        description:
+          type: string
+          maxLength: 500
+    OfficialTeam:
+      type: object
+      required: [id, ownerId, ownerUsername, activitySlug, activityName, name, status, memberCount, viewerStatus, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        ownerId:
+          type: string
+          format: uuid
+        ownerUsername:
+          type: string
+        activitySlug:
+          type: string
+        activityName:
+          type: string
+        name:
+          type: string
+        description:
+          type: [string, "null"]
+        status:
+          type: string
+          enum: [PENDING, ACTIVE, ARCHIVED]
+        memberCount:
+          type: integer
         viewerStatus:
           type: string
           enum: [OWNER, MEMBER, NONE]
