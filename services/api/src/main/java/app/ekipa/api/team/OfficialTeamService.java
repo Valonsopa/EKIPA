@@ -138,6 +138,26 @@ public class OfficialTeamService {
         }
     }
 
+    @Transactional
+    public void changeRole(UUID ownerId, UUID teamId, UUID memberId, String role) {
+        if (!List.of("CAPTAIN", "MEMBER").contains(role)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unsupported team role");
+        }
+        int updated = jdbcTemplate.update("""
+                UPDATE official_team_memberships
+                SET role = ?
+                WHERE team_id = ?
+                  AND user_id = ?
+                  AND EXISTS (
+                      SELECT 1 FROM official_teams
+                      WHERE id = ? AND owner_user_id = ? AND status IN ('PENDING', 'ACTIVE')
+                  )
+                """, role, teamId, memberId, teamId, ownerId);
+        if (updated == 0) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Team member not found");
+        }
+    }
+
     private OfficialTeamResponse findVisible(UUID teamId, UUID viewerId, String locale) {
         List<OfficialTeamResponse> rows = jdbcTemplate.query("""
                 SELECT %s

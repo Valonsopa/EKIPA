@@ -63,6 +63,17 @@ public class OfficialTeamController {
         teamService.archive(principal.userId(), id);
     }
 
+    @PostMapping("/{id}/members/{memberId}/role")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void changeRole(
+            @AuthenticationPrincipal AuthPrincipal principal,
+            @PathVariable UUID id,
+            @PathVariable UUID memberId,
+            @Valid @RequestBody OfficialTeamRoleRequest request) {
+        rateLimitService.consume(principal.userId(), "team-role-change", 30, Duration.ofHours(1));
+        teamService.changeRole(principal.userId(), id, memberId, request.role().trim().toUpperCase());
+    }
+
     @GetMapping("/invitations")
     public List<OfficialTeamInvitationResponse> invitations(
             @AuthenticationPrincipal AuthPrincipal principal) {

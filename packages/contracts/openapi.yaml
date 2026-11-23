@@ -677,6 +677,41 @@ paths:
           description: Blocked user or insufficient team permissions
         "409":
           description: Existing membership or invitation conflict
+  /v1/teams/{id}/members/{memberId}/role:
+    post:
+      summary: Change an official-team member role
+      description: Only the team owner can promote a member to captain or return a captain to member.
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - in: path
+          name: memberId
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [role]
+              properties:
+                role:
+                  type: string
+                  enum: [CAPTAIN, MEMBER]
+      responses:
+        "204":
+          description: Member role updated
+        "404":
+          description: Team member not found or caller is not the owner
   /v1/teams/invitations/{invitationId}/{response}:
     post:
       summary: Accept or decline an official-team invitation
