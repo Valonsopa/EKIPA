@@ -28,3 +28,8 @@ The local `dev` profile exposes a mock verification code in the registration res
 - `packages/i18n` — shared Albanian, Macedonian, and English copy
 - `infra` — local development infrastructure
 - `docs` — source specification, status, and architecture decisions
+- `docs/specs` — feature specifications and reusable spec, architecture, and task templates
+
+## Spec-driven development
+
+Feature work starts with `docs/spec-driven-development.md`. New specifications belong in `docs/specs/` and must link their implementation evidence; use `docs/IMPLEMENTATION_STATUS.md` only for verified behavior.
