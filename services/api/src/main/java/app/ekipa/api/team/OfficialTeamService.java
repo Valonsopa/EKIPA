@@ -204,7 +204,11 @@ public class OfficialTeamService {
                 WHERE user_id = ? AND activity_slug = ?
                   AND (expires_at IS NULL OR expires_at > ?)
                 """, Integer.class, userId, activity, Timestamp.from(clock.instant()));
-        return count != null && count > 0;
+        Integer goldRankCount = jdbcTemplate.queryForObject("""
+                SELECT COUNT(*) FROM player_activity_ranks
+                WHERE user_id = ? AND activity_slug = ? AND rank_code = 'GOLD_I'
+                """, Integer.class, userId, activity);
+        return (count != null && count > 0) || (goldRankCount != null && goldRankCount > 0);
     }
 
     private OfficialTeamResponse map(ResultSet resultSet, int rowNumber) throws SQLException {

@@ -98,6 +98,24 @@ class OfficialTeamControllerTest {
                 .andExpect(status().isConflict());
     }
 
+    @Test
+    void goldIRankIsAnAlternativeToCreatorLicense() throws Exception {
+        TestUser owner = verifiedUser();
+        selectFootball(owner);
+        jdbcTemplate.update("""
+                INSERT INTO player_activity_ranks
+                    (user_id, activity_slug, rank_code, score, verified_at, source, updated_at)
+                VALUES (?, ?, 'GOLD_I', 1000, ?, 'ADMIN', ?)
+                """, owner.registration().userId(), ACTIVITY, Instant.now(), Instant.now());
+
+        mockMvc.perform(post("/v1/teams")
+                        .header("Authorization", bearer(owner.tokens()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(teamRequest("Gold " + UUID.randomUUID())))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("PENDING"));
+    }
+
     private String teamRequest(String name) {
         return """
                 {"activitySlug":"%s","name":"%s","description":"Competitive team"}
