@@ -4,10 +4,14 @@ import { getCopy, type Locale } from "@ekipa/i18n";
 import {
   archiveOfficialTeam,
   createOfficialTeam,
+  inviteToOfficialTeam,
   listOfficialTeams,
+  listOfficialTeamInvitations,
+  respondToOfficialTeamInvitation,
   SessionExpiredError,
   type Activity,
   type OfficialTeam,
+  type OfficialTeamInvitation,
 } from "../api";
 
 type Props = {
@@ -21,9 +25,11 @@ type Props = {
 export function OfficialTeamScreen({ locale, activities, selectedActivitySlugs, onClose, onSessionExpired }: Props) {
   const copy = getCopy(locale);
   const [teams, setTeams] = useState<OfficialTeam[]>([]);
+  const [invitations, setInvitations] = useState<OfficialTeamInvitation[]>([]);
   const [activity, setActivity] = useState(selectedActivitySlugs[0] ?? "");
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
+  const [inviteUserId, setInviteUserId] = useState("");
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -32,7 +38,12 @@ export function OfficialTeamScreen({ locale, activities, selectedActivitySlugs, 
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      setTeams(await listOfficialTeams(activity || undefined, query, locale));
+      const [loadedTeams, loadedInvitations] = await Promise.all([
+        listOfficialTeams(activity || undefined, query, locale),
+        listOfficialTeamInvitations(),
+      ]);
+      setTeams(loadedTeams);
+      setInvitations(loadedInvitations);
       setError("");
     } catch (caught) {
       if (caught instanceof SessionExpiredError) return onSessionExpired();
@@ -40,6 +51,7 @@ export function OfficialTeamScreen({ locale, activities, selectedActivitySlugs, 
     } finally {
       setLoading(false);
     }
+
   }, [activity, copy.officialTeamError, locale, onSessionExpired, query]);
 
   useEffect(() => { void load(); }, [load]);
@@ -73,6 +85,35 @@ export function OfficialTeamScreen({ locale, activities, selectedActivitySlugs, 
     }
   }
 
+  async function invite(team: OfficialTeam) {
+      const userId = inviteUserId.trim();
+      if (!userId) return;
+      setBusy(true);
+      try {
+        await inviteToOfficialTeam(team.id, userId);
+        setInviteUserId("");
+        await load();
+      } catch (caught) {
+        if (caught instanceof SessionExpiredError) onSessionExpired();
+        else setError(copy.officialTeamError);
+      } finally {
+        setBusy(false);
+      }
+  }
+
+  async function respond(invitation: OfficialTeamInvitation, response: "accept" | "decline") {
+      setBusy(true);
+      try {
+        await respondToOfficialTeamInvitation(invitation.id, response);
+        await load();
+      } catch (caught) {
+        if (caught instanceof SessionExpiredError) onSessionExpired();
+        else setError(copy.officialTeamError);
+      } finally {
+        setBusy(false);
+    }
+  }
+
   return (
     <ScrollView contentContainerStyle={styles.screen} keyboardShouldPersistTaps="handled">
       <View style={styles.top}>
@@ -83,6 +124,7 @@ export function OfficialTeamScreen({ locale, activities, selectedActivitySlugs, 
       <Text style={styles.description}>{copy.officialTeamsDescription}</Text>
       <TextInput value={name} onChangeText={setName} placeholder={copy.officialTeamName} placeholderTextColor="#72796b" style={styles.input} />
       <TextInput value={description} onChangeText={setDescription} placeholder={copy.officialTeamDescription} placeholderTextColor="#72796b" style={styles.input} />
+      <TextInput value={inviteUserId} onChangeText={setInviteUserId} placeholder={copy.officialTeamInviteUserId} placeholderTextColor="#72796b" style={styles.input} />
       <View style={styles.activityRow}>
         {activities.filter((item) => selectedActivitySlugs.includes(item.slug)).map((item) => (
           <Pressable key={item.slug} onPress={() => setActivity(item.slug)} style={[styles.chip, activity === item.slug && styles.selectedChip]}>
@@ -100,6 +142,17 @@ export function OfficialTeamScreen({ locale, activities, selectedActivitySlugs, 
           <Text style={styles.teamName}>{team.name}</Text>
           <Text style={styles.meta}>{team.activityName} · {team.memberCount} · {team.status}</Text>
           {team.viewerStatus === "OWNER" ? <Pressable disabled={busy} onPress={() => void archive(team)}><Text style={styles.action}>{copy.officialTeamArchive}</Text></Pressable> : null}
+          {team.viewerStatus === "OWNER" ? <Pressable disabled={busy} onPress={() => void invite(team)}><Text style={styles.action}>{copy.officialTeamInvite}</Text></Pressable> : null}
+        </View>
+      ))}
+      {invitations.filter((item) => item.incoming && item.status === "PENDING").map((invitation) => (
+        <View key={invitation.id} style={styles.card}>
+          <Text style={styles.teamName}>{invitation.teamName}</Text>
+          <Text style={styles.meta}>{invitation.inviterUsername}</Text>
+          <View style={styles.activityRow}>
+            <Pressable disabled={busy} onPress={() => void respond(invitation, "accept")}><Text style={styles.action}>{copy.officialTeamAccept}</Text></Pressable>
+            <Pressable disabled={busy} onPress={() => void respond(invitation, "decline")}><Text style={styles.action}>{copy.officialTeamDecline}</Text></Pressable>
+          </View>
         </View>
       ))}
     </ScrollView>

@@ -198,6 +198,22 @@ export type OfficialTeam = {
   createdAt: string;
 };
 
+export type OfficialTeamInvitation = {
+  id: string;
+  teamId: string;
+  teamName: string;
+  activitySlug: string;
+  inviterUserId: string;
+  inviterUsername: string;
+  inviteeUserId: string;
+  inviteeUsername: string;
+  status: "PENDING" | "ACCEPTED" | "DECLINED" | "CANCELLED" | "EXPIRED";
+  incoming: boolean;
+  expiresAt: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
 export class ApiError extends Error {
   constructor(
     message: string,
@@ -619,6 +635,34 @@ export async function archiveOfficialTeam(teamId: string): Promise<void> {
   await authorizedRequest<void>(`/v1/teams/${encodeURIComponent(teamId)}`, {
     method: "DELETE",
   });
+}
+
+export async function listOfficialTeamInvitations(): Promise<OfficialTeamInvitation[]> {
+  return authorizedRequest<OfficialTeamInvitation[]>("/v1/teams/invitations");
+}
+
+export async function inviteToOfficialTeam(teamId: string, userId: string): Promise<OfficialTeamInvitation> {
+  return authorizedRequest<OfficialTeamInvitation>(`/v1/teams/${encodeURIComponent(teamId)}/invitations`, {
+    method: "POST",
+    body: JSON.stringify({ userId }),
+  });
+}
+
+export async function respondToOfficialTeamInvitation(
+  invitationId: string,
+  response: "accept" | "decline",
+): Promise<void> {
+  await authorizedRequest<void>(
+    `/v1/teams/invitations/${encodeURIComponent(invitationId)}/${response}`,
+    { method: "POST" },
+  );
+}
+
+export async function cancelOfficialTeamInvitation(invitationId: string): Promise<void> {
+  await authorizedRequest<void>(
+    `/v1/teams/invitations/${encodeURIComponent(invitationId)}/cancel`,
+    { method: "POST" },
+  );
 }
 
 export async function register(input: {

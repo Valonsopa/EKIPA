@@ -17,15 +17,21 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import jakarta.validation.Valid;
 
 @RestController
 @RequestMapping("/v1/teams")
 public class OfficialTeamController {
     private final OfficialTeamService teamService;
+    private final OfficialTeamInvitationService invitationService;
     private final UserRateLimitService rateLimitService;
 
-    public OfficialTeamController(OfficialTeamService teamService, UserRateLimitService rateLimitService) {
+    public OfficialTeamController(
+            OfficialTeamService teamService,
+            OfficialTeamInvitationService invitationService,
+            UserRateLimitService rateLimitService) {
         this.teamService = teamService;
+        this.invitationService = invitationService;
         this.rateLimitService = rateLimitService;
     }
 
@@ -55,5 +61,41 @@ public class OfficialTeamController {
             @PathVariable UUID id) {
         rateLimitService.consume(principal.userId(), "team-archive", 10, Duration.ofHours(1));
         teamService.archive(principal.userId(), id);
+    }
+
+    @GetMapping("/invitations")
+    public List<OfficialTeamInvitationResponse> invitations(
+            @AuthenticationPrincipal AuthPrincipal principal) {
+        rateLimitService.consume(principal.userId(), "team-invitations", 30, Duration.ofMinutes(1));
+        return invitationService.list(principal.userId());
+    }
+
+    @PostMapping("/{id}/invitations")
+    @ResponseStatus(HttpStatus.CREATED)
+    public OfficialTeamInvitationResponse invite(
+            @AuthenticationPrincipal AuthPrincipal principal,
+            @PathVariable UUID id,
+            @Valid @RequestBody OfficialTeamInviteRequest request) {
+        rateLimitService.consume(principal.userId(), "team-invite", 20, Duration.ofHours(1));
+        return invitationService.invite(principal.userId(), id, request.userId());
+    }
+
+    @PostMapping("/invitations/{invitationId}/{response}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void respond(
+            @AuthenticationPrincipal AuthPrincipal principal,
+            @PathVariable UUID invitationId,
+            @PathVariable String response) {
+        rateLimitService.consume(principal.userId(), "team-invitation-response", 30, Duration.ofMinutes(1));
+        invitationService.respond(principal.userId(), invitationId, response);
+    }
+
+    @PostMapping("/invitations/{invitationId}/cancel")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void cancelInvitation(
+            @AuthenticationPrincipal AuthPrincipal principal,
+            @PathVariable UUID invitationId) {
+        rateLimitService.consume(principal.userId(), "team-invitation-cancel", 20, Duration.ofHours(1));
+        invitationService.cancel(principal.userId(), invitationId);
     }
 }

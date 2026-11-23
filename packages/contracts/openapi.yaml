@@ -628,6 +628,95 @@ paths:
           description: Team archived and removed from discovery
         "404":
           description: Team not found or not owned by the authenticated user
+  /v1/teams/invitations:
+    get:
+      summary: List official-team invitations for the authenticated user
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Recent incoming and outgoing team invitations
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/OfficialTeamInvitation"
+  /v1/teams/{id}/invitations:
+    post:
+      summary: Invite a player to an official team
+      description: Only the team owner can invite. Reciprocal blocks and an existing team membership for the activity prevent invitations.
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [userId]
+              properties:
+                userId:
+                  type: string
+                  format: uuid
+      responses:
+        "201":
+          description: Pending invitation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OfficialTeamInvitation"
+        "403":
+          description: Blocked user or insufficient team permissions
+        "409":
+          description: Existing membership or invitation conflict
+  /v1/teams/invitations/{invitationId}/{response}:
+    post:
+      summary: Accept or decline an official-team invitation
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: invitationId
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - in: path
+          name: response
+          required: true
+          schema:
+            type: string
+            enum: [accept, decline]
+      responses:
+        "204":
+          description: Invitation response recorded
+        "409":
+          description: Invitation expired, already answered, or activity membership already exists
+  /v1/teams/invitations/{invitationId}/cancel:
+    post:
+      summary: Cancel an outgoing official-team invitation
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: invitationId
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Invitation cancelled
+        "404":
+          description: Pending invitation not found
   /v1/matches:
     get:
       summary: Search upcoming public casual matches
@@ -1485,6 +1574,44 @@ components:
           type: string
           enum: [OWNER, MEMBER, NONE]
         createdAt:
+          type: string
+          format: date-time
+    OfficialTeamInvitation:
+      type: object
+      required: [id, teamId, teamName, activitySlug, inviterUserId, inviterUsername, inviteeUserId, inviteeUsername, status, incoming, expiresAt, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        teamId:
+          type: string
+          format: uuid
+        teamName:
+          type: string
+        activitySlug:
+          type: string
+        inviterUserId:
+          type: string
+          format: uuid
+        inviterUsername:
+          type: string
+        inviteeUserId:
+          type: string
+          format: uuid
+        inviteeUsername:
+          type: string
+        status:
+          type: string
+          enum: [PENDING, ACCEPTED, DECLINED, CANCELLED, EXPIRED]
+        incoming:
+          type: boolean
+        expiresAt:
+          type: string
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
           type: string
           format: date-time
     MatchInvite:
