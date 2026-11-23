@@ -158,6 +158,25 @@ public class OfficialTeamService {
         }
     }
 
+    @Transactional
+    public void leave(UUID userId, UUID teamId) {
+        String role = jdbcTemplate.query("""
+                SELECT m.role
+                FROM official_team_memberships m
+                JOIN official_teams t ON t.id = m.team_id
+                WHERE m.team_id = ? AND m.user_id = ? AND t.status IN ('PENDING', 'ACTIVE')
+                """, rs -> rs.next() ? rs.getString(1) : null, teamId, userId);
+        if (role == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Team membership not found");
+        }
+        if ("OWNER".equals(role)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Owner must archive the team");
+        }
+        jdbcTemplate.update("""
+                DELETE FROM official_team_memberships WHERE team_id = ? AND user_id = ?
+                """, teamId, userId);
+    }
+
     private OfficialTeamResponse findVisible(UUID teamId, UUID viewerId, String locale) {
         List<OfficialTeamResponse> rows = jdbcTemplate.query("""
                 SELECT %s

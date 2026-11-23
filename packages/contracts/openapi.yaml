@@ -712,6 +712,26 @@ paths:
           description: Member role updated
         "404":
           description: Team member not found or caller is not the owner
+  /v1/teams/{id}/leave:
+    post:
+      summary: Leave an official team
+      description: Members may leave; the owner must archive the team instead.
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Membership ended
+        "404":
+          description: Membership not found
+        "409":
+          description: Owner cannot leave the team
   /v1/teams/invitations/{invitationId}/{response}:
     post:
       summary: Accept or decline an official-team invitation

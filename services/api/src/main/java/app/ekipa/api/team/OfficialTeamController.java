@@ -74,6 +74,15 @@ public class OfficialTeamController {
         teamService.changeRole(principal.userId(), id, memberId, request.role().trim().toUpperCase());
     }
 
+    @PostMapping("/{id}/leave")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void leave(
+            @AuthenticationPrincipal AuthPrincipal principal,
+            @PathVariable UUID id) {
+        rateLimitService.consume(principal.userId(), "team-leave", 30, Duration.ofMinutes(1));
+        teamService.leave(principal.userId(), id);
+    }
+
     @GetMapping("/invitations")
     public List<OfficialTeamInvitationResponse> invitations(
             @AuthenticationPrincipal AuthPrincipal principal) {

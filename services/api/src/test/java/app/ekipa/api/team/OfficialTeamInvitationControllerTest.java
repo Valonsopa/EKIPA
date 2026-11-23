@@ -87,6 +87,12 @@ class OfficialTeamInvitationControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"role\":\"member\"}"))
                 .andExpect(status().isNotFound());
+        mockMvc.perform(post("/v1/teams/{id}/leave", teamId)
+                        .header("Authorization", bearer(invitee.tokens())))
+                .andExpect(status().isNoContent());
+        mockMvc.perform(post("/v1/teams/{id}/leave", teamId)
+                        .header("Authorization", bearer(owner.tokens())))
+                .andExpect(status().isConflict());
         mockMvc.perform(post("/v1/teams/invitations/{id}/accept", invitationId)
                         .header("Authorization", bearer(invitee.tokens())))
                 .andExpect(status().isConflict());
