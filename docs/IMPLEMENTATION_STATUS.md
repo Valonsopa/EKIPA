@@ -38,8 +38,8 @@ This checklist is the persistent progress record for the product specification i
 - [ ] **AC-01** Multi-activity profile retains separate activity ranks.
 - [ ] **AC-02** Reject a second active official team in the same activity with HTTP 409.
 - [x] **AC-03** Allow a user to join an official team in a different activity. Verified with football and CS2 memberships for one user.
-- [ ] **AC-04** Reject official-team creation below Gold I without a license.
-- [ ] **AC-05** Create an eligible captain's pending team and membership atomically.
+- [x] **AC-04** Reject official-team creation below Gold I without a license. H2 integration coverage exercises no-license rejection, valid license grant/revoke, and Gold-I eligibility.
+- [x] **AC-05** Create an eligible captain's pending team and membership atomically. H2 integration coverage verifies successful owner membership and no orphan team after a membership uniqueness failure.
 - [ ] **AC-06** Allow casual squads independently of official-team membership. Casual squads are implemented; end-to-end verification against official-team membership remains blocked until official teams exist.
 - [x] **AC-07** Concurrent match joins cannot exceed capacity. Integration coverage currently runs against H2 in PostgreSQL compatibility mode; validate against PostgreSQL before production.
 - [x] **AC-08** Leaving a match offers a time-limited place to the first eligible waitlisted player. Offers reserve capacity for ten minutes; acceptance joins the player, while decline/expiry advances FIFO to the next eligible waiter.

@@ -77,8 +77,8 @@ The membership and team creation states are enforced under transactions and data
 |---|---|
 | AC-02 | H2 tests cover same-activity membership conflict; PostgreSQL-backed invariant evidence is still required |
 | AC-03 | H2 integration test proves one user can hold football and CS2 memberships simultaneously |
-| AC-04 | H2 tests cover Gold-I and licensed creation; super-admin license administration has a separate integration test |
-| AC-05 | H2 tests cover owner membership on creation; rollback-on-failure and PostgreSQL evidence remain open |
+| AC-04 | H2 tests cover no-license rejection, Gold-I creation, and audited grant/revocation |
+| AC-05 | H2 tests cover successful owner membership and transaction rollback after a membership uniqueness failure |
 
 PostgreSQL-backed uniqueness and concurrency validation is required before the Stage C exit gate; H2 test evidence is not sufficient by itself for the roadmap exit.
 

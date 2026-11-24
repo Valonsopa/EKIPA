@@ -96,6 +96,12 @@ class OfficialTeamControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(teamRequest("Beta " + UUID.randomUUID())))
                 .andExpect(status().isConflict());
+        org.junit.jupiter.api.Assertions.assertEquals(1, jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM official_teams WHERE owner_user_id = ?",
+                Integer.class, owner.registration().userId()));
+        org.junit.jupiter.api.Assertions.assertEquals(1, jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM official_team_memberships WHERE user_id = ?",
+                Integer.class, owner.registration().userId()));
     }
 
     @Test
