@@ -1,5 +1,6 @@
 package app.ekipa.api.match;
 
+import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.hasSize;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -446,6 +447,105 @@ class MatchControllerTest {
         mockMvc.perform(post("/v1/matches/{id}/join", matchId)
                         .header("Authorization", bearer(viewer.tokens())))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void casualMatchResultIsOwnerOnlyAfterEndVisibleToParticipantsAndDoesNotChangeRank() throws Exception {
+        TestUser owner = verifiedUser();
+        TestUser participant = verifiedUser();
+        TestUser outsider = verifiedUser();
+        selectActivity(owner);
+        selectActivity(participant);
+        selectActivity(outsider);
+        Instant startAt = Instant.now().plusSeconds(3600);
+        MvcResult created = mockMvc.perform(post("/v1/matches")
+                        .header("Authorization", bearer(owner.tokens()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(matchRequest(startAt, startAt.plusSeconds(5400), 2)))
+                .andExpect(status().isCreated())
+                .andReturn();
+        UUID matchId = UUID.fromString(
+                objectMapper.readTree(created.getResponse().getContentAsString()).get("id").asText());
+        UUID ownerId = owner.registration().userId();
+        mockMvc.perform(post("/v1/matches/{id}/join", matchId)
+                        .header("Authorization", bearer(participant.tokens())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.viewerStatus").value("PARTICIPANT"));
+
+        jdbcTemplate.update("""
+                INSERT INTO player_activity_ranks
+                    (user_id, activity_slug, rank_code, score, verified_at, source, updated_at)
+                VALUES (?, ?, 'GOLD_I', 1200, CURRENT_TIMESTAMP, 'ADMIN', CURRENT_TIMESTAMP)
+                """, ownerId, ACTIVITY);
+        mockMvc.perform(post("/v1/matches/{id}/result", matchId)
+                        .header("Authorization", bearer(owner.tokens()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"resultText\":\"2-1\"}"))
+                .andExpect(status().isConflict());
+        mockMvc.perform(post("/v1/matches/{id}/result", matchId)
+                        .header("Authorization", bearer(participant.tokens()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"resultText\":\"2-1\"}"))
+                .andExpect(status().isNotFound());
+
+        Instant endAt = Instant.now().minusSeconds(30);
+        jdbcTemplate.update("UPDATE matches SET start_at = ?, end_at = ? WHERE id = ?",
+                java.sql.Timestamp.from(endAt.minusSeconds(5400)), java.sql.Timestamp.from(endAt), matchId);
+        mockMvc.perform(post("/v1/matches/{id}/result", matchId)
+                        .header("Authorization", bearer(owner.tokens()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"resultText\":\"  2-1  \"}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.matchId").value(matchId.toString()))
+                .andExpect(jsonPath("$.resultText").value("2-1"))
+                .andExpect(jsonPath("$.submittedBy").value(ownerId.toString()));
+        mockMvc.perform(post("/v1/matches/{id}/result", matchId)
+                        .header("Authorization", bearer(owner.tokens()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"resultText\":\"3-0\"}"))
+                .andExpect(status().isConflict());
+        mockMvc.perform(get("/v1/matches/{id}/result", matchId)
+                        .header("Authorization", bearer(participant.tokens())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.resultText").value("2-1"));
+        mockMvc.perform(get("/v1/matches")
+                        .param("q", "Casual evening")
+                        .header("Authorization", bearer(participant.tokens())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.id == '%s')].resultText".formatted(matchId), contains("2-1")));
+        mockMvc.perform(get("/v1/matches/{id}/result", matchId)
+                        .header("Authorization", bearer(outsider.tokens())))
+                .andExpect(status().isNotFound());
+        jdbcTemplate.update("INSERT INTO user_blocks (blocker_user_id, blocked_user_id) VALUES (?, ?)",
+                participant.registration().userId(), ownerId);
+        mockMvc.perform(get("/v1/matches/{id}/result", matchId)
+                        .header("Authorization", bearer(participant.tokens())))
+                .andExpect(status().isNotFound());
+        assertEquals(1200, jdbcTemplate.queryForObject(
+                "SELECT score FROM player_activity_ranks WHERE user_id = ? AND activity_slug = ?",
+                Integer.class, ownerId, ACTIVITY));
+
+        Instant cancelledStart = Instant.now().plusSeconds(3600);
+        MvcResult cancelled = mockMvc.perform(post("/v1/matches")
+                        .header("Authorization", bearer(owner.tokens()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(matchRequest(cancelledStart, cancelledStart.plusSeconds(5400), 2)))
+                .andExpect(status().isCreated())
+                .andReturn();
+        UUID cancelledMatchId = UUID.fromString(
+                objectMapper.readTree(cancelled.getResponse().getContentAsString()).get("id").asText());
+        mockMvc.perform(post("/v1/matches/{id}/cancel", cancelledMatchId)
+                        .header("Authorization", bearer(owner.tokens())))
+                .andExpect(status().isNoContent());
+        Instant cancelledEnd = Instant.now().minusSeconds(30);
+        jdbcTemplate.update("UPDATE matches SET start_at = ?, end_at = ? WHERE id = ?",
+                java.sql.Timestamp.from(cancelledEnd.minusSeconds(5400)),
+                java.sql.Timestamp.from(cancelledEnd), cancelledMatchId);
+        mockMvc.perform(post("/v1/matches/{id}/result", cancelledMatchId)
+                        .header("Authorization", bearer(owner.tokens()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"resultText\":\"2-1\"}"))
+                .andExpect(status().isConflict());
     }
 
     private int joinAtStart(

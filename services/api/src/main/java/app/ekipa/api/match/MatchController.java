@@ -51,6 +51,22 @@ public class MatchController {
         return matchService.get(principal.userId(), id);
     }
 
+    @PostMapping("/{id}/result")
+    @ResponseStatus(HttpStatus.CREATED)
+    public CasualMatchResultResponse submitResult(
+            @AuthenticationPrincipal AuthPrincipal principal,
+            @PathVariable UUID id,
+            @Valid @RequestBody CasualMatchResultRequest request) {
+        return matchService.submitCasualResult(principal.userId(), id, request);
+    }
+
+    @GetMapping("/{id}/result")
+    public CasualMatchResultResponse result(
+            @AuthenticationPrincipal AuthPrincipal principal,
+            @PathVariable UUID id) {
+        return matchService.casualResult(principal.userId(), id);
+    }
+
     @PostMapping("/{id}/join")
     public MatchResponse join(@AuthenticationPrincipal AuthPrincipal principal, @PathVariable UUID id) {
         rateLimitService.consume(principal.userId(), "match-join", 30, Duration.ofMinutes(1));

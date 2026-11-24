@@ -48,7 +48,9 @@ public class MatchService {
                    (SELECT COUNT(*) FROM match_participants mp WHERE mp.match_id = m.id) AS participant_count,
                    (SELECT COUNT(*) FROM match_waitlist mw
                     WHERE mw.match_id = m.id AND mw.offer_expires_at > CURRENT_TIMESTAMP) AS offered_count,
-                   m.status, m.created_at
+                   m.status, m.created_at,
+                   (SELECT r.result_text FROM casual_match_results r WHERE r.match_id = m.id) AS result_text,
+                   (SELECT r.submitted_at FROM casual_match_results r WHERE r.match_id = m.id) AS result_submitted_at
             FROM matches m
             JOIN player_profiles p ON p.user_id = m.owner_id
             """;
@@ -307,13 +309,20 @@ public class MatchService {
         Instant now = clock.instant();
         return jdbcTemplate.query("""
                 %s
-                WHERE (m.owner_id = ? OR (m.status IN ('OPEN', 'FULL') AND m.start_at > ?))
+                WHERE (m.owner_id = ? OR (m.status IN ('OPEN', 'FULL') AND m.start_at > ?)
+                    OR EXISTS (
+                        SELECT 1 FROM match_participants viewer
+                        WHERE viewer.match_id = m.id AND viewer.user_id = ?
+                    ))
                     AND (m.owner_id = ? OR NOT EXISTS (
                         SELECT 1 FROM user_blocks b
                         WHERE (b.blocker_user_id = ? AND b.blocked_user_id = m.owner_id)
                             OR (b.blocker_user_id = m.owner_id AND b.blocked_user_id = ?)
                     ))
-                    AND (m.owner_id = ? OR p.visibility = 'PUBLIC' OR (
+                    AND (m.owner_id = ? OR EXISTS (
+                        SELECT 1 FROM match_participants viewer
+                        WHERE viewer.match_id = m.id AND viewer.user_id = ?
+                    ) OR p.visibility = 'PUBLIC' OR (
                         p.visibility = 'FRIENDS' AND EXISTS (
                             SELECT 1 FROM friendships f
                             WHERE (f.low_user_id = ? AND f.high_user_id = m.owner_id)
@@ -323,7 +332,8 @@ public class MatchService {
                     AND (CAST(? AS VARCHAR) IS NULL OR m.activity_slug = CAST(? AS VARCHAR))
                     AND (CAST(? AS VARCHAR) IS NULL OR POSITION(? IN LOWER(m.title)) > 0
                          OR POSITION(? IN LOWER(COALESCE(m.description, ''))) > 0)
-                ORDER BY CASE WHEN m.owner_id = ? THEN 0 ELSE 1 END, m.start_at, m.created_at
+                ORDER BY CASE WHEN m.end_at <= ? THEN 1 ELSE 0 END,
+                         CASE WHEN m.owner_id = ? THEN 0 ELSE 1 END, m.start_at, m.created_at
                 LIMIT 50
                 """.formatted(RESPONSE_SELECT),
                 this::mapResponse,
@@ -340,11 +350,14 @@ public class MatchService {
                 userId,
                 userId,
                 userId,
+                userId,
+                userId,
                 normalizedActivity,
                 normalizedActivity,
                 normalizedQuery,
                 normalizedQuery,
                 normalizedQuery,
+                timestamp(now),
                 userId);
     }
 
@@ -385,6 +398,57 @@ public class MatchService {
                 userId,
                 userId);
         return rows.stream().findFirst().orElseThrow(MatchService::notFound);
+    }
+
+    @Transactional
+    public CasualMatchResultResponse submitCasualResult(
+            UUID userId, UUID matchId, CasualMatchResultRequest request) {
+        List<MatchResultState> matches = jdbcTemplate.query("""
+                SELECT owner_id, end_at, status
+                FROM matches WHERE id = ? FOR UPDATE
+                """, (rs, row) -> new MatchResultState(
+                rs.getObject("owner_id", UUID.class),
+                rs.getTimestamp("end_at").toInstant(),
+                MatchStatus.valueOf(rs.getString("status"))), matchId);
+        MatchResultState match = matches.stream().findFirst().orElseThrow(MatchService::notFound);
+        if (!match.ownerId().equals(userId)) {
+            throw notFound();
+        }
+        if (match.status() == MatchStatus.CANCELLED || match.endAt().isAfter(clock.instant())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Only completed casual matches can record a result");
+        }
+        Integer existingResult = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM casual_match_results WHERE match_id = ?", Integer.class, matchId);
+        if (existingResult != null && existingResult > 0) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Match result has already been submitted");
+        }
+        jdbcTemplate.update("""
+                INSERT INTO casual_match_results
+                    (id, match_id, submitted_by, result_text, submitted_at)
+                VALUES (?, ?, ?, ?, ?)
+                """, UUID.randomUUID(), matchId, userId, request.resultText().trim(), timestamp(clock.instant()));
+        return findCasualResult(matchId);
+    }
+
+    @Transactional(readOnly = true)
+    public CasualMatchResultResponse casualResult(UUID userId, UUID matchId) {
+        Integer canView = jdbcTemplate.queryForObject("""
+                SELECT COUNT(*)
+                FROM matches m
+                WHERE m.id = ?
+                  AND (m.owner_id = ? OR EXISTS (
+                      SELECT 1 FROM match_participants p WHERE p.match_id = m.id AND p.user_id = ?
+                  ))
+                  AND (m.owner_id = ? OR NOT EXISTS (
+                      SELECT 1 FROM user_blocks b
+                      WHERE (b.blocker_user_id = ? AND b.blocked_user_id = m.owner_id)
+                         OR (b.blocker_user_id = m.owner_id AND b.blocked_user_id = ?)
+                  ))
+                """, Integer.class, matchId, userId, userId, userId, userId, userId);
+        if (canView == null || canView == 0) {
+            throw notFound();
+        }
+        return findCasualResult(matchId);
     }
 
     @Transactional
@@ -732,7 +796,23 @@ public class MatchService {
                 resultSet.getTimestamp("viewer_offer_expires_at") == null
                         ? null
                         : resultSet.getTimestamp("viewer_offer_expires_at").toInstant(),
+                resultSet.getString("result_text"),
+                resultSet.getTimestamp("result_submitted_at") == null
+                        ? null
+                        : resultSet.getTimestamp("result_submitted_at").toInstant(),
                 resultSet.getTimestamp("created_at").toInstant());
+    }
+
+    private CasualMatchResultResponse findCasualResult(UUID matchId) {
+        List<CasualMatchResultResponse> results = jdbcTemplate.query("""
+                SELECT match_id, result_text, submitted_by, submitted_at
+                FROM casual_match_results WHERE match_id = ?
+                """, (rs, row) -> new CasualMatchResultResponse(
+                rs.getObject("match_id", UUID.class),
+                rs.getString("result_text"),
+                rs.getObject("submitted_by", UUID.class),
+                rs.getTimestamp("submitted_at").toInstant()), matchId);
+        return results.stream().findFirst().orElseThrow(MatchService::notFound);
     }
 
     @Scheduled(fixedDelayString = "${app.match.waitlist-offer-check-ms:60000}")
@@ -788,6 +868,8 @@ public class MatchService {
 
     private record MatchInvitationReference(UUID matchId, UUID inviterId, UUID inviteeId) {
     }
+
+    private record MatchResultState(UUID ownerId, Instant endAt, MatchStatus status) {}
 
     private record InvitationState(
             MatchInvitationStatus status,

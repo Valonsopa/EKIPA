@@ -19,4 +19,6 @@ public record MatchResponse(
         MatchStatus status,
         MatchViewerStatus viewerStatus,
         Instant offerExpiresAt,
+        String resultText,
+        Instant resultSubmittedAt,
         Instant createdAt) {}

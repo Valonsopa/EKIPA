@@ -822,8 +822,8 @@ paths:
           description: Pending invitation not found
   /v1/matches:
     get:
-      summary: Search upcoming public casual matches
-      description: Requires authentication. Returns public individual-slot casual matches, filtered by optional activity and title/description query. Private, ranked, team-vs-team, and venue-booking matches are not yet supported; reciprocal blocks hide matches.
+      summary: Search casual matches and participant history
+      description: Requires authentication. Returns public upcoming individual-slot casual matches, the caller's own matches, and matches they participated in, filtered by optional activity and title/description query. Participants can view recorded informational results; reciprocal blocks hide matches. Private, ranked, team-vs-team, and venue-booking matches are not yet supported.
       security:
         - bearerAuth: []
       parameters:
@@ -840,7 +840,7 @@ paths:
             maxLength: 50
       responses:
         "200":
-          description: Up to 50 matching upcoming matches
+          description: Up to 50 visible matches
           content:
             application/json:
               schema:
@@ -900,6 +900,63 @@ paths:
           description: Authentication required
         "404":
           description: Match is unavailable or hidden by a block
+  /v1/matches/{id}/result:
+    get:
+      summary: Get a casual match's informational result
+      description: Requires authentication. Only the match owner and participants can read the result, subject to reciprocal block rules. Results never change ranked ratings.
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Informational result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CasualMatchResult"
+        "401":
+          description: Authentication required
+        "404":
+          description: Match or result is unavailable
+    post:
+      summary: Record an informational casual match result
+      description: Only the match owner can submit one result, after the scheduled end time and unless the match was cancelled. This does not update player ratings.
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CasualMatchResultRequest"
+      responses:
+        "201":
+          description: Informational result recorded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CasualMatchResult"
+        "400":
+          description: Result text is blank or too long
+        "401":
+          description: Authentication required
+        "404":
+          description: Match is unavailable or caller is not its owner
+        "409":
+          description: Match has not ended, was cancelled, or already has a result
   /v1/matches/{id}/join:
     post:
       summary: Join an upcoming match with available capacity
@@ -1805,7 +1862,7 @@ components:
           maximum: 64
     Match:
       type: object
-      required: [id, ownerId, ownerUsername, ownerDisplayName, activitySlug, title, startAt, endAt, maxPlayers, participantCount, availableSpots, status, viewerStatus, offerExpiresAt, createdAt]
+      required: [id, ownerId, ownerUsername, ownerDisplayName, activitySlug, title, startAt, endAt, maxPlayers, participantCount, availableSpots, status, viewerStatus, offerExpiresAt, resultText, resultSubmittedAt, createdAt]
       properties:
         id:
           type: string
@@ -1844,7 +1901,37 @@ components:
         offerExpiresAt:
           type: [string, "null"]
           format: date-time
+        resultText:
+          type: [string, "null"]
+          maxLength: 500
+        resultSubmittedAt:
+          type: [string, "null"]
+          format: date-time
         createdAt:
+          type: string
+          format: date-time
+    CasualMatchResultRequest:
+      type: object
+      required: [resultText]
+      properties:
+        resultText:
+          type: string
+          minLength: 1
+          maxLength: 500
+    CasualMatchResult:
+      type: object
+      required: [matchId, resultText, submittedBy, submittedAt]
+      properties:
+        matchId:
+          type: string
+          format: uuid
+        resultText:
+          type: string
+          maxLength: 500
+        submittedBy:
+          type: string
+          format: uuid
+        submittedAt:
           type: string
           format: date-time
     Activity:

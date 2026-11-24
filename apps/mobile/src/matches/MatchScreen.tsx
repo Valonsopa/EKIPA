@@ -24,6 +24,7 @@ import {
   listMatches,
   respondToMatchInvitation,
   SessionExpiredError,
+  submitCasualMatchResult,
   waitlistForMatch,
 } from "../api";
 
@@ -63,6 +64,7 @@ export function MatchScreen({
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [busyMatchId, setBusyMatchId] = useState("");
+  const [resultDrafts, setResultDrafts] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
@@ -142,13 +144,17 @@ export function MatchScreen({
     }
   }
 
-  async function runMatchAction(matchId: string, action: () => Promise<unknown>) {
+  async function runMatchAction(
+    matchId: string,
+    action: () => Promise<unknown>,
+    successNotice: string = copy.matchUpdated,
+  ) {
     setBusyMatchId(matchId);
     setError("");
     setNotice("");
     try {
       await action();
-      setNotice(copy.matchUpdated);
+      setNotice(successNotice);
       await Promise.all([loadMatches(), loadInvitations()]);
     } catch (reason) {
       if (reason instanceof SessionExpiredError) {
@@ -365,6 +371,8 @@ export function MatchScreen({
               const activityName = activities.find((item) => item.slug === match.activitySlug)?.name
                 ?? match.activitySlug;
               const actionBusy = busyMatchId === match.id;
+              const hasStarted = new Date(match.startAt).getTime() <= Date.now();
+              const hasEnded = new Date(match.endAt).getTime() <= Date.now();
               return (
                 <View key={match.id} style={styles.card}>
                   <View style={styles.matchHeader}>
@@ -391,7 +399,7 @@ export function MatchScreen({
                     (Europe/Skopje)
                   </Text>
                   {match.description ? <Text style={styles.details}>{match.description}</Text> : null}
-                  {match.viewerStatus === "OWNER" && friends.length > 0 ? (
+                  {match.viewerStatus === "OWNER" && friends.length > 0 && !hasStarted ? (
                     <View style={styles.invitation}>
                       {friends
                         .filter((friend) => !invitations.some((invitation) =>
@@ -411,7 +419,40 @@ export function MatchScreen({
                         ))}
                     </View>
                   ) : null}
-                  {match.status !== "CANCELLED" ? (
+                  {match.resultText ? (
+                    <Text style={styles.notice}>
+                      {copy.matchResultLabel}: {match.resultText}
+                    </Text>
+                  ) : match.viewerStatus === "OWNER" && hasEnded && match.status !== "CANCELLED" ? (
+                    <>
+                      <TextInput
+                        accessibilityLabel={copy.matchResultLabel}
+                        maxLength={500}
+                        multiline
+                        onChangeText={(text) => setResultDrafts((drafts) => ({
+                          ...drafts,
+                          [match.id]: text,
+                        }))}
+                        placeholder={copy.matchResultPlaceholder}
+                        placeholderTextColor="#72796b"
+                        style={[styles.input, styles.multiline]}
+                        value={resultDrafts[match.id] ?? ""}
+                      />
+                      <ActionButton
+                        label={copy.matchSubmitResult}
+                        busy={actionBusy}
+                        disabled={!(resultDrafts[match.id] ?? "").trim()}
+                        onPress={() => void runMatchAction(
+                          match.id,
+                          () => submitCasualMatchResult(match.id, resultDrafts[match.id] ?? ""),
+                          copy.matchResultSubmitted,
+                        )}
+                      />
+                    </>
+                  ) : hasStarted && !hasEnded && match.status !== "CANCELLED" ? (
+                    <Text style={styles.details}>{copy.matchInProgress}</Text>
+                  ) : null}
+                  {match.status !== "CANCELLED" && !hasStarted ? (
                     match.viewerStatus === "OWNER" ? (
                       <ActionButton
                         label={copy.matchCancel}
@@ -502,21 +543,24 @@ function Chip({
 function ActionButton({
   label,
   busy,
+  disabled = false,
   onPress,
   destructive = false,
 }: {
   label: string;
   busy: boolean;
+  disabled?: boolean;
   onPress: () => void;
   destructive?: boolean;
 }) {
+  const isDisabled = busy || disabled;
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityState={{ disabled: busy }}
-      disabled={busy}
+      accessibilityState={{ disabled: isDisabled }}
+      disabled={isDisabled}
       onPress={onPress}
-      style={[styles.actionButton, destructive && styles.destructiveButton, busy && styles.disabled]}
+      style={[styles.actionButton, destructive && styles.destructiveButton, isDisabled && styles.disabled]}
     >
       {busy ? <ActivityIndicator color="#c7f36b" /> : (
         <Text style={styles.actionButtonText}>{label}</Text>

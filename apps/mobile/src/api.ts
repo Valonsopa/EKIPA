@@ -149,7 +149,16 @@ export type Match = {
   status: "OPEN" | "FULL" | "CANCELLED";
   viewerStatus: "OWNER" | "PARTICIPANT" | "OFFERED" | "WAITLISTED" | "NONE";
   offerExpiresAt: string | null;
+  resultText: string | null;
+  resultSubmittedAt: string | null;
   createdAt: string;
+};
+
+export type CasualMatchResult = {
+  matchId: string;
+  resultText: string;
+  submittedBy: string;
+  submittedAt: string;
 };
 
 export type MatchInvitation = {
@@ -545,6 +554,16 @@ export async function cancelMatch(matchId: string): Promise<void> {
   await authorizedRequest<void>(`/v1/matches/${encodeURIComponent(matchId)}/cancel`, {
     method: "POST",
   });
+}
+
+export async function submitCasualMatchResult(
+  matchId: string,
+  resultText: string,
+): Promise<CasualMatchResult> {
+  return authorizedRequest<CasualMatchResult>(
+    `/v1/matches/${encodeURIComponent(matchId)}/result`,
+    { method: "POST", body: JSON.stringify({ resultText }) },
+  );
 }
 
 export async function listMatchInvitations(): Promise<MatchInvitation[]> {
