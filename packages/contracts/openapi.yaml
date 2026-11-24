@@ -992,6 +992,8 @@ paths:
                 $ref: "#/components/schemas/Match"
         "401":
           description: Authentication required
+        "409":
+          description: Organizer has another non-cancelled match during this time
         "422":
           description: Activity is not selected or match time window is invalid
         "429":
@@ -1098,7 +1100,7 @@ paths:
         "404":
           description: Match is unavailable or hidden by a block
         "409":
-          description: Match is full or the user already joined/waitlisted
+          description: Match is full, the user already joined/waitlisted, or the user has another match during this time
         "422":
           description: Activity is not selected on the user's profile
         "429":
@@ -1175,7 +1177,7 @@ paths:
         "404":
           description: Match is unavailable or hidden by a block
         "409":
-          description: No active waitlist offer exists for the user
+          description: No active waitlist offer exists, or the user has another match during this time
   /v1/matches/{id}/decline-offer:
     post:
       summary: Decline a waitlist place offer and offer it to the next eligible player
@@ -1281,7 +1283,7 @@ paths:
         "404":
           description: Invitation is unavailable or hidden by a block
         "409":
-          description: Invitation expired, match unavailable/full, or user already joined/waitlisted
+          description: Invitation expired, match unavailable/full, user already joined/waitlisted, or the user has another match during this time
         "422":
           description: Activity is not selected on the user's profile
   /v1/matches/invitations/{invitationId}/decline:

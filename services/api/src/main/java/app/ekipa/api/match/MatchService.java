@@ -3,6 +3,7 @@ package app.ekipa.api.match;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
@@ -79,10 +80,14 @@ public class MatchService {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Activity is not selected on profile");
         }
 
+        Instant startAt = databasePrecision(request.startAt());
+        Instant endAt = databasePrecision(request.endAt());
         Instant now = clock.instant();
-        if (!request.startAt().isAfter(now) || !request.endAt().isAfter(request.startAt())) {
+        if (!startAt.isAfter(now) || !endAt.isAfter(startAt)) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Match time window is invalid");
         }
+        lockUsers(userId, userId);
+        ensureNoTimeConflict(userId, startAt, endAt);
         UUID id = UUID.randomUUID();
         jdbcTemplate.update("""
                 INSERT INTO matches
@@ -95,8 +100,8 @@ public class MatchService {
                 activitySlug,
                 request.title().trim(),
                 normalize(request.description()),
-                timestamp(request.startAt()),
-                timestamp(request.endAt()),
+                timestamp(startAt),
+                timestamp(endAt),
                 request.maxPlayers(),
                 timestamp(now),
                 timestamp(now));
@@ -211,7 +216,8 @@ public class MatchService {
             throw notFound();
         }
         List<InvitationState> rows = jdbcTemplate.query("""
-                SELECT i.status, i.expires_at, m.owner_id, m.activity_slug, m.status AS match_status, m.start_at
+                SELECT i.status, i.expires_at, m.owner_id, m.activity_slug,
+                       m.status AS match_status, m.start_at, m.end_at
                 FROM match_invitations i
                 JOIN matches m ON m.id = i.match_id
                 WHERE i.id = ? AND i.invitee_user_id = ?
@@ -222,7 +228,8 @@ public class MatchService {
                         resultSet.getObject("owner_id", UUID.class),
                         resultSet.getString("activity_slug"),
                         MatchStatus.valueOf(resultSet.getString("match_status")),
-                        resultSet.getTimestamp("start_at").toInstant()),
+                        resultSet.getTimestamp("start_at").toInstant(),
+                        resultSet.getTimestamp("end_at").toInstant()),
                 invitationId,
                 userId);
         InvitationState invitation = rows.stream().findFirst().orElseThrow(MatchService::notFound);
@@ -262,6 +269,7 @@ public class MatchService {
         if (availableCapacity == null || availableCapacity <= 0) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Match has no available places");
         }
+        ensureNoTimeConflict(userId, invitation.startAt(), invitation.endAt());
         jdbcTemplate.update("""
                 INSERT INTO match_participants (match_id, user_id, joined_at) VALUES (?, ?, ?)
                 """, reference.matchId(), userId, timestamp(now));
@@ -461,6 +469,8 @@ public class MatchService {
         if (isParticipant(matchId, userId) || isWaitlisted(matchId, userId)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "User already joined or is waitlisted");
         }
+        lockUsers(userId, userId);
+        ensureNoTimeConflict(userId, match.startAt(), match.endAt());
         jdbcTemplate.update("""
                 INSERT INTO match_participants (match_id, user_id, joined_at) VALUES (?, ?, ?)
                 """, matchId, userId, timestamp(clock.instant()));
@@ -514,6 +524,7 @@ public class MatchService {
     public MatchResponse acceptOffer(UUID userId, UUID matchId) {
         MatchResponse match = lockVisibleMatch(userId, matchId);
         ensureSelectedActivity(userId, match.activitySlug());
+        lockUsers(userId, userId);
         int removed = jdbcTemplate.update("""
                 DELETE FROM match_waitlist
                 WHERE match_id = ? AND user_id = ? AND offer_expires_at > ?
@@ -521,6 +532,7 @@ public class MatchService {
         if (removed == 0) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "No active waitlist offer");
         }
+        ensureNoTimeConflict(userId, match.startAt(), match.endAt());
         jdbcTemplate.update("""
                 INSERT INTO match_participants (match_id, user_id, joined_at) VALUES (?, ?, ?)
                 """, matchId, userId, timestamp(clock.instant()));
@@ -703,6 +715,22 @@ public class MatchService {
         return count != null && count > 0;
     }
 
+    private void ensureNoTimeConflict(UUID userId, Instant startAt, Instant endAt) {
+        Integer conflicts = jdbcTemplate.queryForObject("""
+                SELECT COUNT(*)
+                FROM match_participants p
+                JOIN matches existing ON existing.id = p.match_id
+                WHERE p.user_id = ?
+                  AND existing.status <> 'CANCELLED'
+                  AND existing.start_at < ?
+                  AND existing.end_at > ?
+                """, Integer.class, userId, timestamp(endAt), timestamp(startAt));
+        if (conflicts != null && conflicts > 0) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "User already has a match during this time");
+        }
+    }
+
     private void lockUsers(UUID firstId, UUID secondId) {
         UUID low = firstId.compareTo(secondId) < 0 ? firstId : secondId;
         UUID high = firstId.compareTo(secondId) < 0 ? secondId : firstId;
@@ -862,6 +890,10 @@ public class MatchService {
         return java.sql.Timestamp.from(value);
     }
 
+    private static Instant databasePrecision(Instant value) {
+        return value.truncatedTo(ChronoUnit.MICROS);
+    }
+
     private static ResponseStatusException notFound() {
         return new ResponseStatusException(HttpStatus.NOT_FOUND, "Match not found");
     }
@@ -877,6 +909,7 @@ public class MatchService {
             UUID inviterId,
             String activitySlug,
             MatchStatus matchStatus,
-            Instant startAt) {
+            Instant startAt,
+            Instant endAt) {
     }
 }

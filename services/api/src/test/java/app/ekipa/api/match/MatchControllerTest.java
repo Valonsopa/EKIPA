@@ -366,6 +366,148 @@ class MatchControllerTest {
     }
 
     @Test
+    void overlappingMatchWindowsAreRejectedButAdjacentAndCancelledMatchesAreAllowed() throws Exception {
+        TestUser owner = verifiedUser();
+        TestUser otherOwner = verifiedUser();
+        TestUser participant = verifiedUser();
+        selectActivity(owner);
+        selectActivity(otherOwner);
+        selectActivity(participant);
+        Instant startAt = Instant.now().plusSeconds(3600);
+        Instant endAt = startAt.plusSeconds(5400);
+        UUID firstMatchId = createMatch(owner, startAt, endAt, 4);
+        UUID overlappingMatchId = createMatch(otherOwner, startAt, endAt, 4);
+
+        mockMvc.perform(post("/v1/matches")
+                        .header("Authorization", bearer(owner.tokens()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(matchRequest(startAt.plusSeconds(1800), endAt.plusSeconds(1800), 4)))
+                .andExpect(status().isConflict());
+        assertEquals(1, jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM matches WHERE owner_id = ?", Integer.class, owner.registration().userId()));
+
+        createMatch(owner, endAt, endAt.plusSeconds(5400), 4);
+        mockMvc.perform(post("/v1/matches/{id}/join", firstMatchId)
+                        .header("Authorization", bearer(participant.tokens())))
+                .andExpect(status().isOk());
+        mockMvc.perform(post("/v1/matches/{id}/join", overlappingMatchId)
+                        .header("Authorization", bearer(participant.tokens())))
+                .andExpect(status().isConflict());
+        mockMvc.perform(post("/v1/matches/{id}/cancel", firstMatchId)
+                        .header("Authorization", bearer(owner.tokens())))
+                .andExpect(status().isNoContent());
+        mockMvc.perform(post("/v1/matches/{id}/join", overlappingMatchId)
+                        .header("Authorization", bearer(participant.tokens())))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void acceptingOverlappingMatchInvitationIsRejectedWithoutConsumingInvitation() throws Exception {
+        TestUser firstOwner = verifiedUser();
+        TestUser secondOwner = verifiedUser();
+        TestUser invitee = verifiedUser();
+        selectActivity(firstOwner);
+        selectActivity(secondOwner);
+        selectActivity(invitee);
+        Instant startAt = Instant.now().plusSeconds(3600);
+        Instant endAt = startAt.plusSeconds(5400);
+        UUID firstMatchId = createMatch(firstOwner, startAt, endAt, 4);
+        UUID secondMatchId = createMatch(secondOwner, startAt, endAt, 4);
+        mockMvc.perform(post("/v1/matches/{id}/join", firstMatchId)
+                        .header("Authorization", bearer(invitee.tokens())))
+                .andExpect(status().isOk());
+        addFriendship(secondOwner.registration().userId(), invitee.registration().userId());
+        MvcResult invitation = mockMvc.perform(post("/v1/matches/{id}/invitations", secondMatchId)
+                        .header("Authorization", bearer(secondOwner.tokens()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"userId\":\"" + invitee.registration().userId() + "\"}"))
+                .andExpect(status().isCreated())
+                .andReturn();
+        UUID invitationId = UUID.fromString(
+                objectMapper.readTree(invitation.getResponse().getContentAsString()).get("id").asText());
+
+        mockMvc.perform(post("/v1/matches/invitations/{invitationId}/accept", invitationId)
+                        .header("Authorization", bearer(invitee.tokens())))
+                .andExpect(status().isConflict());
+        assertEquals("PENDING", jdbcTemplate.queryForObject(
+                "SELECT status FROM match_invitations WHERE id = ?", String.class, invitationId));
+        assertEquals(1, jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM match_participants WHERE user_id = ?",
+                Integer.class, invitee.registration().userId()));
+    }
+
+    @Test
+    void waitlistDoesNotReserveOverlappingParticipationButAcceptingItsOfferDoes() throws Exception {
+        TestUser firstOwner = verifiedUser();
+        TestUser fullParticipant = verifiedUser();
+        TestUser secondOwner = verifiedUser();
+        TestUser offeredUser = verifiedUser();
+        selectActivity(firstOwner);
+        selectActivity(fullParticipant);
+        selectActivity(secondOwner);
+        selectActivity(offeredUser);
+        Instant startAt = Instant.now().plusSeconds(3600);
+        Instant endAt = startAt.plusSeconds(5400);
+        UUID fullMatchId = createMatch(firstOwner, startAt, endAt, 2);
+        UUID otherMatchId = createMatch(secondOwner, startAt, endAt, 2);
+        mockMvc.perform(post("/v1/matches/{id}/join", fullMatchId)
+                        .header("Authorization", bearer(fullParticipant.tokens())))
+                .andExpect(status().isOk());
+        mockMvc.perform(post("/v1/matches/{id}/join", otherMatchId)
+                        .header("Authorization", bearer(offeredUser.tokens())))
+                .andExpect(status().isOk());
+        mockMvc.perform(post("/v1/matches/{id}/waitlist", fullMatchId)
+                        .header("Authorization", bearer(offeredUser.tokens())))
+                .andExpect(status().isOk());
+        mockMvc.perform(post("/v1/matches/{id}/leave", fullMatchId)
+                        .header("Authorization", bearer(fullParticipant.tokens())))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/v1/matches/{id}/accept-offer", fullMatchId)
+                        .header("Authorization", bearer(offeredUser.tokens())))
+                .andExpect(status().isConflict());
+        mockMvc.perform(get("/v1/matches/{id}", fullMatchId)
+                        .header("Authorization", bearer(offeredUser.tokens())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.viewerStatus").value("OFFERED"));
+    }
+
+    @Test
+    void concurrentJoinsIntoOverlappingMatchesAllowOnlyOneParticipation() throws Exception {
+        TestUser firstOwner = verifiedUser();
+        TestUser secondOwner = verifiedUser();
+        TestUser participant = verifiedUser();
+        selectActivity(firstOwner);
+        selectActivity(secondOwner);
+        selectActivity(participant);
+        Instant startAt = Instant.now().plusSeconds(3600);
+        Instant endAt = startAt.plusSeconds(5400);
+        UUID firstMatchId = createMatch(firstOwner, startAt, endAt, 4);
+        UUID secondMatchId = createMatch(secondOwner, startAt, endAt, 4);
+
+        CountDownLatch ready = new CountDownLatch(2);
+        CountDownLatch start = new CountDownLatch(1);
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        try {
+            Future<Integer> firstStatus = executor.submit(
+                    () -> joinAtStart(participant, firstMatchId, ready, start));
+            Future<Integer> secondStatus = executor.submit(
+                    () -> joinAtStart(participant, secondMatchId, ready, start));
+            assertTrue(ready.await(10, TimeUnit.SECONDS));
+            start.countDown();
+            int one = firstStatus.get(10, TimeUnit.SECONDS);
+            int two = secondStatus.get(10, TimeUnit.SECONDS);
+            assertEquals(1, (one == 200 ? 1 : 0) + (two == 200 ? 1 : 0));
+            assertEquals(1, (one == 409 ? 1 : 0) + (two == 409 ? 1 : 0));
+        } finally {
+            executor.shutdownNow();
+        }
+        assertEquals(1, jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM match_participants WHERE user_id = ?",
+                Integer.class, participant.registration().userId()));
+    }
+
+    @Test
     void concurrentJoinRequestsCannotExceedMatchCapacity() throws Exception {
         TestUser owner = verifiedUser();
         TestUser first = verifiedUser();
@@ -563,6 +705,17 @@ class MatchControllerTest {
 
     private String matchRequest(Instant startAt, Instant endAt, int maxPlayers) {
         return matchRequest(startAt, endAt, maxPlayers, "Casual evening");
+    }
+
+    private UUID createMatch(TestUser owner, Instant startAt, Instant endAt, int maxPlayers) throws Exception {
+        MvcResult created = mockMvc.perform(post("/v1/matches")
+                        .header("Authorization", bearer(owner.tokens()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(matchRequest(startAt, endAt, maxPlayers)))
+                .andExpect(status().isCreated())
+                .andReturn();
+        return UUID.fromString(
+                objectMapper.readTree(created.getResponse().getContentAsString()).get("id").asText());
     }
 
     private String matchRequest(Instant startAt, Instant endAt, int maxPlayers, String title) {
