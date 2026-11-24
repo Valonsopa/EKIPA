@@ -13,6 +13,7 @@ import app.ekipa.api.auth.RegistrationResponse;
 import app.ekipa.api.auth.TokenResponse;
 import app.ekipa.api.auth.VerifyEmailRequest;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.time.Instant;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -184,6 +185,54 @@ class CasualSquadControllerTest {
                         .header("Authorization", bearer(blocked.tokens())))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", hasSize(0)));
+    }
+
+    @Test
+    void playerInOfficialTeamCanJoinCasualSquadForSameActivity() throws Exception {
+        TestUser teamMember = verifiedUser();
+        TestUser squadOwner = verifiedUser();
+        selectFootball(teamMember);
+        selectFootball(squadOwner);
+        UUID officialTeamId = UUID.randomUUID();
+        String teamName = "Official " + UUID.randomUUID().toString().substring(0, 8);
+        Instant now = Instant.now();
+        jdbcTemplate.update("""
+                INSERT INTO official_teams
+                    (id, owner_user_id, activity_slug, name, name_normalized, description,
+                     status, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, 'ACTIVE', ?, ?)
+                """,
+                officialTeamId, teamMember.registration().userId(), ACTIVITY, teamName,
+                teamName.toLowerCase(java.util.Locale.ROOT), "Official roster", now, now);
+        jdbcTemplate.update("""
+                INSERT INTO official_team_memberships
+                    (team_id, user_id, activity_slug, role, joined_at)
+                VALUES (?, ?, ?, 'OWNER', ?)
+                """, officialTeamId, teamMember.registration().userId(), ACTIVITY, now);
+
+        String squadName = "Casual " + UUID.randomUUID().toString().substring(0, 8);
+        MvcResult created = mockMvc.perform(post("/v1/casual-squads")
+                        .header("Authorization", bearer(squadOwner.tokens()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(squadRequest(squadName, 2)))
+                .andExpect(status().isCreated())
+                .andReturn();
+        UUID squadId = UUID.fromString(
+                objectMapper.readTree(created.getResponse().getContentAsString()).get("id").asText());
+
+        mockMvc.perform(post("/v1/casual-squads/{id}/join", squadId)
+                        .header("Authorization", bearer(teamMember.tokens())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.memberCount").value(2))
+                .andExpect(jsonPath("$.viewerStatus").value("MEMBER"));
+        org.junit.jupiter.api.Assertions.assertEquals(1, jdbcTemplate.queryForObject("""
+                SELECT COUNT(*) FROM official_team_memberships
+                WHERE user_id = ? AND activity_slug = ?
+                """, Integer.class, teamMember.registration().userId(), ACTIVITY));
+        org.junit.jupiter.api.Assertions.assertEquals(1, jdbcTemplate.queryForObject("""
+                SELECT COUNT(*) FROM casual_squad_members
+                WHERE squad_id = ? AND user_id = ? AND status = 'ACTIVE'
+                """, Integer.class, squadId, teamMember.registration().userId()));
     }
 
     private int joinAfterBarrier(
