@@ -1,11 +1,13 @@
 import { useState } from "react";
+import { MaterialCommunityIcons } from "@expo/vector-icons";
 import {
-  Pressable,
+  KeyboardAvoidingView,
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
+  Pressable,
   View,
+  Platform,
 } from "react-native";
 import type { Locale } from "@ekipa/i18n";
 import { getCopy } from "@ekipa/i18n";
@@ -17,6 +19,7 @@ import {
   resetPassword,
   verifyEmail,
 } from "../api";
+import { PrimaryButton, ThemedInput as TextInput } from "../theme/components";
 
 type Props = {
   locale: Locale;
@@ -32,6 +35,7 @@ export function AuthScreen({ locale, initialMode = "login", onAuthenticated, onC
   const [mode, setMode] = useState<Mode>(initialMode);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [passwordVisible, setPasswordVisible] = useState(false);
   const [username, setUsername] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [ageConfirmed, setAgeConfirmed] = useState(false);
@@ -137,13 +141,23 @@ export function AuthScreen({ locale, initialMode = "login", onAuthenticated, onC
   }
 
   return (
-    <ScrollView contentContainerStyle={styles.screen} keyboardShouldPersistTaps="handled">
-      <View style={styles.top}>
-        <Text style={styles.wordmark}>EKIPA</Text>
-        <Pressable accessibilityRole="button" onPress={onClose}>
-          <Text style={styles.close}>{copy.close}</Text>
-        </Pressable>
-      </View>
+    <KeyboardAvoidingView
+      style={styles.keyboardStage}
+      behavior={Platform.OS === "ios" ? "padding" : "height"}
+    >
+      <ScrollView style={styles.scroll} contentContainerStyle={styles.screen} keyboardShouldPersistTaps="handled">
+        <View style={styles.top}>
+          <View style={styles.brand}>
+            <MaterialCommunityIcons name="lightning-bolt" size={23} color="#A78BFA" />
+            <View>
+              <Text style={styles.wordmark}>EKIPA</Text>
+              <Text style={styles.tagline}>{copy.tagline}</Text>
+            </View>
+          </View>
+          <Pressable accessibilityRole="button" onPress={onClose} style={styles.closeButton}>
+            <Text style={styles.close}>{copy.close}</Text>
+          </Pressable>
+        </View>
       <Text style={styles.title}>
         {mode === "verify"
           ? copy.verificationTitle
@@ -195,16 +209,30 @@ export function AuthScreen({ locale, initialMode = "login", onAuthenticated, onC
             value={verificationCode}
           />
           {mode === "reset" ? (
-            <TextInput
-              autoCapitalize="none"
-              autoComplete="new-password"
-              onChangeText={setPassword}
-              placeholder={copy.newPassword}
-              placeholderTextColor="#72796b"
-              secureTextEntry
-              style={styles.input}
-              value={password}
-            />
+            <View style={styles.passwordRow}>
+              <TextInput
+                autoCapitalize="none"
+                autoComplete="new-password"
+                onChangeText={setPassword}
+                placeholder={copy.newPassword}
+                placeholderTextColor="#9CA3AF"
+                secureTextEntry={!passwordVisible}
+                style={[styles.input, styles.passwordInput]}
+                value={password}
+              />
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={passwordVisible ? copy.hidePassword : copy.showPassword}
+                onPress={() => setPasswordVisible((visible) => !visible)}
+                style={styles.visibilityButton}
+              >
+                <MaterialCommunityIcons
+                  name={passwordVisible ? "eye-off-outline" : "eye-outline"}
+                  size={21}
+                  color="#9CA3AF"
+                />
+              </Pressable>
+            </View>
           ) : null}
           <ActionButton
             disabled={
@@ -261,16 +289,30 @@ export function AuthScreen({ locale, initialMode = "login", onAuthenticated, onC
             value={email}
           />
           {mode === "login" || mode === "register" ? (
-            <TextInput
-              autoCapitalize="none"
-              autoComplete={mode === "register" ? "new-password" : "password"}
-              onChangeText={setPassword}
-              placeholder={copy.password}
-              placeholderTextColor="#72796b"
-              secureTextEntry
-              style={styles.input}
-              value={password}
-            />
+            <View style={styles.passwordRow}>
+              <TextInput
+                autoCapitalize="none"
+                autoComplete={mode === "register" ? "new-password" : "password"}
+                onChangeText={setPassword}
+                placeholder={copy.password}
+                placeholderTextColor="#9CA3AF"
+                secureTextEntry={!passwordVisible}
+                style={[styles.input, styles.passwordInput]}
+                value={password}
+              />
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={passwordVisible ? copy.hidePassword : copy.showPassword}
+                onPress={() => setPasswordVisible((visible) => !visible)}
+                style={styles.visibilityButton}
+              >
+                <MaterialCommunityIcons
+                  name={passwordVisible ? "eye-off-outline" : "eye-outline"}
+                  size={21}
+                  color="#9CA3AF"
+                />
+              </Pressable>
+            </View>
           ) : null}
           {mode === "register" && (
             <Pressable
@@ -355,7 +397,8 @@ export function AuthScreen({ locale, initialMode = "login", onAuthenticated, onC
         </Text>
       ) : null}
       {error ? <Text accessibilityLiveRegion="polite" style={styles.error}>{error}</Text> : null}
-    </ScrollView>
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -369,70 +412,74 @@ function ActionButton({
   onPress: () => void;
 }) {
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ disabled }}
-      disabled={disabled}
+    <PrimaryButton
+      label={label}
       onPress={onPress}
-      style={[styles.submit, disabled && styles.submitDisabled]}
-    >
-      <Text style={styles.submitText}>{label}</Text>
-    </Pressable>
+      disabled={disabled}
+      accentOverride="#A78BFA"
+      style={styles.submit}
+    />
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flexGrow: 1, backgroundColor: "#11140f", padding: 22, paddingTop: 58 },
+  keyboardStage: { flex: 1 },
+  scroll: { flex: 1 },
+  screen: { width: "100%", maxWidth: 520, alignSelf: "center", flexGrow: 1, backgroundColor: "transparent", padding: 22, paddingTop: 28, paddingBottom: 40 },
   top: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  wordmark: { color: "#f4f6ed", fontSize: 20, fontWeight: "900", letterSpacing: 3 },
-  close: { color: "#c7f36b", fontSize: 14, fontWeight: "700" },
-  title: { color: "#f4f6ed", fontSize: 30, fontWeight: "800", marginTop: 48, marginBottom: 18 },
-  description: { color: "#aeb4a3", fontSize: 14, lineHeight: 21, marginBottom: 16 },
+  brand: { flexDirection: "row", alignItems: "center", gap: 7 },
+  wordmark: { color: "#FFFFFF", fontSize: 20, fontWeight: "900", letterSpacing: 3 },
+  tagline: { color: "#9CA3AF", fontSize: 10, marginTop: 2 },
+  closeButton: { minHeight: 44, justifyContent: "center", paddingHorizontal: 8 },
+  close: { color: "#A78BFA", fontSize: 14, fontWeight: "700" },
+  title: { color: "#FFFFFF", fontSize: 30, fontWeight: "800", marginTop: 42, marginBottom: 18 },
+  description: { color: "#9CA3AF", fontSize: 14, lineHeight: 21, marginBottom: 16 },
   input: {
-    backgroundColor: "#1d211a",
-    borderColor: "#343a2f",
+    minHeight: 48,
+    backgroundColor: "#141D29",
+    borderColor: "#344153",
     borderWidth: 1,
     borderRadius: 13,
-    color: "#f4f6ed",
+    color: "#FFFFFF",
     fontSize: 15,
     paddingHorizontal: 15,
-    paddingVertical: 14,
+    paddingVertical: 12,
     marginBottom: 11,
   },
-  ageRow: { flexDirection: "row", alignItems: "center", gap: 11, marginVertical: 9 },
+  passwordRow: { flexDirection: "row", alignItems: "center", marginBottom: 11 },
+  passwordInput: { flex: 1, marginBottom: 0, borderTopRightRadius: 0, borderBottomRightRadius: 0 },
+  visibilityButton: { minWidth: 48, minHeight: 48, alignItems: "center", justifyContent: "center", backgroundColor: "#141D29", borderColor: "#344153", borderWidth: 1, borderLeftWidth: 0, borderTopRightRadius: 13, borderBottomRightRadius: 13, marginBottom: 0 },
+  ageRow: { minHeight: 44, flexDirection: "row", alignItems: "center", gap: 11, marginVertical: 9 },
   checkbox: {
     width: 22,
     height: 22,
     borderWidth: 1,
-    borderColor: "#616958",
+    borderColor: "#64748B",
     borderRadius: 6,
     alignItems: "center",
     justifyContent: "center",
   },
-  checkboxChecked: { backgroundColor: "#c7f36b", borderColor: "#c7f36b" },
-  checkmark: { color: "#151a10", fontSize: 15, fontWeight: "900" },
-  ageText: { flex: 1, color: "#c1c7b8", fontSize: 13, lineHeight: 19 },
+  checkboxChecked: { backgroundColor: "#A78BFA", borderColor: "#A78BFA" },
+  checkmark: { color: "#080D16", fontSize: 15, fontWeight: "900" },
+  ageText: { flex: 1, color: "#D1D5DB", fontSize: 13, lineHeight: 19 },
   submit: {
-    backgroundColor: "#c7f36b",
-    alignItems: "center",
+    minHeight: 48,
     borderRadius: 13,
     paddingVertical: 15,
     marginTop: 14,
   },
-  submitDisabled: { opacity: 0.55 },
-  submitText: { color: "#151a10", fontSize: 15, fontWeight: "800" },
-  switchMode: { alignItems: "center", paddingVertical: 20 },
-  switchText: { color: "#c7f36b", fontSize: 13, fontWeight: "700" },
+  switchMode: { minHeight: 48, alignItems: "center", justifyContent: "center", paddingVertical: 12 },
+  switchText: { color: "#A78BFA", fontSize: 13, fontWeight: "700" },
   devCode: {
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: "#52663a",
-    backgroundColor: "#20291a",
+    borderColor: "#51407A",
+    backgroundColor: "#211B39",
     padding: 13,
     marginBottom: 13,
   },
-  devLabel: { color: "#aeb4a3", fontSize: 11 },
-  devValue: { color: "#c7f36b", fontSize: 22, fontWeight: "800", letterSpacing: 4, marginTop: 5 },
-  error: { color: "#ff9d8e", fontSize: 13, lineHeight: 19, marginTop: 15 },
-  success: { color: "#c7f36b", fontSize: 13, lineHeight: 19, marginTop: 15 },
+  devLabel: { color: "#9CA3AF", fontSize: 11 },
+  devValue: { color: "#A78BFA", fontSize: 22, fontWeight: "800", letterSpacing: 4, marginTop: 5 },
+  error: { color: "#FCA5A5", fontSize: 13, lineHeight: 19, marginTop: 15 },
+  success: { color: "#4ADE80", fontSize: 13, lineHeight: 19, marginTop: 15 },
 });

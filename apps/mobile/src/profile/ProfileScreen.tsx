@@ -6,7 +6,6 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from "react-native";
 import { getCopy, type Locale } from "@ekipa/i18n";
@@ -43,6 +42,8 @@ import {
   updateMyActivities,
   updateMyProfile,
 } from "../api";
+import { Avatar, PrimaryButton, ThemedInput as TextInput } from "../theme/components";
+import { AppCard, SportBadge } from "../theme/sportTheme";
 
 type Props = {
   locale: Locale;
@@ -52,6 +53,7 @@ type Props = {
   onMatches: (activitySlugs: string[], friends: SocialUser[]) => void;
   onCasualSquads: (activitySlugs: string[]) => void;
   onOfficialTeams: (activitySlugs: string[]) => void;
+  onActivitiesChange: (activitySlugs: string[]) => void;
   onLocaleChange: (locale: Locale) => void;
 };
 
@@ -67,6 +69,7 @@ export function ProfileScreen({
   onMatches,
   onCasualSquads,
   onOfficialTeams,
+  onActivitiesChange,
   onLocaleChange,
 }: Props) {
   const copy = getCopy(locale);
@@ -113,6 +116,7 @@ export function ProfileScreen({
       setBio(result.bio ?? "");
       setVisibility(result.visibility);
       setSelectedActivities(result.activitySlugs);
+      onActivitiesChange(result.activitySlugs);
       setAvailabilityActivity(result.activitySlugs[0] ?? "");
       onLocaleChange(result.locale);
     } catch (reason) {
@@ -344,6 +348,7 @@ export function ProfileScreen({
       const result = await updateMyActivities(selectedActivities);
       setProfile(result);
       setSelectedActivities(result.activitySlugs);
+      onActivitiesChange(result.activitySlugs);
       if (!result.activitySlugs.includes(availabilityActivity)) {
         setAvailabilityActivity(result.activitySlugs[0] ?? "");
       }
@@ -379,7 +384,7 @@ export function ProfileScreen({
   if (loading) {
     return (
       <View style={styles.centered}>
-        <ActivityIndicator color="#c7f36b" />
+        <ActivityIndicator color="#A78BFA" />
         <Text style={styles.bodyText}>{copy.profileLoading}</Text>
       </View>
     );
@@ -396,7 +401,7 @@ export function ProfileScreen({
   }
 
   return (
-    <ScrollView contentContainerStyle={styles.screen} keyboardShouldPersistTaps="handled">
+    <ScrollView style={styles.scroll} contentContainerStyle={styles.screen} keyboardShouldPersistTaps="handled">
       <View style={styles.top}>
         <Text style={styles.wordmark}>EKIPA</Text>
         <Pressable accessibilityRole="button" disabled={busy} onPress={() => void signOut()}>
@@ -404,6 +409,28 @@ export function ProfileScreen({
         </Pressable>
       </View>
       <Text style={styles.title}>{copy.profileTitle}</Text>
+      <AppCard style={styles.profileHero}>
+        <View style={styles.profileIdentity}>
+          <Avatar name={profile.displayName} size={58} />
+          <View style={styles.profileDetails}>
+            <Text style={styles.profileName}>{profile.displayName}</Text>
+            <Text style={styles.username}>@{profile.username}</Text>
+            {profile.city ? <Text style={styles.username}>{profile.city}</Text> : null}
+          </View>
+          {profile.emailVerified ? <SportBadge sportId="all" label={copy.emailVerified} /> : null}
+        </View>
+        <View style={styles.optionRow}>
+          {activities
+            .filter((activity) => profile.activitySlugs.includes(activity.slug))
+            .map((activity) => (
+              <SportBadge
+                key={activity.slug}
+                sportId={activity.slug}
+                label={activity.name}
+              />
+            ))}
+        </View>
+      </AppCard>
       <Pressable accessibilityRole="button" onPress={() => onSearch(friends)} style={styles.searchLink}>
         <Text style={styles.searchLinkText}>{copy.explorePlayers}</Text>
       </Pressable>
@@ -428,11 +455,6 @@ export function ProfileScreen({
       >
         <Text style={styles.searchLinkText}>{copy.officialTeamsTitle}</Text>
       </Pressable>
-      <View style={styles.identity}>
-        <Text style={styles.username}>@{profile.username}</Text>
-        {profile.emailVerified && <Text style={styles.verified}>{copy.emailVerified}</Text>}
-      </View>
-
       <TextInput
         onChangeText={setDisplayName}
         placeholder={copy.displayName}
@@ -600,7 +622,7 @@ export function ProfileScreen({
           />
         </>
       )}
-      {availabilityLoading ? <ActivityIndicator color="#c7f36b" /> : null}
+      {availabilityLoading ? <ActivityIndicator color="#A78BFA" /> : null}
       {!availabilityLoading && availabilityPosts.length === 0
         ? <Text style={styles.bodyText}>{copy.noAvailabilityPosts}</Text>
         : null}
@@ -767,7 +789,7 @@ export function ProfileScreen({
 
       <Text style={styles.label}>{copy.friendsTitle}</Text>
       {socialLoading ? (
-        <ActivityIndicator color="#c7f36b" />
+        <ActivityIndicator color="#A78BFA" />
       ) : (
         <>
           <Text style={styles.subheading}>{copy.friendRequests}</Text>
@@ -905,73 +927,75 @@ function ActionButton({
   secondary?: boolean;
 }) {
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ disabled }}
-      disabled={disabled}
+    <PrimaryButton
+      label={label}
       onPress={onPress}
-      style={[styles.submit, secondary && styles.secondarySubmit, disabled && styles.disabled]}
-    >
-      <Text style={[styles.submitText, secondary && styles.secondaryText]}>{label}</Text>
-    </Pressable>
+      disabled={disabled}
+      secondary={secondary}
+      accentOverride="#A78BFA"
+      style={styles.submit}
+    />
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flexGrow: 1, backgroundColor: "#11140f", padding: 22, paddingTop: 58, paddingBottom: 40 },
-  centered: { flex: 1, backgroundColor: "#11140f", alignItems: "center", justifyContent: "center", padding: 24, gap: 12 },
+  scroll: { flex: 1 },
+  screen: { width: "100%", maxWidth: 760, alignSelf: "center", flexGrow: 1, backgroundColor: "transparent", paddingHorizontal: 20, paddingTop: 26, paddingBottom: 40 },
+  centered: { flex: 1, backgroundColor: "transparent", alignItems: "center", justifyContent: "center", padding: 24, gap: 12 },
   top: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  wordmark: { color: "#f4f6ed", fontSize: 20, fontWeight: "900", letterSpacing: 3 },
-  signOut: { color: "#c7f36b", fontSize: 13, fontWeight: "700" },
-  title: { color: "#f4f6ed", fontSize: 30, fontWeight: "800", marginTop: 38 },
-  searchLink: { alignSelf: "flex-start", marginTop: 9, paddingVertical: 6 },
-  searchLinkText: { color: "#c7f36b", fontSize: 13, fontWeight: "700" },
+  wordmark: { color: "#FFFFFF", fontSize: 20, fontWeight: "900", letterSpacing: 3 },
+  signOut: { color: "#A78BFA", fontSize: 13, fontWeight: "700" },
+  title: { color: "#FFFFFF", fontSize: 30, fontWeight: "800", marginTop: 25, marginBottom: 14 },
+  profileHero: { gap: 15, marginBottom: 10 },
+  profileIdentity: { flexDirection: "row", alignItems: "center", gap: 13 },
+  profileDetails: { flex: 1 },
+  profileName: { color: "#FFFFFF", fontSize: 18, fontWeight: "800" },
+  searchLink: { alignSelf: "flex-start", marginTop: 9, paddingVertical: 6, minHeight: 40, justifyContent: "center" },
+  searchLinkText: { color: "#A78BFA", fontSize: 13, fontWeight: "700" },
   identity: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: 8, marginBottom: 24 },
-  username: { color: "#9da592", fontSize: 14 },
-  verified: { color: "#c7f36b", fontSize: 11, fontWeight: "700" },
+  username: { color: "#9CA3AF", fontSize: 13 },
+  verified: { color: "#4ADE80", fontSize: 11, fontWeight: "700" },
   input: {
-    backgroundColor: "#1d211a",
-    borderColor: "#343a2f",
+    minHeight: 48,
+    backgroundColor: "#141D29",
+    borderColor: "#344153",
     borderWidth: 1,
     borderRadius: 13,
-    color: "#f4f6ed",
+    color: "#FFFFFF",
     fontSize: 15,
     paddingHorizontal: 15,
-    paddingVertical: 13,
+    paddingVertical: 12,
     marginBottom: 10,
   },
   bio: { minHeight: 88, textAlignVertical: "top" },
-  label: { color: "#dce1d4", fontSize: 14, fontWeight: "700", marginTop: 21, marginBottom: 11 },
-  subheading: { color: "#c7f36b", fontSize: 13, fontWeight: "700", marginTop: 14, marginBottom: 8 },
-  socialCard: { backgroundColor: "#1d211a", borderColor: "#343a2f", borderWidth: 1, borderRadius: 13, padding: 13, marginBottom: 9, gap: 10 },
+  label: { color: "#D1D5DB", fontSize: 14, fontWeight: "700", marginTop: 21, marginBottom: 11 },
+  subheading: { color: "#A78BFA", fontSize: 13, fontWeight: "700", marginTop: 14, marginBottom: 8 },
+  socialCard: { backgroundColor: "#141D29", borderColor: "#283445", borderWidth: 1, borderRadius: 14, padding: 13, marginBottom: 9, gap: 10 },
   socialIdentity: { gap: 3 },
-  socialName: { color: "#f4f6ed", fontSize: 14, fontWeight: "700" },
-  socialUsername: { color: "#9da592", fontSize: 12 },
+  socialName: { color: "#FFFFFF", fontSize: 14, fontWeight: "700" },
+  socialUsername: { color: "#9CA3AF", fontSize: 12 },
   optionRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   rankList: { gap: 8 },
   rankRow: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    backgroundColor: "#1d211a",
-    borderColor: "#343a2f",
+    backgroundColor: "#141D29",
+    borderColor: "#344153",
     borderWidth: 1,
     borderRadius: 12,
     paddingHorizontal: 13,
     paddingVertical: 11,
   },
-  rankActivity: { color: "#dce1d4", fontSize: 13, fontWeight: "600" },
-  rankValue: { color: "#c7f36b", fontSize: 13, fontWeight: "700" },
-  option: { backgroundColor: "#242820", borderColor: "#343a2f", borderWidth: 1, borderRadius: 999, paddingHorizontal: 13, paddingVertical: 9 },
-  optionSelected: { backgroundColor: "#c7f36b", borderColor: "#c7f36b" },
-  optionText: { color: "#c1c7b8", fontSize: 12, fontWeight: "600" },
-  optionTextSelected: { color: "#151a10" },
-  submit: { backgroundColor: "#c7f36b", alignItems: "center", borderRadius: 13, paddingVertical: 15, marginTop: 16 },
-  secondarySubmit: { backgroundColor: "transparent", borderWidth: 1, borderColor: "#41483a" },
+  rankActivity: { color: "#D1D5DB", fontSize: 13, fontWeight: "600" },
+  rankValue: { color: "#FACC15", fontSize: 13, fontWeight: "700" },
+  option: { minHeight: 40, justifyContent: "center", backgroundColor: "#141D29", borderColor: "#344153", borderWidth: 1, borderRadius: 999, paddingHorizontal: 13, paddingVertical: 9 },
+  optionSelected: { backgroundColor: "#A78BFA", borderColor: "#A78BFA" },
+  optionText: { color: "#D1D5DB", fontSize: 12, fontWeight: "600" },
+  optionTextSelected: { color: "#080D16" },
+  submit: { marginTop: 16 },
   disabled: { opacity: 0.55 },
-  submitText: { color: "#151a10", fontSize: 14, fontWeight: "800" },
-  secondaryText: { color: "#dce1d4" },
-  success: { color: "#c7f36b", fontSize: 13, marginTop: 14 },
-  error: { color: "#ff9d8e", fontSize: 13, marginTop: 14 },
-  bodyText: { color: "#aeb4a3", fontSize: 14, textAlign: "center" },
+  success: { color: "#4ADE80", fontSize: 13, marginTop: 14 },
+  error: { color: "#FCA5A5", fontSize: 13, marginTop: 14 },
+  bodyText: { color: "#9CA3AF", fontSize: 14, textAlign: "center" },
 });

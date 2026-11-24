@@ -6,7 +6,6 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from "react-native";
 import { getCopy, type Locale } from "@ekipa/i18n";
@@ -27,6 +26,8 @@ import {
   submitCasualMatchResult,
   waitlistForMatch,
 } from "../api";
+import { PrimaryButton, ThemedInput as TextInput } from "../theme/components";
+import { SportSelector, useSportTheme } from "../theme/sportTheme";
 
 type Props = {
   locale: Locale;
@@ -52,6 +53,7 @@ export function MatchScreen({
   onSessionExpired,
 }: Props) {
   const copy = getCopy(locale);
+  const { activeSportId, activeTheme, setActiveSport } = useSportTheme();
   const [activitySlug, setActivitySlug] = useState(selectedActivitySlugs[0] ?? "");
   const [filterActivitySlug, setFilterActivitySlug] = useState("");
   const [title, setTitle] = useState("");
@@ -97,7 +99,10 @@ export function MatchScreen({
   }
 
   useEffect(() => {
-    void loadMatches(initialQuery ?? "");
+    void loadMatches();
+  }, [filterActivitySlug]);
+
+  useEffect(() => {
     void loadInvitations();
   }, []);
 
@@ -182,9 +187,26 @@ export function MatchScreen({
     selectedActivitySlugs.includes(activity.slug),
   );
 
+  useEffect(() => {
+    if (activeSportId === "all") {
+      setFilterActivitySlug("");
+      return;
+    }
+    if (selectedActivitySlugs.includes(activeSportId)) {
+      setActivitySlug(activeSportId);
+      setFilterActivitySlug(activeSportId);
+    }
+  }, [activeSportId, selectedActivitySlugs]);
+
+  function selectSport(sportId: string) {
+    setActiveSport(sportId);
+    setFilterActivitySlug(sportId === "all" ? "" : sportId);
+    if (selectedActivitySlugs.includes(sportId)) setActivitySlug(sportId);
+  }
+
   return (
     <View style={styles.screen}>
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <ScrollView style={styles.scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <View style={styles.top}>
           <Text style={styles.wordmark}>EKIPA</Text>
           <Pressable accessibilityRole="button" onPress={onClose}>
@@ -193,6 +215,12 @@ export function MatchScreen({
         </View>
         <Text style={styles.title}>{copy.matchesTitle}</Text>
         <Text style={styles.description}>{copy.matchesDescription}</Text>
+        <SportSelector
+          activities={selectedActivities}
+          selectedSportId={activeSportId}
+          allLabel={copy.allActivities}
+          onSelect={selectSport}
+        />
 
         {invitations.length > 0 ? (
           <View style={styles.card}>
@@ -256,7 +284,10 @@ export function MatchScreen({
                     key={activity.slug}
                     label={activity.name}
                     selected={activitySlug === activity.slug}
-                    onPress={() => setActivitySlug(activity.slug)}
+                    onPress={() => {
+                      setActivitySlug(activity.slug);
+                      setActiveSport(activity.slug);
+                    }}
                   />
                 ))}
               </View>
@@ -306,9 +337,13 @@ export function MatchScreen({
                 accessibilityState={{ disabled: busy || title.trim().length < 3 }}
                 disabled={busy || title.trim().length < 3 || !activitySlug}
                 onPress={() => void publishMatch()}
-                style={[styles.primaryButton, (busy || title.trim().length < 3) && styles.disabled]}
+                style={[
+                  styles.primaryButton,
+                  { backgroundColor: activeTheme.accent },
+                  (busy || title.trim().length < 3) && styles.disabled,
+                ]}
               >
-                {busy ? <ActivityIndicator color="#151a10" /> : (
+              {busy ? <ActivityIndicator color="#080D16" /> : (
                   <Text style={styles.primaryButtonText}>{copy.createMatch}</Text>
                 )}
               </Pressable>
@@ -321,22 +356,6 @@ export function MatchScreen({
           <Pressable accessibilityRole="button" disabled={loading} onPress={() => void loadMatches()}>
             <Text style={styles.refresh}>{copy.retry}</Text>
           </Pressable>
-        </View>
-        <Text style={styles.label}>{copy.filterByActivity}</Text>
-        <View style={styles.chips}>
-          <Chip
-            label={copy.allActivities}
-            selected={!filterActivitySlug}
-            onPress={() => setFilterActivitySlug("")}
-          />
-          {selectedActivities.map((activity) => (
-            <Chip
-              key={activity.slug}
-              label={activity.name}
-              selected={filterActivitySlug === activity.slug}
-              onPress={() => setFilterActivitySlug(activity.slug)}
-            />
-          ))}
         </View>
         <TextInput
           accessibilityLabel={copy.matchSearch}
@@ -362,7 +381,7 @@ export function MatchScreen({
         {error ? <Text accessibilityLiveRegion="polite" style={styles.error}>{error}</Text> : null}
         {notice ? <Text accessibilityLiveRegion="polite" style={styles.notice}>{notice}</Text> : null}
         {loading ? (
-          <ActivityIndicator color="#c7f36b" style={styles.loader} />
+          <ActivityIndicator color={activeTheme.accent} style={styles.loader} />
         ) : matches.length === 0 ? (
           <Text style={styles.empty}>{copy.matchNoResults}</Text>
         ) : (
@@ -528,12 +547,16 @@ function Chip({
   selected: boolean;
   onPress: () => void;
 }) {
+  const { activeTheme } = useSportTheme();
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityState={{ selected }}
       onPress={onPress}
-      style={[styles.chip, selected && styles.chipSelected]}
+      style={[
+        styles.chip,
+        selected && { backgroundColor: activeTheme.accent, borderColor: activeTheme.accent },
+      ]}
     >
       <Text style={[styles.chipText, selected && styles.chipTextSelected]}>{label}</Text>
     </Pressable>
@@ -553,58 +576,52 @@ function ActionButton({
   onPress: () => void;
   destructive?: boolean;
 }) {
-  const isDisabled = busy || disabled;
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ disabled: isDisabled }}
-      disabled={isDisabled}
+    <PrimaryButton
+      label={label}
       onPress={onPress}
-      style={[styles.actionButton, destructive && styles.destructiveButton, isDisabled && styles.disabled]}
-    >
-      {busy ? <ActivityIndicator color="#c7f36b" /> : (
-        <Text style={styles.actionButtonText}>{label}</Text>
-      )}
-    </Pressable>
+      loading={busy}
+      disabled={disabled}
+      destructive={destructive}
+      style={styles.actionButton}
+    />
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: "#11140f" },
-  content: { padding: 22, paddingTop: 58, paddingBottom: 36 },
+  screen: { flex: 1, backgroundColor: "transparent" },
+  scroll: { flex: 1 },
+  content: { width: "100%", maxWidth: 760, alignSelf: "center", padding: 20, paddingTop: 24, paddingBottom: 36 },
   top: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  wordmark: { color: "#f4f6ed", fontSize: 20, fontWeight: "900", letterSpacing: 3 },
-  close: { color: "#c7f36b", fontSize: 14, fontWeight: "700" },
-  title: { color: "#f4f6ed", fontSize: 30, fontWeight: "800", marginTop: 34 },
-  description: { color: "#aeb4a3", fontSize: 14, lineHeight: 21, marginTop: 9, marginBottom: 18 },
-  sectionTitle: { color: "#f4f6ed", fontSize: 18, fontWeight: "800" },
-  card: { backgroundColor: "#1d211a", borderColor: "#2b3125", borderWidth: 1, borderRadius: 16, padding: 16, marginTop: 12 },
+  wordmark: { color: "#FFFFFF", fontSize: 20, fontWeight: "900", letterSpacing: 3 },
+  close: { color: "#A78BFA", fontSize: 14, fontWeight: "700", minHeight: 40, textAlignVertical: "center" },
+  title: { color: "#FFFFFF", fontSize: 30, fontWeight: "800", marginTop: 24 },
+  description: { color: "#9CA3AF", fontSize: 14, lineHeight: 21, marginTop: 9, marginBottom: 10 },
+  sectionTitle: { color: "#FFFFFF", fontSize: 18, fontWeight: "800" },
+  card: { backgroundColor: "#141D29", borderColor: "#283445", borderWidth: 1, borderRadius: 18, padding: 16, marginTop: 12 },
   invitation: { gap: 8, marginTop: 8 },
-  label: { color: "#aeb4a3", fontSize: 12, fontWeight: "700", marginTop: 14 },
+  label: { color: "#9CA3AF", fontSize: 12, fontWeight: "700", marginTop: 14 },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 10 },
-  chip: { borderWidth: 1, borderColor: "#41483a", borderRadius: 999, paddingHorizontal: 12, paddingVertical: 8 },
-  chipSelected: { backgroundColor: "#c7f36b", borderColor: "#c7f36b" },
-  chipText: { color: "#c1c7b8", fontSize: 12, fontWeight: "700" },
-  chipTextSelected: { color: "#151a10" },
-  input: { backgroundColor: "#171b14", borderColor: "#343a2f", borderWidth: 1, borderRadius: 12, color: "#f4f6ed", fontSize: 14, paddingHorizontal: 13, paddingVertical: 12, marginTop: 12 },
+  chip: { minHeight: 40, justifyContent: "center", borderWidth: 1, borderColor: "#344153", backgroundColor: "#141D29", borderRadius: 999, paddingHorizontal: 12, paddingVertical: 8 },
+  chipText: { color: "#D1D5DB", fontSize: 12, fontWeight: "700" },
+  chipTextSelected: { color: "#080D16" },
+  input: { minHeight: 48, backgroundColor: "#141D29", borderColor: "#344153", borderWidth: 1, borderRadius: 12, color: "#FFFFFF", fontSize: 14, paddingHorizontal: 13, paddingVertical: 12, marginTop: 12 },
   multiline: { minHeight: 70, textAlignVertical: "top" },
-  primaryButton: { backgroundColor: "#c7f36b", alignItems: "center", borderRadius: 12, paddingVertical: 13, marginTop: 18 },
-  primaryButtonText: { color: "#151a10", fontSize: 14, fontWeight: "800" },
-  secondaryButton: { backgroundColor: "#2d3820", alignItems: "center", borderRadius: 12, paddingVertical: 12, marginTop: 9 },
-  secondaryButtonText: { color: "#c7f36b", fontSize: 13, fontWeight: "800" },
+  primaryButton: { minHeight: 48, backgroundColor: "#A78BFA", alignItems: "center", justifyContent: "center", borderRadius: 12, paddingVertical: 13, marginTop: 18 },
+  primaryButtonText: { color: "#080D16", fontSize: 14, fontWeight: "800" },
+  secondaryButton: { minHeight: 46, backgroundColor: "#141D29", borderColor: "#344153", borderWidth: 1, alignItems: "center", justifyContent: "center", borderRadius: 12, paddingVertical: 12, marginTop: 9 },
+  secondaryButtonText: { color: "#D1D5DB", fontSize: 13, fontWeight: "800" },
   disabled: { opacity: 0.55 },
   listHeading: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: 28 },
-  refresh: { color: "#c7f36b", fontSize: 12, fontWeight: "700" },
+  refresh: { color: "#A78BFA", fontSize: 12, fontWeight: "700", minHeight: 40, textAlignVertical: "center" },
   loader: { marginTop: 24 },
-  empty: { color: "#aeb4a3", fontSize: 14, marginTop: 24, textAlign: "center" },
+  empty: { color: "#9CA3AF", fontSize: 14, marginTop: 24, textAlign: "center" },
   results: { marginTop: 12 },
   matchHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  matchStatus: { color: "#c7f36b", fontSize: 11, fontWeight: "800", textTransform: "uppercase" },
-  matchTitle: { color: "#f4f6ed", fontSize: 17, fontWeight: "800", marginTop: 11 },
-  details: { color: "#aeb4a3", fontSize: 13, lineHeight: 19, marginTop: 7 },
-  actionButton: { alignSelf: "flex-start", backgroundColor: "#2d3820", borderRadius: 10, paddingHorizontal: 13, paddingVertical: 10, marginTop: 14, minWidth: 100, alignItems: "center" },
-  destructiveButton: { backgroundColor: "#482722" },
-  actionButtonText: { color: "#c7f36b", fontSize: 12, fontWeight: "800" },
-  error: { color: "#ff9d8e", fontSize: 13, lineHeight: 19, marginTop: 14 },
-  notice: { color: "#c7f36b", fontSize: 13, lineHeight: 19, marginTop: 14 },
+  matchStatus: { color: "#4ADE80", fontSize: 11, fontWeight: "800", textTransform: "uppercase" },
+  matchTitle: { color: "#FFFFFF", fontSize: 17, fontWeight: "800", marginTop: 11 },
+  details: { color: "#9CA3AF", fontSize: 13, lineHeight: 19, marginTop: 7 },
+  actionButton: { alignSelf: "flex-start", marginTop: 14, minWidth: 100 },
+  error: { color: "#FCA5A5", fontSize: 13, lineHeight: 19, marginTop: 14 },
+  notice: { color: "#4ADE80", fontSize: 13, lineHeight: 19, marginTop: 14 },
 });
