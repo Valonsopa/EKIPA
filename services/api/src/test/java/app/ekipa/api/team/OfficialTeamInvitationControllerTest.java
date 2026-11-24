@@ -40,8 +40,10 @@ class OfficialTeamInvitationControllerTest {
     void ownerCanInviteAndInviteeCanAcceptOnce() throws Exception {
         TestUser owner = verifiedUser("owner");
         TestUser invitee = verifiedUser("invitee");
+        TestUser newMember = verifiedUser("new_member");
         selectFootball(owner);
         selectFootball(invitee);
+        selectFootball(newMember);
         jdbcTemplate.update("""
                 INSERT INTO team_creator_licenses (id, user_id, activity_slug, granted_at)
                 VALUES (?, ?, ?, ?)
@@ -87,6 +89,36 @@ class OfficialTeamInvitationControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"role\":\"captain\"}"))
                 .andExpect(status().isNoContent());
+        mockMvc.perform(get("/v1/teams")
+                        .param("activity", ACTIVITY)
+                        .header("Authorization", bearer(invitee.tokens())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].viewerStatus").value("CAPTAIN"));
+        MvcResult captainInvite = mockMvc.perform(post("/v1/teams/{id}/invitations", teamId)
+                        .header("Authorization", bearer(invitee.tokens()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new OfficialTeamInviteRequest(
+                                newMember.registration().userId()))))
+                .andExpect(status().isCreated())
+                .andReturn();
+        UUID newInvitationId = UUID.fromString(objectMapper.readTree(
+                captainInvite.getResponse().getContentAsString()).get("id").asText());
+        mockMvc.perform(post("/v1/teams/invitations/{id}/accept", newInvitationId)
+                        .header("Authorization", bearer(newMember.tokens())))
+                .andExpect(status().isNoContent());
+        mockMvc.perform(post("/v1/teams/{teamId}/members/{memberId}/role", teamId, newMember.registration().userId())
+                        .header("Authorization", bearer(invitee.tokens()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"role\":\"captain\"}"))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete(
+                        "/v1/teams/{teamId}/members/{memberId}", teamId, newMember.registration().userId())
+                        .header("Authorization", bearer(invitee.tokens())))
+                .andExpect(status().isNoContent());
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete(
+                        "/v1/teams/{teamId}/members/{memberId}", teamId, owner.registration().userId())
+                        .header("Authorization", bearer(invitee.tokens())))
+                .andExpect(status().isNotFound());
         mockMvc.perform(post("/v1/teams/{teamId}/members/{memberId}/role", teamId, owner.registration().userId())
                         .header("Authorization", bearer(invitee.tokens()))
                         .contentType(MediaType.APPLICATION_JSON)
@@ -101,6 +133,64 @@ class OfficialTeamInvitationControllerTest {
         mockMvc.perform(post("/v1/teams/invitations/{id}/accept", invitationId)
                         .header("Authorization", bearer(invitee.tokens())))
                 .andExpect(status().isConflict());
+    }
+
+    @Test
+    void ownerCanRemoveCaptainAndNonMembersCannotInvite() throws Exception {
+        TestUser owner = verifiedUser("remove_owner");
+        TestUser captain = verifiedUser("remove_captain");
+        TestUser outsider = verifiedUser("remove_outsider");
+        selectFootball(owner);
+        selectFootball(captain);
+        selectFootball(outsider);
+        jdbcTemplate.update("""
+                INSERT INTO team_creator_licenses (id, user_id, activity_slug, granted_at)
+                VALUES (?, ?, ?, ?)
+                """, UUID.randomUUID(), owner.registration().userId(), ACTIVITY, Instant.now());
+        MvcResult team = mockMvc.perform(post("/v1/teams")
+                        .header("Authorization", bearer(owner.tokens()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"activitySlug":"football","name":"Remove %s"}
+                                """.formatted(UUID.randomUUID())))
+                .andExpect(status().isCreated()).andReturn();
+        UUID teamId = UUID.fromString(objectMapper.readTree(
+                team.getResponse().getContentAsString()).get("id").asText());
+        MvcResult invite = mockMvc.perform(post("/v1/teams/{id}/invitations", teamId)
+                        .header("Authorization", bearer(owner.tokens()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new OfficialTeamInviteRequest(
+                                captain.registration().userId()))))
+                .andExpect(status().isCreated()).andReturn();
+        UUID invitationId = UUID.fromString(objectMapper.readTree(
+                invite.getResponse().getContentAsString()).get("id").asText());
+        mockMvc.perform(post("/v1/teams/invitations/{id}/accept", invitationId)
+                        .header("Authorization", bearer(captain.tokens())))
+                .andExpect(status().isNoContent());
+        mockMvc.perform(post("/v1/teams/{id}/members/{memberId}/role", teamId, captain.registration().userId())
+                        .header("Authorization", bearer(owner.tokens()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"role\":\"captain\"}"))
+                .andExpect(status().isNoContent());
+        mockMvc.perform(post("/v1/teams/{id}/members/{memberId}/role", teamId, owner.registration().userId())
+                        .header("Authorization", bearer(owner.tokens()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"role\":\"member\"}"))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(post("/v1/teams/{id}/invitations", teamId)
+                        .header("Authorization", bearer(outsider.tokens()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new OfficialTeamInviteRequest(
+                                owner.registration().userId()))))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete(
+                        "/v1/teams/{teamId}/members/{memberId}", teamId, captain.registration().userId())
+                        .header("Authorization", bearer(owner.tokens())))
+                .andExpect(status().isNoContent());
+        mockMvc.perform(get("/v1/teams/{id}/members", teamId)
+                        .header("Authorization", bearer(owner.tokens())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(1)));
     }
 
     @Test

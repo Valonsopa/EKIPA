@@ -30,13 +30,27 @@ public class OfficialTeamInvitationService {
         if (inviterId.equals(inviteeId)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cannot invite yourself");
         }
-        String activity = jdbcTemplate.query("""
-                SELECT activity_slug FROM official_teams
-                WHERE id = ? AND owner_user_id = ? AND status IN ('PENDING', 'ACTIVE')
-                """, rs -> rs.next() ? rs.getString(1) : null, teamId, inviterId);
-        if (activity == null) {
+        List<TeamDetails> teams = jdbcTemplate.query("""
+                SELECT t.activity_slug, t.owner_user_id,
+                       m.role AS inviter_role
+                FROM official_teams t
+                LEFT JOIN official_team_memberships m
+                  ON m.team_id = t.id AND m.user_id = ?
+                WHERE t.id = ? AND t.status IN ('PENDING', 'ACTIVE')
+                """, (rs, row) -> new TeamDetails(
+                rs.getString("activity_slug"),
+                rs.getObject("owner_user_id", UUID.class),
+                rs.getString("inviter_role")), inviterId, teamId);
+        if (teams.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Team not found or not managed by user");
         }
+        TeamDetails team = teams.get(0);
+        if (!inviterId.equals(team.ownerId())
+                && !"CAPTAIN".equals(team.inviterRole())
+                && !"OWNER".equals(team.inviterRole())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only team owners and captains can invite");
+        }
+        String activity = team.activitySlug();
         if (!userExists(inviteeId)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found");
         }
@@ -217,4 +231,6 @@ public class OfficialTeamInvitationService {
                 rs.getTimestamp("expires_at").toInstant(), rs.getTimestamp("created_at").toInstant(),
                 rs.getTimestamp("updated_at").toInstant());
     }
+
+    private record TeamDetails(String activitySlug, UUID ownerId, String inviterRole) {}
 }

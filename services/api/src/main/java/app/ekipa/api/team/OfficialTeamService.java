@@ -23,6 +23,9 @@ public class OfficialTeamService {
             (SELECT COUNT(*) FROM official_team_memberships m WHERE m.team_id = t.id) AS member_count,
             CASE WHEN t.owner_user_id = ? THEN 'OWNER'
                  WHEN EXISTS (SELECT 1 FROM official_team_memberships vm
+                              WHERE vm.team_id = t.id AND vm.user_id = ? AND vm.role = 'CAPTAIN')
+                 THEN 'CAPTAIN'
+                 WHEN EXISTS (SELECT 1 FROM official_team_memberships vm
                               WHERE vm.team_id = t.id AND vm.user_id = ?)
                  THEN 'MEMBER' ELSE 'NONE' END AS viewer_status,
             t.created_at
@@ -119,7 +122,7 @@ public class OfficialTeamService {
                          t.created_at DESC, LOWER(t.name)
                 LIMIT 50
                 """.formatted(COLUMNS), this::map,
-                viewerId, viewerId, normalizedLocale,
+                viewerId, viewerId, viewerId, normalizedLocale,
                 viewerId, viewerId, viewerId,
                 viewerId, viewerId,
                 activity, activity,
@@ -148,14 +151,44 @@ public class OfficialTeamService {
                 SET role = ?
                 WHERE team_id = ?
                   AND user_id = ?
+                  AND user_id <> ?
                   AND EXISTS (
                       SELECT 1 FROM official_teams
                       WHERE id = ? AND owner_user_id = ? AND status IN ('PENDING', 'ACTIVE')
                   )
-                """, role, teamId, memberId, teamId, ownerId);
+                """, role, teamId, memberId, ownerId, teamId, ownerId);
         if (updated == 0) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Team member not found");
         }
+    }
+
+    @Transactional
+    public void removeMember(UUID managerId, UUID teamId, UUID memberId) {
+        int removed = jdbcTemplate.update("""
+                DELETE FROM official_team_memberships
+                WHERE team_id = ? AND user_id = ? AND user_id <> ?
+                  AND EXISTS (
+                      SELECT 1
+                      FROM official_teams t
+                      JOIN official_team_memberships manager
+                        ON manager.team_id = t.id AND manager.user_id = ?
+                      JOIN official_team_memberships target
+                        ON target.team_id = t.id AND target.user_id = ?
+                      WHERE t.id = ? AND t.status IN ('PENDING', 'ACTIVE')
+                        AND (
+                            (manager.role = 'OWNER' AND target.role IN ('CAPTAIN', 'MEMBER'))
+                            OR (manager.role = 'CAPTAIN' AND target.role = 'MEMBER')
+                        )
+                  )
+                """, teamId, memberId, managerId, managerId, memberId, teamId);
+        if (removed == 0) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Team member not found");
+        }
+        jdbcTemplate.update("""
+                UPDATE official_team_invitations
+                SET status = 'CANCELLED', updated_at = ?
+                WHERE team_id = ? AND invitee_user_id = ? AND status = 'PENDING'
+                """, Timestamp.from(clock.instant()), teamId, memberId);
     }
 
     @Transactional
@@ -235,7 +268,7 @@ public class OfficialTeamService {
                        OR (b.blocker_user_id = t.owner_user_id AND b.blocked_user_id = ?)
                 )
                 """.formatted(COLUMNS), this::map,
-                viewerId, viewerId, locale, teamId,
+                viewerId, viewerId, viewerId, locale, teamId,
                 viewerId, viewerId, viewerId, viewerId, viewerId);
         return rows.stream().findFirst().orElseThrow(
                 () -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Official team not found"));

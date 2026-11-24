@@ -194,7 +194,7 @@ export type OfficialTeam = {
   description: string | null;
   status: "PENDING" | "ACTIVE" | "ARCHIVED";
   memberCount: number;
-  viewerStatus: "OWNER" | "MEMBER" | "NONE";
+  viewerStatus: "OWNER" | "CAPTAIN" | "MEMBER" | "NONE";
   createdAt: string;
 };
 
@@ -676,6 +676,13 @@ export async function cancelOfficialTeamInvitation(invitationId: string): Promis
 export async function listOfficialTeamMembers(teamId: string): Promise<OfficialTeamMember[]> {
   return authorizedRequest<OfficialTeamMember[]>(
     `/v1/teams/${encodeURIComponent(teamId)}/members`,
+  );
+}
+
+export async function removeOfficialTeamMember(teamId: string, memberId: string): Promise<void> {
+  await authorizedRequest<void>(
+    `/v1/teams/${encodeURIComponent(teamId)}/members/${encodeURIComponent(memberId)}`,
+    { method: "DELETE" },
   );
 }
 

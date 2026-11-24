@@ -9,6 +9,7 @@ import {
   listOfficialTeamInvitations,
   listOfficialTeamMembers,
   respondToOfficialTeamInvitation,
+  removeOfficialTeamMember,
   SessionExpiredError,
   type Activity,
   type OfficialTeam,
@@ -127,6 +128,23 @@ export function OfficialTeamScreen({ locale, activities, selectedActivitySlugs, 
     }
   }
 
+  async function removeMember(team: OfficialTeam, member: OfficialTeamMember) {
+    setBusy(true);
+    try {
+      await removeOfficialTeamMember(team.id, member.userId);
+      setRoster((current) => ({
+        ...current,
+        [team.id]: current[team.id]?.filter((rosterMember) => rosterMember.userId !== member.userId) ?? [],
+      }));
+      await load();
+    } catch (caught) {
+      if (caught instanceof SessionExpiredError) onSessionExpired();
+      else setError(copy.officialTeamError);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <ScrollView contentContainerStyle={styles.screen} keyboardShouldPersistTaps="handled">
       <View style={styles.top}>
@@ -155,10 +173,18 @@ export function OfficialTeamScreen({ locale, activities, selectedActivitySlugs, 
           <Text style={styles.teamName}>{team.name}</Text>
           <Text style={styles.meta}>{team.activityName} · {team.memberCount} · {team.status}</Text>
           {team.viewerStatus === "OWNER" ? <Pressable disabled={busy} onPress={() => void archive(team)}><Text style={styles.action}>{copy.officialTeamArchive}</Text></Pressable> : null}
-          {team.viewerStatus === "OWNER" ? <Pressable disabled={busy} onPress={() => void invite(team)}><Text style={styles.action}>{copy.officialTeamInvite}</Text></Pressable> : null}
+          {team.viewerStatus === "OWNER" || team.viewerStatus === "CAPTAIN" ? <Pressable disabled={busy} onPress={() => void invite(team)}><Text style={styles.action}>{copy.officialTeamInvite}</Text></Pressable> : null}
           <Pressable onPress={() => void showRoster(team)}><Text style={styles.action}>{copy.officialTeamRoster}</Text></Pressable>
           {roster[team.id]?.map((member) => (
-            <Text key={member.userId} style={styles.meta}>@{member.username} · {member.role}</Text>
+            <View key={member.userId} style={styles.activityRow}>
+              <Text style={styles.meta}>@{member.username} · {member.role}</Text>
+              {(team.viewerStatus === "OWNER" && member.role !== "OWNER"
+                || team.viewerStatus === "CAPTAIN" && member.role === "MEMBER") ? (
+                <Pressable disabled={busy} onPress={() => void removeMember(team, member)}>
+                  <Text style={styles.action}>{copy.officialTeamRemoveMember}</Text>
+                </Pressable>
+              ) : null}
+            </View>
           ))}
         </View>
       ))}

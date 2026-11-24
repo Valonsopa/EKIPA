@@ -74,6 +74,16 @@ public class OfficialTeamController {
         teamService.changeRole(principal.userId(), id, memberId, request.role().trim().toUpperCase());
     }
 
+    @DeleteMapping("/{id}/members/{memberId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void removeMember(
+            @AuthenticationPrincipal AuthPrincipal principal,
+            @PathVariable UUID id,
+            @PathVariable UUID memberId) {
+        rateLimitService.consume(principal.userId(), "team-member-remove", 30, Duration.ofHours(1));
+        teamService.removeMember(principal.userId(), id, memberId);
+    }
+
     @PostMapping("/{id}/leave")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void leave(

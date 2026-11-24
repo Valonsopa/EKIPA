@@ -645,7 +645,7 @@ paths:
   /v1/teams/{id}/invitations:
     post:
       summary: Invite a player to an official team
-      description: Only the team owner can invite. Reciprocal blocks and an existing team membership for the activity prevent invitations.
+      description: Team owners and captains can invite. Reciprocal blocks and an existing team membership for the activity prevent invitations.
       security:
         - bearerAuth: []
       parameters:
@@ -677,6 +677,30 @@ paths:
           description: Blocked user or insufficient team permissions
         "409":
           description: Existing membership or invitation conflict
+  /v1/teams/{id}/members/{memberId}:
+    delete:
+      summary: Remove a member from an official team
+      description: Owners can remove captains or members; captains can remove members. Owners and captains cannot remove themselves through this operation.
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - in: path
+          name: memberId
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Membership ended and pending team invitation cancelled
+        "404":
+          description: Team member not found or caller lacks permission
   /v1/teams/{id}/members/{memberId}/role:
     post:
       summary: Change an official-team member role
@@ -1606,7 +1630,7 @@ components:
           enum: [OPEN, FULL, CANCELLED]
         viewerStatus:
           type: string
-          enum: [OWNER, MEMBER, NONE]
+          enum: [OWNER, CAPTAIN, MEMBER, NONE]
         createdAt:
           type: string
           format: date-time
