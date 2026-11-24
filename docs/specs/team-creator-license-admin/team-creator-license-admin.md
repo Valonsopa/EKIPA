@@ -82,7 +82,7 @@ Use `POST` to grant and `POST /{id}/revoke` to revoke, avoiding request bodies o
 
 ## Risks and open decisions
 
-- A production operator must securely bootstrap at least one super-admin role before the management API is usable.
+- A production operator must securely bootstrap at least one super-admin role before the management API is usable; follow `docs/runbooks/super-admin-bootstrap.md`.
 - PostgreSQL concurrency and deployment access controls require separate release verification.
 
 ## Implementation status
