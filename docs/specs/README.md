@@ -6,7 +6,8 @@ This directory holds official feature specifications for EKIPA. Specifications t
 
 | Spec | Roadmap | Status | Implementation evidence |
 |---|---|---|---|
-| [Official teams](teams/official-teams.md) | Stage C, AC-02 through AC-05 | `proposed` | No official-team runtime implementation or contract is currently present |
+| [Official teams](teams/official-teams.md) | Stage C, AC-02 through AC-05 | `implementing` | Runtime, contract, mobile, and H2 test evidence exists; acceptance evidence and PostgreSQL gate remain open |
+| [Team creator license administration](team-creator-license-admin/team-creator-license-admin.md) | Stage C, official-team eligibility | `verified` | API, role authorization, revocation, audit, and H2 integration evidence; initial role bootstrap remains an operator gate |
 | [Feature template](templates/feature-spec-template.md) | Reusable | `template` | None |
 | [Architecture gate template](templates/architecture-gate-template.md) | Reusable | `template` | None |
 | [Task decomposition template](templates/task-breakdown-template.md) | Reusable | `template` | None |

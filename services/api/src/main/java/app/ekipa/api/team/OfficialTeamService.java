@@ -291,6 +291,7 @@ public class OfficialTeamService {
         Integer count = jdbcTemplate.queryForObject("""
                 SELECT COUNT(*) FROM team_creator_licenses
                 WHERE user_id = ? AND activity_slug = ?
+                  AND revoked_at IS NULL
                   AND (expires_at IS NULL OR expires_at > ?)
                 """, Integer.class, userId, activity, Timestamp.from(clock.instant()));
         Integer goldRankCount = jdbcTemplate.queryForObject("""

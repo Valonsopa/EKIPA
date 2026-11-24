@@ -591,7 +591,7 @@ paths:
           description: Authentication required
     post:
       summary: Create a pending official team
-      description: Requires a verified account, selected activity, and an unexpired team creator license granted by an administrator. The creator is inserted atomically as owner.
+      description: Requires a verified account, selected activity, and an unexpired team creator license granted by a SUPER_ADMIN, or Gold I rank. The creator is inserted atomically as owner.
       security:
         - bearerAuth: []
       requestBody:
@@ -611,6 +611,125 @@ paths:
           description: User already has an official team for this activity, or the name is already used
         "422":
           description: Account, profile activity, or creator-license eligibility is missing
+  /v1/admin/team-creator-licenses:
+    get:
+      summary: List team creator licenses
+      description: Requires an authenticated user with the SUPER_ADMIN role. Results include expired and revoked licenses for audit context.
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: userId
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Up to 100 licenses
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/TeamCreatorLicense"
+        "401":
+          description: Authentication required
+        "403":
+          description: SUPER_ADMIN role required
+    post:
+      summary: Grant a team creator license
+      description: Requires SUPER_ADMIN. An active user/activity license cannot be duplicated. Expired or revoked licenses may be renewed; every grant is audited.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TeamCreatorLicenseGrant"
+      responses:
+        "201":
+          description: License granted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TeamCreatorLicense"
+        "400":
+          description: Invalid request
+        "401":
+          description: Authentication required
+        "403":
+          description: SUPER_ADMIN role required
+        "404":
+          description: Target user not found
+        "409":
+          description: An active license already exists
+        "422":
+          description: Activity is unknown or expiry is not in the future
+  /v1/admin/team-creator-licenses/{id}/revoke:
+    post:
+      summary: Revoke a team creator license
+      description: Requires SUPER_ADMIN. Revocation is retained on the license record and appended to the audit history.
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TeamCreatorLicenseRevoke"
+      responses:
+        "200":
+          description: License revoked
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TeamCreatorLicense"
+        "400":
+          description: Invalid request
+        "401":
+          description: Authentication required
+        "403":
+          description: SUPER_ADMIN role required
+        "404":
+          description: License not found
+        "409":
+          description: License is already revoked or expired
+  /v1/admin/team-creator-licenses/{id}/events:
+    get:
+      summary: Read team creator license audit events
+      description: Requires SUPER_ADMIN. Returns the most recent 100 grant/revoke events.
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: License audit history
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/TeamCreatorLicenseEvent"
+        "401":
+          description: Authentication required
+        "403":
+          description: SUPER_ADMIN role required
+        "404":
+          description: License not found
   /v1/teams/{id}:
     delete:
       summary: Archive an owned official team
@@ -1734,6 +1853,88 @@ components:
           type: string
           enum: [OWNER, MEMBER, NONE]
         createdAt:
+          type: string
+          format: date-time
+    TeamCreatorLicenseGrant:
+      type: object
+      required: [userId, activitySlug, reason]
+      properties:
+        userId:
+          type: string
+          format: uuid
+        activitySlug:
+          type: string
+          minLength: 1
+          maxLength: 80
+        expiresAt:
+          type: [string, "null"]
+          format: date-time
+        reason:
+          type: string
+          minLength: 5
+          maxLength: 500
+    TeamCreatorLicenseRevoke:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          minLength: 5
+          maxLength: 500
+    TeamCreatorLicense:
+      type: object
+      required: [id, userId, username, activitySlug, grantedBy, grantedAt, expiresAt, revokedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        userId:
+          type: string
+          format: uuid
+        username:
+          type: string
+        activitySlug:
+          type: string
+        grantedBy:
+          type: [string, "null"]
+          format: uuid
+        grantedAt:
+          type: string
+          format: date-time
+        expiresAt:
+          type: [string, "null"]
+          format: date-time
+        revokedAt:
+          type: [string, "null"]
+          format: date-time
+    TeamCreatorLicenseEvent:
+      type: object
+      required: [id, licenseId, actorUserId, targetUserId, activitySlug, action, licenseExpiresAt, reason, occurredAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        licenseId:
+          type: string
+          format: uuid
+        actorUserId:
+          type: string
+          format: uuid
+        targetUserId:
+          type: string
+          format: uuid
+        activitySlug:
+          type: string
+        action:
+          type: string
+          enum: [GRANTED, REVOKED]
+        licenseExpiresAt:
+          type: [string, "null"]
+          format: date-time
+        reason:
+          type: string
+          maxLength: 500
+        occurredAt:
           type: string
           format: date-time
     OfficialTeamInvitation:
