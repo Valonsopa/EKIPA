@@ -36,7 +36,7 @@ This checklist is the persistent progress record for the product specification i
 `[x]` means implemented and verified; `[ ]` means still open.
 
 - [ ] **AC-01** Multi-activity profile retains separate activity ranks.
-- [ ] **AC-02** Reject a second active official team in the same activity with HTTP 409.
+- [ ] **AC-02** Reject a second active official team in the same activity with HTTP 409. H2 integration coverage accepts one team's invite, then verifies acceptance of another team's invite returns 409 without creating a duplicate membership; PostgreSQL-backed verification remains open.
 - [x] **AC-03** Allow a user to join an official team in a different activity. Verified with football and CS2 memberships for one user.
 - [x] **AC-04** Reject official-team creation below Gold I without a license. H2 integration coverage exercises no-license rejection, valid license grant/revoke, and Gold-I eligibility.
 - [x] **AC-05** Create an eligible captain's pending team and membership atomically. H2 integration coverage verifies successful owner membership and no orphan team after a membership uniqueness failure.

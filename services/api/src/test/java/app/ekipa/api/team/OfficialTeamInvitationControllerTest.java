@@ -48,13 +48,14 @@ class OfficialTeamInvitationControllerTest {
                 INSERT INTO team_creator_licenses (id, user_id, activity_slug, granted_at)
                 VALUES (?, ?, ?, ?)
                 """, UUID.randomUUID(), owner.registration().userId(), ACTIVITY, Instant.now());
+        String teamName = "Invite " + UUID.randomUUID();
 
         MvcResult team = mockMvc.perform(post("/v1/teams")
                         .header("Authorization", bearer(owner.tokens()))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"activitySlug":"football","name":"Invite %s","description":"Roster"}
-                                """.formatted(UUID.randomUUID())))
+                                """.formatted(teamName)))
                 .andExpect(status().isCreated()).andReturn();
         UUID teamId = UUID.fromString(objectMapper.readTree(
                 team.getResponse().getContentAsString()).get("id").asText());
@@ -91,8 +92,10 @@ class OfficialTeamInvitationControllerTest {
                 .andExpect(status().isNoContent());
         mockMvc.perform(get("/v1/teams")
                         .param("activity", ACTIVITY)
+                        .param("q", teamName)
                         .header("Authorization", bearer(invitee.tokens())))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(1)))
                 .andExpect(jsonPath("$[0].viewerStatus").value("CAPTAIN"));
         MvcResult captainInvite = mockMvc.perform(post("/v1/teams/{id}/invitations", teamId)
                         .header("Authorization", bearer(invitee.tokens()))
@@ -133,6 +136,32 @@ class OfficialTeamInvitationControllerTest {
         mockMvc.perform(post("/v1/teams/invitations/{id}/accept", invitationId)
                         .header("Authorization", bearer(invitee.tokens())))
                 .andExpect(status().isConflict());
+    }
+
+    @Test
+    void acceptingAnotherTeamsInvitationConflictsWithExistingActiveTeamMembership() throws Exception {
+        TestUser firstOwner = verifiedUser("active_owner_one");
+        TestUser secondOwner = verifiedUser("active_owner_two");
+        TestUser invitee = verifiedUser("active_invitee");
+        UUID firstTeamId = createActiveTeam(firstOwner, "Active one");
+        UUID secondTeamId = createActiveTeam(secondOwner, "Active two");
+
+        UUID secondTeamInvitationId = invite(secondOwner, secondTeamId, invitee);
+        UUID firstTeamInvitationId = invite(firstOwner, firstTeamId, invitee);
+        mockMvc.perform(post("/v1/teams/invitations/{id}/accept", firstTeamInvitationId)
+                        .header("Authorization", bearer(invitee.tokens())))
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(post("/v1/teams/invitations/{id}/accept", secondTeamInvitationId)
+                        .header("Authorization", bearer(invitee.tokens())))
+                .andExpect(status().isConflict());
+        org.junit.jupiter.api.Assertions.assertEquals(1, jdbcTemplate.queryForObject("""
+                SELECT COUNT(*) FROM official_team_memberships
+                WHERE user_id = ? AND activity_slug = ?
+                """, Integer.class, invitee.registration().userId(), ACTIVITY));
+        org.junit.jupiter.api.Assertions.assertEquals("PENDING", jdbcTemplate.queryForObject("""
+                SELECT status FROM official_team_invitations WHERE id = ?
+                """, String.class, secondTeamInvitationId));
     }
 
     @Test
@@ -227,6 +256,38 @@ class OfficialTeamInvitationControllerTest {
                 .header("Authorization", bearer(user.tokens()))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"activitySlugs\":[\"football\"]}")).andExpect(status().isOk());
+    }
+
+    private UUID createActiveTeam(TestUser owner, String name) throws Exception {
+        selectFootball(owner);
+        jdbcTemplate.update("""
+                INSERT INTO team_creator_licenses (id, user_id, activity_slug, granted_at)
+                VALUES (?, ?, ?, ?)
+                """, UUID.randomUUID(), owner.registration().userId(), ACTIVITY, Instant.now());
+        MvcResult team = mockMvc.perform(post("/v1/teams")
+                        .header("Authorization", bearer(owner.tokens()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"activitySlug":"football","name":"%s %s","description":"Roster"}
+                                """.formatted(name, UUID.randomUUID())))
+                .andExpect(status().isCreated())
+                .andReturn();
+        UUID teamId = UUID.fromString(objectMapper.readTree(
+                team.getResponse().getContentAsString()).get("id").asText());
+        jdbcTemplate.update("UPDATE official_teams SET status = 'ACTIVE' WHERE id = ?", teamId);
+        return teamId;
+    }
+
+    private UUID invite(TestUser owner, UUID teamId, TestUser invitee) throws Exception {
+        MvcResult result = mockMvc.perform(post("/v1/teams/{id}/invitations", teamId)
+                        .header("Authorization", bearer(owner.tokens()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                new OfficialTeamInviteRequest(invitee.registration().userId()))))
+                .andExpect(status().isCreated())
+                .andReturn();
+        return UUID.fromString(objectMapper.readTree(
+                result.getResponse().getContentAsString()).get("id").asText());
     }
 
     private TestUser verifiedUser(String prefix) throws Exception {
