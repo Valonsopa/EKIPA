@@ -21,6 +21,7 @@ export type Profile = {
   visibility: "PUBLIC" | "FRIENDS" | "PRIVATE";
   emailVerified: boolean;
   activitySlugs: string[];
+  activityRanks: { activitySlug: string; rankCode: string }[];
 };
 
 export type Activity = {

@@ -10,12 +10,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.time.Instant;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -31,6 +33,9 @@ class AuthAndProfileControllerTest {
 
     @Autowired
     private ObjectMapper objectMapper;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
 
     @Test
     void registrationRequiresEmailVerificationAndProtectsProfileData() throws Exception {
@@ -151,6 +156,50 @@ class AuthAndProfileControllerTest {
                                 }
                                 """.formatted(UUID.randomUUID(), username(registration).toUpperCase())))
                 .andExpect(status().isConflict());
+    }
+
+    @Test
+    void profileRetainsSeparateReadOnlyRanksForEachActivity() throws Exception {
+        RegistrationResponse registration = createVerifiedUser();
+        TokenResponse tokens = login(registration);
+        UUID userId = registration.userId();
+        mockMvc.perform(put("/v1/me/activities")
+                        .header("Authorization", bearer(tokens))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"activitySlugs\":[\"football\",\"counter-strike-2\"]}"))
+                .andExpect(status().isOk());
+
+        Instant now = Instant.now();
+        jdbcTemplate.update("""
+                INSERT INTO player_activity_ranks
+                    (user_id, activity_slug, rank_code, score, verified_at, source, updated_at)
+                VALUES (?, 'football', 'GOLD_I', 1200, ?, 'ADMIN', ?)
+                """, userId, now, now);
+        jdbcTemplate.update("""
+                INSERT INTO player_activity_ranks
+                    (user_id, activity_slug, rank_code, score, verified_at, source, updated_at)
+                VALUES (?, 'counter-strike-2', 'SILVER_II', 850, ?, 'EXTERNAL', ?)
+                """, userId, now, now);
+
+        mockMvc.perform(get("/v1/me/profile").header("Authorization", bearer(tokens)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.activityRanks", hasSize(2)))
+                .andExpect(jsonPath("$.activityRanks[0].activitySlug").value("counter-strike-2"))
+                .andExpect(jsonPath("$.activityRanks[0].rankCode").value("SILVER_II"))
+                .andExpect(jsonPath("$.activityRanks[1].activitySlug").value("football"))
+                .andExpect(jsonPath("$.activityRanks[1].rankCode").value("GOLD_I"));
+
+        mockMvc.perform(patch("/v1/me/profile")
+                        .header("Authorization", bearer(tokens))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"rank\":\"DIAMOND\"}"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(put("/v1/me/activities")
+                        .header("Authorization", bearer(tokens))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"activitySlugs\":[\"football\"]}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.activityRanks", hasSize(2)));
     }
 
     @Test

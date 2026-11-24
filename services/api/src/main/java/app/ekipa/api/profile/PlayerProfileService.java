@@ -50,7 +50,8 @@ public class PlayerProfileService {
                 profile.locale(),
                 profile.visibility(),
                 profile.emailVerified(),
-                getActivitySlugs(userId));
+                getActivitySlugs(userId),
+                getActivityRanks(userId));
     }
 
     @Transactional
@@ -117,6 +118,19 @@ public class PlayerProfileService {
         return jdbcTemplate.queryForList(
                 "SELECT activity_slug FROM player_activities WHERE user_id = ? ORDER BY activity_slug",
                 String.class,
+                userId);
+    }
+
+    private List<ActivityRankResponse> getActivityRanks(UUID userId) {
+        return jdbcTemplate.query("""
+                SELECT activity_slug, rank_code
+                FROM player_activity_ranks
+                WHERE user_id = ?
+                ORDER BY activity_slug
+                """,
+                (resultSet, rowNumber) -> new ActivityRankResponse(
+                        resultSet.getString("activity_slug"),
+                        resultSet.getString("rank_code")),
                 userId);
     }
 

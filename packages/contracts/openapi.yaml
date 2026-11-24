@@ -2184,7 +2184,7 @@ components:
           format: date-time
     Profile:
       type: object
-      required: [id, username, displayName, locale, visibility, emailVerified, activitySlugs]
+      required: [id, username, displayName, locale, visibility, emailVerified, activitySlugs, activityRanks]
       properties:
         id:
           type: string
@@ -2209,6 +2209,18 @@ components:
           type: array
           items:
             type: string
+        activityRanks:
+          type: array
+          items:
+            $ref: "#/components/schemas/ActivityRank"
+    ActivityRank:
+      type: object
+      required: [activitySlug, rankCode]
+      properties:
+        activitySlug:
+          type: string
+        rankCode:
+          type: string
     PublicPlayer:
       type: object
       required: [id, username, displayName, locale, activitySlugs]

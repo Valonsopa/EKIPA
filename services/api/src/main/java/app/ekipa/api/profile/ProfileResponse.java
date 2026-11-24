@@ -12,5 +12,6 @@ public record ProfileResponse(
         String locale,
         String visibility,
         boolean emailVerified,
-        List<String> activitySlugs) {
+        List<String> activitySlugs,
+        List<ActivityRankResponse> activityRanks) {
 }

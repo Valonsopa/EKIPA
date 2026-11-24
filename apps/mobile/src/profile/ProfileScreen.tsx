@@ -507,6 +507,22 @@ export function ProfileScreen({
       </View>
       <ActionButton label={busy ? copy.loading : copy.saveSports} onPress={() => void saveActivities()} disabled={busy} />
 
+      <Text style={styles.label}>{copy.activityRanksTitle}</Text>
+      {selectedActivities.length === 0 ? (
+        <Text style={styles.bodyText}>{copy.noAvailableActivities}</Text>
+      ) : (
+        <View style={styles.rankList}>
+          {activities.filter((activity) => selectedActivities.includes(activity.slug)).map((activity) => (
+            <View key={activity.slug} style={styles.rankRow}>
+              <Text style={styles.rankActivity}>{activity.name}</Text>
+              <Text style={styles.rankValue}>
+                {profile.activityRanks.find((rank) => rank.activitySlug === activity.slug)?.rankCode ?? copy.unranked}
+              </Text>
+            </View>
+          ))}
+        </View>
+      )}
+
       <Text style={styles.label}>{copy.availabilityTitle}</Text>
       {selectedActivities.length === 0 ? (
         <Text style={styles.bodyText}>{copy.noAvailableActivities}</Text>
@@ -932,6 +948,20 @@ const styles = StyleSheet.create({
   socialName: { color: "#f4f6ed", fontSize: 14, fontWeight: "700" },
   socialUsername: { color: "#9da592", fontSize: 12 },
   optionRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  rankList: { gap: 8 },
+  rankRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    backgroundColor: "#1d211a",
+    borderColor: "#343a2f",
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 13,
+    paddingVertical: 11,
+  },
+  rankActivity: { color: "#dce1d4", fontSize: 13, fontWeight: "600" },
+  rankValue: { color: "#c7f36b", fontSize: 13, fontWeight: "700" },
   option: { backgroundColor: "#242820", borderColor: "#343a2f", borderWidth: 1, borderRadius: 999, paddingHorizontal: 13, paddingVertical: 9 },
   optionSelected: { backgroundColor: "#c7f36b", borderColor: "#c7f36b" },
   optionText: { color: "#c1c7b8", fontSize: 12, fontWeight: "600" },
