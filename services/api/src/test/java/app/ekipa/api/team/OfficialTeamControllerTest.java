@@ -116,10 +116,48 @@ class OfficialTeamControllerTest {
                 .andExpect(jsonPath("$.status").value("PENDING"));
     }
 
+    @Test
+    void oneUserCanHoldOfficialMembershipsForDifferentActivities() throws Exception {
+        TestUser owner = verifiedUser();
+        mockMvc.perform(put("/v1/me/activities")
+                        .header("Authorization", bearer(owner.tokens()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"activitySlugs\":[\"football\",\"counter-strike-2\"]}"))
+                .andExpect(status().isOk());
+        for (String activity : new String[] {ACTIVITY, "counter-strike-2"}) {
+            jdbcTemplate.update("""
+                    INSERT INTO team_creator_licenses (id, user_id, activity_slug, granted_at)
+                    VALUES (?, ?, ?, ?)
+                    """, UUID.randomUUID(), owner.registration().userId(), activity, Instant.now());
+        }
+
+        mockMvc.perform(post("/v1/teams")
+                        .header("Authorization", bearer(owner.tokens()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(teamRequest(ACTIVITY, "Football " + UUID.randomUUID())))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.activitySlug").value(ACTIVITY));
+        mockMvc.perform(post("/v1/teams")
+                        .header("Authorization", bearer(owner.tokens()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(teamRequest("counter-strike-2", "CS2 " + UUID.randomUUID())))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.activitySlug").value("counter-strike-2"));
+
+        org.junit.jupiter.api.Assertions.assertEquals(2, jdbcTemplate.queryForObject("""
+                SELECT COUNT(*) FROM official_team_memberships
+                WHERE user_id = ? AND activity_slug IN ('football', 'counter-strike-2')
+                """, Integer.class, owner.registration().userId()));
+    }
+
     private String teamRequest(String name) {
+        return teamRequest(ACTIVITY, name);
+    }
+
+    private String teamRequest(String activitySlug, String name) {
         return """
                 {"activitySlug":"%s","name":"%s","description":"Competitive team"}
-                """.formatted(ACTIVITY, name);
+                """.formatted(activitySlug, name);
     }
 
     private void selectFootball(TestUser user) throws Exception {

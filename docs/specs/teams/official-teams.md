@@ -76,7 +76,7 @@ The membership and team creation states are enforced under transactions and data
 | ID | Required evidence |
 |---|---|
 | AC-02 | H2 tests cover same-activity membership conflict; PostgreSQL-backed invariant evidence is still required |
-| AC-03 | Separate-activity membership test remains to be added |
+| AC-03 | H2 integration test proves one user can hold football and CS2 memberships simultaneously |
 | AC-04 | H2 tests cover Gold-I and licensed creation; super-admin license administration has a separate integration test |
 | AC-05 | H2 tests cover owner membership on creation; rollback-on-failure and PostgreSQL evidence remain open |
 
