@@ -155,6 +155,14 @@ export type Match = {
   createdAt: string;
 };
 
+export type MatchParticipant = {
+  userId: string;
+  username: string;
+  displayName: string;
+  joinedAt: string;
+  checkedInAt: string | null;
+};
+
 export type CasualMatchResult = {
   matchId: string;
   resultText: string;
@@ -519,6 +527,19 @@ export async function createMatch(input: {
     method: "POST",
     body: JSON.stringify(input),
   });
+}
+
+export async function listMatchParticipants(matchId: string): Promise<MatchParticipant[]> {
+  return authorizedRequest<MatchParticipant[]>(
+    `/v1/matches/${encodeURIComponent(matchId)}/participants`,
+  );
+}
+
+export async function checkInMatchParticipant(matchId: string, participantId: string): Promise<void> {
+  await authorizedRequest<void>(
+    `/v1/matches/${encodeURIComponent(matchId)}/participants/${encodeURIComponent(participantId)}/check-in`,
+    { method: "POST" },
+  );
 }
 
 export async function joinMatch(matchId: string): Promise<Match> {

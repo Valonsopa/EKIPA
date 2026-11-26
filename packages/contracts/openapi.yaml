@@ -1078,6 +1078,60 @@ paths:
           description: Match is unavailable or caller is not its owner
         "409":
           description: Match has not ended, was cancelled, or already has a result
+  /v1/matches/{id}/participants:
+    get:
+      summary: List confirmed match participants and attendance
+      description: Only the match owner can view this roster.
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Confirmed participants in join order
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/MatchParticipant"
+        "401":
+          description: Authentication required
+        "404":
+          description: Match not found or caller is not its owner
+  /v1/matches/{id}/participants/{participantId}/check-in:
+    post:
+      summary: Record organizer-verified participant attendance
+      description: Only the match owner can check in a confirmed participant. Check-in is accepted from scheduled start through scheduled end, inclusive, and is idempotent.
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - in: path
+          name: participantId
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Participant checked in, or was already checked in
+        "401":
+          description: Authentication required
+        "404":
+          description: Match not found, caller is not its owner, or user is not a participant
+        "409":
+          description: Match is cancelled or outside its check-in window
   /v1/matches/{id}/join:
     post:
       summary: Join an upcoming match with available capacity
@@ -2112,6 +2166,23 @@ components:
           format: date-time
         createdAt:
           type: string
+          format: date-time
+    MatchParticipant:
+      type: object
+      required: [userId, username, displayName, joinedAt, checkedInAt]
+      properties:
+        userId:
+          type: string
+          format: uuid
+        username:
+          type: string
+        displayName:
+          type: string
+        joinedAt:
+          type: string
+          format: date-time
+        checkedInAt:
+          type: [string, "null"]
           format: date-time
     CasualMatchResultRequest:
       type: object

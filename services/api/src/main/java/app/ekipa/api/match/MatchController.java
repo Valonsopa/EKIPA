@@ -51,6 +51,22 @@ public class MatchController {
         return matchService.get(principal.userId(), id);
     }
 
+    @GetMapping("/{id}/participants")
+    public List<MatchParticipantResponse> participants(
+            @AuthenticationPrincipal AuthPrincipal principal,
+            @PathVariable UUID id) {
+        return matchService.participants(principal.userId(), id);
+    }
+
+    @PostMapping("/{id}/participants/{participantId}/check-in")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void checkInParticipant(
+            @AuthenticationPrincipal AuthPrincipal principal,
+            @PathVariable UUID id,
+            @PathVariable UUID participantId) {
+        matchService.checkInParticipant(principal.userId(), id, participantId);
+    }
+
     @PostMapping("/{id}/result")
     @ResponseStatus(HttpStatus.CREATED)
     public CasualMatchResultResponse submitResult(

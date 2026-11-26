@@ -48,6 +48,82 @@ class MatchControllerTest {
     private JdbcTemplate jdbcTemplate;
 
     @Test
+    void matchOwnerCanManageAttendanceOnlyDuringTheMatchWindow() throws Exception {
+        TestUser owner = verifiedUser();
+        TestUser participant = verifiedUser();
+        selectActivity(owner);
+        selectActivity(participant);
+        Instant startAt = Instant.now().plusSeconds(3600);
+        String title = "checkin" + UUID.randomUUID().toString().replace("-", "").substring(0, 8);
+        MvcResult created = mockMvc.perform(post("/v1/matches")
+                        .header("Authorization", bearer(owner.tokens()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(matchRequest(startAt, startAt.plusSeconds(5400), 3, title)))
+                .andExpect(status().isCreated())
+                .andReturn();
+        UUID matchId = UUID.fromString(
+                objectMapper.readTree(created.getResponse().getContentAsString()).get("id").asText());
+        UUID participantId = participant.registration().userId();
+        UUID ownerId = owner.registration().userId();
+        mockMvc.perform(post("/v1/matches/{id}/join", matchId)
+                        .header("Authorization", bearer(participant.tokens())))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/v1/matches/{id}/participants", matchId)
+                        .header("Authorization", bearer(owner.tokens())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(2)))
+                .andExpect(jsonPath("$[?(@.userId == '%s')]".formatted(participantId), hasSize(1)));
+        mockMvc.perform(get("/v1/matches/{id}/participants", matchId)
+                        .header("Authorization", bearer(participant.tokens())))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(post("/v1/matches/{id}/participants/{participantId}/check-in", matchId, participantId)
+                        .header("Authorization", bearer(participant.tokens())))
+                .andExpect(status().isNotFound());
+
+        mockMvc.perform(post("/v1/matches/{id}/participants/{participantId}/check-in", matchId, participantId)
+                        .header("Authorization", bearer(owner.tokens())))
+                .andExpect(status().isConflict());
+        Instant activeStart = Instant.now().minusSeconds(60);
+        Instant activeEnd = Instant.now().plusSeconds(1800);
+        jdbcTemplate.update("UPDATE matches SET start_at = ?, end_at = ? WHERE id = ?",
+                java.sql.Timestamp.from(activeStart), java.sql.Timestamp.from(activeEnd), matchId);
+
+        mockMvc.perform(post("/v1/matches/{id}/participants/{participantId}/check-in", matchId, participantId)
+                        .header("Authorization", bearer(owner.tokens())))
+                .andExpect(status().isNoContent());
+        java.sql.Timestamp firstCheckIn = jdbcTemplate.queryForObject("""
+                SELECT checked_in_at FROM match_participants WHERE match_id = ? AND user_id = ?
+                """, java.sql.Timestamp.class, matchId, participantId);
+        mockMvc.perform(post("/v1/matches/{id}/participants/{participantId}/check-in", matchId, participantId)
+                        .header("Authorization", bearer(owner.tokens())))
+                .andExpect(status().isNoContent());
+        assertEquals(firstCheckIn, jdbcTemplate.queryForObject("""
+                SELECT checked_in_at FROM match_participants WHERE match_id = ? AND user_id = ?
+                """, java.sql.Timestamp.class, matchId, participantId));
+        assertEquals(ownerId, jdbcTemplate.queryForObject("""
+                SELECT checked_in_by FROM match_participants WHERE match_id = ? AND user_id = ?
+                """, UUID.class, matchId, participantId));
+        mockMvc.perform(get("/v1/matches/{id}/participants", matchId)
+                        .header("Authorization", bearer(owner.tokens())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.userId == '%s' && @.checkedInAt != null)]".formatted(participantId),
+                        hasSize(1)));
+
+        UUID unknownParticipant = UUID.randomUUID();
+        mockMvc.perform(post("/v1/matches/{id}/participants/{participantId}/check-in",
+                        matchId, unknownParticipant)
+                        .header("Authorization", bearer(owner.tokens())))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(post("/v1/matches/{id}/cancel", matchId)
+                        .header("Authorization", bearer(owner.tokens())))
+                .andExpect(status().isNoContent());
+        mockMvc.perform(post("/v1/matches/{id}/participants/{participantId}/check-in", matchId, ownerId)
+                        .header("Authorization", bearer(owner.tokens())))
+                .andExpect(status().isConflict());
+    }
+
+    @Test
     void casualMatchJoinWaitlistAndPromotionRespectCapacity() throws Exception {
         TestUser owner = verifiedUser();
         TestUser participant = verifiedUser();

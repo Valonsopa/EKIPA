@@ -408,6 +408,50 @@ public class MatchService {
         return rows.stream().findFirst().orElseThrow(MatchService::notFound);
     }
 
+    @Transactional(readOnly = true)
+    public List<MatchParticipantResponse> participants(UUID ownerId, UUID matchId) {
+        if (!isMatchOwner(ownerId, matchId)) {
+            throw notFound();
+        }
+        return jdbcTemplate.query("""
+                SELECT p.user_id, profile.username, profile.display_name, p.joined_at, p.checked_in_at
+                FROM match_participants p
+                JOIN player_profiles profile ON profile.user_id = p.user_id
+                WHERE p.match_id = ?
+                ORDER BY p.joined_at, p.user_id
+                """, (rs, row) -> new MatchParticipantResponse(
+                rs.getObject("user_id", UUID.class),
+                rs.getString("username"),
+                rs.getString("display_name"),
+                rs.getTimestamp("joined_at").toInstant(),
+                rs.getTimestamp("checked_in_at") == null ? null : rs.getTimestamp("checked_in_at").toInstant()),
+                matchId);
+    }
+
+    @Transactional
+    public void checkInParticipant(UUID ownerId, UUID matchId, UUID participantId) {
+        List<MatchAttendanceState> matches = jdbcTemplate.query("""
+                SELECT start_at, end_at, status
+                FROM matches WHERE id = ? AND owner_id = ? FOR UPDATE
+                """, (rs, row) -> new MatchAttendanceState(
+                rs.getTimestamp("start_at").toInstant(),
+                rs.getTimestamp("end_at").toInstant(),
+                MatchStatus.valueOf(rs.getString("status"))), matchId, ownerId);
+        MatchAttendanceState match = matches.stream().findFirst().orElseThrow(MatchService::notFound);
+        Instant now = clock.instant();
+        if (match.status() == MatchStatus.CANCELLED || now.isBefore(match.startAt()) || now.isAfter(match.endAt())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Match is outside its check-in window");
+        }
+        int updated = jdbcTemplate.update("""
+                UPDATE match_participants
+                SET checked_in_at = ?, checked_in_by = ?
+                WHERE match_id = ? AND user_id = ? AND checked_in_at IS NULL
+                """, timestamp(now), ownerId, matchId, participantId);
+        if (updated == 0 && !isCheckedIn(matchId, participantId)) {
+            throw notFound();
+        }
+    }
+
     @Transactional
     public CasualMatchResultResponse submitCasualResult(
             UUID userId, UUID matchId, CasualMatchResultRequest request) {
@@ -670,6 +714,20 @@ public class MatchService {
         return exists("SELECT COUNT(*) FROM match_participants WHERE match_id = ? AND user_id = ?", matchId, userId);
     }
 
+    private boolean isMatchOwner(UUID ownerId, UUID matchId) {
+        Integer count = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM matches WHERE id = ? AND owner_id = ?", Integer.class, matchId, ownerId);
+        return count != null && count > 0;
+    }
+
+    private boolean isCheckedIn(UUID matchId, UUID participantId) {
+        Integer count = jdbcTemplate.queryForObject("""
+                SELECT COUNT(*) FROM match_participants
+                WHERE match_id = ? AND user_id = ? AND checked_in_at IS NOT NULL
+                """, Integer.class, matchId, participantId);
+        return count != null && count > 0;
+    }
+
     private void ensureSelectedActivity(UUID userId, String activitySlug) {
         Integer selected = jdbcTemplate.queryForObject("""
                 SELECT COUNT(*) FROM player_activities
@@ -902,6 +960,8 @@ public class MatchService {
     }
 
     private record MatchResultState(UUID ownerId, Instant endAt, MatchStatus status) {}
+
+    private record MatchAttendanceState(Instant startAt, Instant endAt, MatchStatus status) {}
 
     private record InvitationState(
             MatchInvitationStatus status,

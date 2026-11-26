@@ -9,9 +9,10 @@ import {
   View,
 } from "react-native";
 import { getCopy, type Locale } from "@ekipa/i18n";
-import type { Activity, Match, MatchInvitation, SocialUser } from "../api";
+import type { Activity, Match, MatchInvitation, MatchParticipant, SocialUser } from "../api";
 import {
   acceptWaitlistOffer,
+  checkInMatchParticipant,
   cancelMatchInvitation,
   cancelMatch,
   createMatch,
@@ -20,6 +21,7 @@ import {
   joinMatch,
   leaveMatch,
   listMatchInvitations,
+  listMatchParticipants,
   listMatches,
   respondToMatchInvitation,
   SessionExpiredError,
@@ -63,6 +65,9 @@ export function MatchScreen({
   const [query, setQuery] = useState(initialQuery ?? "");
   const [matches, setMatches] = useState<Match[]>([]);
   const [invitations, setInvitations] = useState<MatchInvitation[]>([]);
+  const [attendanceRosters, setAttendanceRosters] = useState<Record<string, MatchParticipant[]>>({});
+  const [attendanceVisible, setAttendanceVisible] = useState<Record<string, boolean>>({});
+  const [attendanceLoading, setAttendanceLoading] = useState("");
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [busyMatchId, setBusyMatchId] = useState("");
@@ -96,6 +101,42 @@ export function MatchScreen({
         setError(copy.matchError);
       }
     }
+  }
+
+  async function toggleAttendance(matchId: string) {
+    if (attendanceVisible[matchId]) {
+      setAttendanceVisible((current) => ({ ...current, [matchId]: false }));
+      return;
+    }
+    setAttendanceVisible((current) => ({ ...current, [matchId]: true }));
+    setAttendanceLoading(matchId);
+    setError("");
+    try {
+      const roster = await listMatchParticipants(matchId);
+      setAttendanceRosters((current) => ({
+        ...current,
+        [matchId]: roster,
+      }));
+    } catch (reason) {
+      if (reason instanceof SessionExpiredError) {
+        onSessionExpired();
+      } else {
+        setError(copy.matchError);
+      }
+    } finally {
+      setAttendanceLoading("");
+    }
+  }
+
+  async function checkInParticipant(matchId: string, participantId: string) {
+    await runMatchAction(matchId, async () => {
+      await checkInMatchParticipant(matchId, participantId);
+      const roster = await listMatchParticipants(matchId);
+      setAttendanceRosters((current) => ({
+        ...current,
+        [matchId]: roster,
+      }));
+    }, copy.matchAttendanceCheckedIn);
   }
 
   useEffect(() => {
@@ -418,6 +459,48 @@ export function MatchScreen({
                     (Europe/Skopje)
                   </Text>
                   {match.description ? <Text style={styles.details}>{match.description}</Text> : null}
+                  {match.viewerStatus === "OWNER" && hasStarted && !hasEnded && match.status !== "CANCELLED" ? (
+                    <>
+                      <ActionButton
+                        label={copy.matchAttendanceOpen}
+                        busy={attendanceLoading === match.id}
+                        onPress={() => void toggleAttendance(match.id)}
+                      />
+                      {attendanceVisible[match.id] ? (
+                        <View style={styles.attendanceRoster}>
+                          <Text style={styles.sectionTitle}>{copy.matchAttendanceHeading}</Text>
+                          {(attendanceRosters[match.id] ?? []).map((participant) => (
+                            <View key={participant.userId} style={styles.attendanceParticipant}>
+                              <View style={styles.attendanceIdentity}>
+                                <Text style={styles.details}>
+                                  {participant.displayName} · @{participant.username}
+                                </Text>
+                                <Text style={styles.attendanceMeta}>
+                                  {participant.checkedInAt
+                                    ? copy.matchAttendanceCheckedIn
+                                    : `${copy.matchAttendanceJoined} ${new Date(participant.joinedAt).toLocaleTimeString(locale, {
+                                        timeZone: "Europe/Skopje",
+                                        hour: "2-digit",
+                                        minute: "2-digit",
+                                      })}`}
+                                </Text>
+                              </View>
+                              {participant.checkedInAt ? (
+                                <Text style={styles.attendanceDone}>✓</Text>
+                              ) : (
+                                <ActionButton
+                                  label={copy.matchAttendanceCheckIn}
+                                  busy={actionBusy}
+                                  disabled={actionBusy}
+                                  onPress={() => void checkInParticipant(match.id, participant.userId)}
+                                />
+                              )}
+                            </View>
+                          ))}
+                        </View>
+                      ) : null}
+                    </>
+                  ) : null}
                   {match.viewerStatus === "OWNER" && friends.length > 0 && !hasStarted ? (
                     <View style={styles.invitation}>
                       {friends
@@ -622,6 +705,11 @@ const styles = StyleSheet.create({
   matchTitle: { color: "#FFFFFF", fontSize: 17, fontWeight: "800", marginTop: 11 },
   details: { color: "#9CA3AF", fontSize: 13, lineHeight: 19, marginTop: 7 },
   actionButton: { alignSelf: "flex-start", marginTop: 14, minWidth: 100 },
+  attendanceRoster: { marginTop: 14, gap: 10 },
+  attendanceParticipant: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 },
+  attendanceIdentity: { flex: 1 },
+  attendanceMeta: { color: "#9CA3AF", fontSize: 11, marginTop: 3 },
+  attendanceDone: { color: "#4ADE80", fontSize: 18, fontWeight: "900", paddingHorizontal: 10 },
   error: { color: "#FCA5A5", fontSize: 13, lineHeight: 19, marginTop: 14 },
   notice: { color: "#4ADE80", fontSize: 13, lineHeight: 19, marginTop: 14 },
 });
