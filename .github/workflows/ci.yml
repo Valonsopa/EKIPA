@@ -28,3 +28,22 @@ jobs:
       - run: npm install
       - run: npm run typecheck
       - run: npm run export:android --workspace @ekipa/mobile
+
+  admin:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm install
+      - run: npm run build --workspace @ekipa/admin
+      - name: Smoke-test admin routes
+        run: |
+          cd apps/admin
+          ../../node_modules/.bin/next start --hostname 127.0.0.1 --port 3100 > /tmp/ekipa-admin.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true; wait "$server_pid" 2>/dev/null || true' EXIT
+          cd ../..
+          npm run smoke-check --workspace @ekipa/admin

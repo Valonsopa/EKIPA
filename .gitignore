@@ -10,6 +10,8 @@ build/
 .gradle/
 target/
 coverage/
+.next/
+*.tsbuildinfo
 .idea/
 .vscode/
 *.iml

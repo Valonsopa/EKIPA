@@ -3,10 +3,11 @@
   "private": true,
   "workspaces": [
     "apps/mobile",
+    "apps/admin",
     "packages/i18n"
   ],
   "scripts": {
     "start": "npm run start --workspace @ekipa/mobile",
-    "typecheck": "npm run typecheck --workspace @ekipa/mobile"
+    "typecheck": "npm run typecheck --workspace @ekipa/mobile && npm run typecheck --workspace @ekipa/admin"
   }
 }
