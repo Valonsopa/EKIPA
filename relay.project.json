@@ -1,0 +1,23 @@
+{
+  "name": "EKIPA",
+  "idea": "A trilingual (Albanian, Macedonian, English) app for sports and esports players in North Macedonia to find players, make friends, organise matches, form teams and compete in tournaments.",
+  "stack": [
+    "Java 21",
+    "Spring Boot 3",
+    "PostgreSQL",
+    "Flyway",
+    "Maven",
+    "Expo / React Native",
+    "React 19",
+    "TypeScript",
+    "Next.js",
+    "Node.js 24 npm workspaces",
+    "Jest",
+    "Testcontainers",
+    "Docker Compose",
+    "GitHub Actions"
+  ],
+  "testCommand": "npm test",
+  "branch": "agent-run",
+  "requires": ["node", "java", "maven", "docker"]
+}
