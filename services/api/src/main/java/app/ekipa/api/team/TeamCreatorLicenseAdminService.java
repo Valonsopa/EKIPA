@@ -141,7 +141,7 @@ public class TeamCreatorLicenseAdminService {
                        action, license_expires_at, reason, occurred_at
                 FROM team_creator_license_events
                 WHERE license_id = ?
-                ORDER BY occurred_at DESC, id
+                ORDER BY occurred_at DESC, event_seq DESC
                 LIMIT 100
                 """, this::mapEvent, licenseId);
     }
