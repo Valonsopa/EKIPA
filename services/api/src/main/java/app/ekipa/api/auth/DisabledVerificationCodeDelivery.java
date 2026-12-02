@@ -10,15 +10,24 @@ import org.springframework.web.server.ResponseStatusException;
 @Component
 @Profile("prod")
 public class DisabledVerificationCodeDelivery implements VerificationCodeDelivery {
+    private final MailSender mailSender;
+
+    public DisabledVerificationCodeDelivery(MailSender mailSender) {
+        this.mailSender = mailSender;
+    }
+
     @Override
     public boolean isAvailable() {
-        return false;
+        return mailSender.isAvailable();
     }
 
     @Override
     public void send(UUID userId, String email, String code) {
-        throw new ResponseStatusException(
-                HttpStatus.SERVICE_UNAVAILABLE, "Email verification provider is not configured");
+        if (!mailSender.isAvailable()) {
+            throw new ResponseStatusException(
+                    HttpStatus.SERVICE_UNAVAILABLE, "Email verification provider is not configured");
+        }
+        mailSender.sendVerificationCode(email, code);
     }
 
     @Override

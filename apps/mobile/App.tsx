@@ -1,5 +1,6 @@
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useState } from "react";
+import * as SecureStore from "expo-secure-store";
 import {
   ActivityIndicator,
   Pressable,
@@ -29,6 +30,7 @@ import { ActivityCard } from "./src/theme/components";
 import { SportThemeBackdrop, SportThemeProvider, useSportTheme } from "./src/theme/sportTheme";
 
 const LOCALES: Locale[] = ["sq", "mk", "en"];
+const LOCALE_STORAGE_KEY = "ekipa.locale";
 
 function getDeviceLocale(): Locale {
   const language = Intl.DateTimeFormat().resolvedOptions().locale.toLowerCase();
@@ -61,6 +63,23 @@ function AppContent() {
   const [sessionStorageError, setSessionStorageError] = useState(false);
   const { persistenceFailed } = useSportTheme();
   const copy = getCopy(locale);
+
+  async function changeLocale(nextLocale: Locale) {
+    setLocale(nextLocale);
+    await SecureStore.setItemAsync(LOCALE_STORAGE_KEY, nextLocale);
+  }
+
+  useEffect(() => {
+    let active = true;
+    void SecureStore.getItemAsync(LOCALE_STORAGE_KEY).then((saved) => {
+      if (active && (saved === "sq" || saved === "mk" || saved === "en")) {
+        setLocale(saved);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   async function loadActivities(selectedLocale: Locale) {
     setLoading(true);
@@ -183,7 +202,7 @@ function AppContent() {
           setScreen("teams");
         }}
         onActivitiesChange={setSelectedActivitySlugs}
-        onLocaleChange={setLocale}
+        onLocaleChange={changeLocale}
       />,
       true,
     );
@@ -264,7 +283,7 @@ function AppContent() {
                 accessibilityRole="radio"
                 accessibilityState={{ selected: locale === item }}
                 accessibilityLabel={copy.languageNames[item]}
-                onPress={() => setLocale(item)}
+                onPress={() => void changeLocale(item)}
                 style={[
                   styles.languageButton,
                   locale === item && styles.languageButtonSelected,
