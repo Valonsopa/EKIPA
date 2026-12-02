@@ -7,6 +7,8 @@
     "packages/i18n"
   ],
   "scripts": {
+    "pretest": "npm install --no-audit --no-fund",
+    "test": "node scripts/test-all.mjs",
     "start": "npm run start --workspace @ekipa/mobile",
     "typecheck": "npm run typecheck --workspace @ekipa/mobile && npm run typecheck --workspace @ekipa/admin"
   }
