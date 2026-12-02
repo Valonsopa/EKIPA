@@ -5,5 +5,6 @@ public enum SearchResultType {
     PLAYER,
     AVAILABILITY,
     MATCH,
-    TEAM
+    TEAM,
+    VENUE
 }

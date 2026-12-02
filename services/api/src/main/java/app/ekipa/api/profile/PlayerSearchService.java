@@ -1,5 +1,6 @@
 package app.ekipa.api.profile;
 
+import app.ekipa.api.block.BlockService;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -40,7 +41,7 @@ public class PlayerSearchService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "City filter must be at most 120 characters");
         }
 
-        List<PlayerRecord> players = jdbcTemplate.query("""
+        List<PlayerRecord> players = jdbcTemplate.query(BlockService.sql("""
                 SELECT p.user_id, p.username, p.display_name, p.city, p.bio, p.locale
                 FROM player_profiles p
                 JOIN users u ON u.id = p.user_id
@@ -53,11 +54,7 @@ public class PlayerSearchService {
                                 OR (f.high_user_id = ? AND f.low_user_id = p.user_id)
                         ))
                     )
-                    AND NOT EXISTS (
-                        SELECT 1 FROM user_blocks b
-                        WHERE (b.blocker_user_id = ? AND b.blocked_user_id = p.user_id)
-                            OR (b.blocker_user_id = p.user_id AND b.blocked_user_id = ?)
-                    )
+                    AND NOT_BLOCKED(?, p.user_id)
                     AND (
                         POSITION(? IN LOWER(p.username)) > 0
                         OR POSITION(? IN LOWER(p.display_name)) > 0
@@ -78,7 +75,7 @@ public class PlayerSearchService {
                          ELSE 2 END,
                     LOWER(p.username)
                 LIMIT ?
-                """,
+                """),
                 (resultSet, rowNumber) -> new PlayerRecord(
                         resultSet.getObject("user_id", UUID.class),
                         resultSet.getString("username"),

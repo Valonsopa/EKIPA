@@ -43,8 +43,11 @@ export type PublicPlayer = {
   activitySlugs: string[];
 };
 
+export type IndividualAvailabilityMode = "PLAYER_LFG" | "INDIVIDUAL_LTP";
+export type TeamAvailabilityMode = "TEAM_LFO" | "TEAM_LTP";
+
 export type SearchResult = {
-  type: "ACTIVITY" | "PLAYER" | "AVAILABILITY" | "MATCH" | "TEAM";
+  type: "ACTIVITY" | "PLAYER" | "AVAILABILITY" | "MATCH" | "TEAM" | "VENUE";
   id: string;
   title: string;
   subtitle: string | null;
@@ -52,7 +55,8 @@ export type SearchResult = {
   username: string | null;
   city: string | null;
   bio: string | null;
-  mode: "PLAYER_LFG" | "INDIVIDUAL_LTP" | null;
+  /** Individual availability mode, or for TEAM results the team's open availability mode. */
+  mode: IndividualAvailabilityMode | TeamAvailabilityMode | null;
   message: string | null;
   activitySlugs: string[];
   availableFrom: string | null;
@@ -232,6 +236,46 @@ export type OfficialTeamInvitation = {
   updatedAt: string;
 };
 
+export type Venue = {
+  id: string;
+  name: string;
+  city: string;
+  address: string;
+  latitude: number | null;
+  longitude: number | null;
+  activitySlugs: string[];
+};
+
+export type VenuePage = {
+  items: Venue[];
+  page: number;
+  size: number;
+  totalItems: number;
+  hasNext: boolean;
+};
+
+export type TeamAvailability = {
+  id: string;
+  teamId: string;
+  teamName: string;
+  ownerUsername: string;
+  activitySlug: string;
+  activityName: string;
+  memberCount: number;
+  mode: TeamAvailabilityMode;
+  formatCode: string | null;
+  city: string | null;
+  platform: string | null;
+  message: string | null;
+  status: "OPEN" | "CLOSED" | "EXPIRED";
+  availableFrom: string | null;
+  availableUntil: string | null;
+  expiresAt: string;
+  createdAt: string;
+  updatedAt: string;
+  viewerStatus: "OWNER" | "CAPTAIN" | "MEMBER" | "NONE";
+};
+
 export type OfficialTeamMember = {
   userId: string;
   username: string;
@@ -379,7 +423,7 @@ export async function searchDiscoveries(
   type?: SearchResult["type"],
   activitySlug?: string,
   city?: string,
-  mode?: Exclude<SearchResult["mode"], null>,
+  mode?: IndividualAvailabilityMode,
 ): Promise<SearchResult[]> {
   const params = new URLSearchParams({ q: query, locale });
   if (type) params.set("type", type);
@@ -729,6 +773,68 @@ export async function removeOfficialTeamMember(teamId: string, memberId: string)
   await authorizedRequest<void>(
     `/v1/teams/${encodeURIComponent(teamId)}/members/${encodeURIComponent(memberId)}`,
     { method: "DELETE" },
+  );
+}
+
+export async function searchVenues(filters: {
+  query?: string;
+  activitySlug?: string;
+  city?: string;
+  page?: number;
+  size?: number;
+}): Promise<VenuePage> {
+  const params = new URLSearchParams();
+  if (filters.query?.trim()) params.set("q", filters.query.trim());
+  if (filters.activitySlug) params.set("activity", filters.activitySlug);
+  if (filters.city?.trim()) params.set("city", filters.city.trim());
+  params.set("page", String(filters.page ?? 0));
+  params.set("size", String(filters.size ?? 20));
+  return authorizedRequest<VenuePage>(`/v1/venues?${params.toString()}`);
+}
+
+export async function listTeamAvailability(filters: {
+  locale: "sq" | "mk" | "en";
+  activitySlug?: string;
+  city?: string;
+  mode?: TeamAvailabilityMode;
+  teamId?: string;
+}): Promise<TeamAvailability[]> {
+  const params = new URLSearchParams({ locale: filters.locale });
+  if (filters.activitySlug) params.set("activity", filters.activitySlug);
+  if (filters.city?.trim()) params.set("city", filters.city.trim());
+  if (filters.mode) params.set("mode", filters.mode);
+  if (filters.teamId) params.set("team", filters.teamId);
+  return authorizedRequest<TeamAvailability[]>(`/v1/teams/availability?${params.toString()}`);
+}
+
+export async function createTeamAvailability(
+  teamId: string,
+  input: {
+    mode: TeamAvailabilityMode;
+    city?: string;
+    message?: string;
+    expiresAt: string;
+  },
+): Promise<TeamAvailability> {
+  return authorizedRequest<TeamAvailability>(`/v1/teams/${encodeURIComponent(teamId)}/availability`, {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export async function updateTeamAvailability(
+  availabilityId: string,
+  input: {
+    mode?: TeamAvailabilityMode;
+    city?: string;
+    message?: string;
+    expiresAt?: string;
+    status?: "OPEN" | "CLOSED";
+  },
+): Promise<TeamAvailability> {
+  return authorizedRequest<TeamAvailability>(
+    `/v1/teams/availability/${encodeURIComponent(availabilityId)}`,
+    { method: "PATCH", body: JSON.stringify(input) },
   );
 }
 

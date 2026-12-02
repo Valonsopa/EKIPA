@@ -1,5 +1,6 @@
 package app.ekipa.api.availability;
 
+import app.ekipa.api.block.BlockService;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.LinkedHashMap;
@@ -32,7 +33,7 @@ public class AvailabilityMatchingService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Activity filter is too long");
         }
         Instant now = clock.instant();
-        List<AvailabilityMatchResponse> matches = jdbcTemplate.query("""
+        List<AvailabilityMatchResponse> matches = jdbcTemplate.query(BlockService.sql("""
                 SELECT source.id AS source_id, candidate.id, candidate.user_id,
                        candidate_profile.username, candidate_profile.display_name,
                        candidate.activity_slug, source.mode AS source_mode, candidate.mode,
@@ -69,14 +70,10 @@ public class AvailabilityMatchingService {
                                 OR (f.high_user_id = ? AND f.low_user_id = candidate.user_id)
                         )
                     ))
-                    AND NOT EXISTS (
-                        SELECT 1 FROM user_blocks b
-                        WHERE (b.blocker_user_id = source.user_id AND b.blocked_user_id = candidate.user_id)
-                            OR (b.blocker_user_id = candidate.user_id AND b.blocked_user_id = source.user_id)
-                    )
+                    AND NOT_BLOCKED(source.user_id, candidate.user_id)
                 ORDER BY same_city DESC, candidate.expires_at, LOWER(candidate_profile.username)
                 LIMIT ?
-                """,
+                """),
                 (resultSet, rowNumber) -> new AvailabilityMatchResponse(
                         resultSet.getObject("source_id", UUID.class),
                         resultSet.getObject("id", UUID.class),

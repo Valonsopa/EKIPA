@@ -8,7 +8,7 @@ import {
   View,
 } from "react-native";
 import { getCopy, type Locale } from "@ekipa/i18n";
-import type { Activity, SearchResult } from "../api";
+import type { Activity, IndividualAvailabilityMode, SearchResult } from "../api";
 import { searchDiscoveries, sendFriendRequest, SessionExpiredError } from "../api";
 import { PlayerCard, ThemedInput as TextInput } from "../theme/components";
 import { AppCard, SportSelector, useSportTheme } from "../theme/sportTheme";
@@ -33,8 +33,7 @@ export function PlayerSearchScreen({
   const [query, setQuery] = useState("");
   const [activitySlug, setActivitySlug] = useState<string | undefined>();
   const [city, setCity] = useState("");
-  const [availabilityMode, setAvailabilityMode] =
-    useState<Exclude<SearchResult["mode"], null> | undefined>();
+  const [availabilityMode, setAvailabilityMode] = useState<IndividualAvailabilityMode | undefined>();
   const [resultType, setResultType] = useState<SearchResult["type"] | undefined>();
   const [results, setResults] = useState<SearchResult[] | null>(null);
   const [busy, setBusy] = useState(false);
@@ -173,6 +172,11 @@ export function PlayerSearchScreen({
             selected={resultType === "TEAM"}
             onPress={() => setResultType("TEAM")}
           />
+          <FilterChip
+            label={copy.searchVenues}
+            selected={resultType === "VENUE"}
+            onPress={() => setResultType("VENUE")}
+          />
         </ScrollView>
         <Text style={styles.filterLabel}>{copy.filterByActivity}</Text>
         <SportSelector
@@ -225,7 +229,9 @@ export function PlayerSearchScreen({
                             ? copy.searchAvailability
                             : result.type === "MATCH"
                               ? copy.searchMatches
-                              : copy.searchTeams}
+                              : result.type === "VENUE"
+                                ? copy.searchVenues
+                                : copy.searchTeams}
                     </Text>
                     {!isPlayer ? <Text style={styles.displayName}>{result.title}</Text> : null}
                     {!isPlayer && result.username ? <Text style={styles.username}>@{result.username}</Text> : null}
@@ -237,6 +243,18 @@ export function PlayerSearchScreen({
                       <Text style={styles.details}>{result.subtitle}</Text>
                     ) : null}
                     {result.city ? <Text style={styles.details}>{result.city}</Text> : null}
+                    {result.type === "TEAM" && (result.mode === "TEAM_LFO" || result.mode === "TEAM_LTP") ? (
+                      <Text style={styles.activities}>
+                        {result.mode === "TEAM_LFO" ? copy.teamAvailabilityLfo : copy.teamAvailabilityLtp}
+                      </Text>
+                    ) : null}
+                    {result.type === "VENUE" && result.activitySlugs.length > 0 ? (
+                      <Text style={styles.activities}>
+                        {result.activitySlugs
+                          .map((slug) => activities.find((item) => item.slug === slug)?.name ?? slug)
+                          .join(" · ")}
+                      </Text>
+                    ) : null}
                     {result.type === "AVAILABILITY" && result.availableFrom && result.availableUntil ? (
                       <Text style={styles.details}>
                         {copy.availabilityWindow}: {new Date(result.availableFrom)

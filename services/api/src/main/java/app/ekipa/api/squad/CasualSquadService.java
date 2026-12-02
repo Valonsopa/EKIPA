@@ -1,5 +1,6 @@
 package app.ekipa.api.squad;
 
+import app.ekipa.api.block.BlockService;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
@@ -90,7 +91,7 @@ public class CasualSquadService {
         if (normalizedQuery != null && (normalizedQuery.length() < 2 || normalizedQuery.length() > 50)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Search query must be 2 to 50 characters");
         }
-        return jdbcTemplate.query("""
+        return jdbcTemplate.query(BlockService.sql("""
                 SELECT %s
                 FROM casual_squads s
                 JOIN player_profiles p ON p.user_id = s.owner_user_id
@@ -104,11 +105,7 @@ public class CasualSquadService {
                                 OR (f.high_user_id = ? AND f.low_user_id = s.owner_user_id)
                         )
                     ))
-                    AND NOT EXISTS (
-                        SELECT 1 FROM user_blocks b
-                        WHERE (b.blocker_user_id = ? AND b.blocked_user_id = s.owner_user_id)
-                            OR (b.blocker_user_id = s.owner_user_id AND b.blocked_user_id = ?)
-                    )
+                    AND NOT_BLOCKED(?, s.owner_user_id)
                     AND (CAST(? AS VARCHAR) IS NULL OR s.activity_slug = CAST(? AS VARCHAR))
                     AND (CAST(? AS VARCHAR) IS NULL OR
                         POSITION(CAST(? AS VARCHAR) IN LOWER(s.name)) > 0 OR
@@ -117,7 +114,7 @@ public class CasualSquadService {
                 ORDER BY CASE WHEN s.status = 'OPEN' THEN 0 ELSE 1 END,
                          s.created_at DESC, LOWER(s.name)
                 LIMIT 50
-                """.formatted(SELECT_COLUMNS), this::map,
+                """.formatted(SELECT_COLUMNS)), this::map,
                 viewerId, viewerId,
                 normalizedLocale,
                 viewerId, viewerId, viewerId,
@@ -224,7 +221,7 @@ public class CasualSquadService {
     }
 
     private CasualSquadResponse findVisible(UUID squadId, UUID viewerId, String locale) {
-        List<CasualSquadResponse> rows = jdbcTemplate.query("""
+        List<CasualSquadResponse> rows = jdbcTemplate.query(BlockService.sql("""
                 SELECT %s
                 FROM casual_squads s
                 JOIN player_profiles p ON p.user_id = s.owner_user_id
@@ -238,12 +235,8 @@ public class CasualSquadService {
                                 OR (f.high_user_id = ? AND f.low_user_id = s.owner_user_id)
                         )
                     )
-                ) AND NOT EXISTS (
-                    SELECT 1 FROM user_blocks b
-                    WHERE (b.blocker_user_id = ? AND b.blocked_user_id = s.owner_user_id)
-                        OR (b.blocker_user_id = s.owner_user_id AND b.blocked_user_id = ?)
-                )
-                """.formatted(SELECT_COLUMNS), this::map,
+                ) AND NOT_BLOCKED(?, s.owner_user_id)
+                """.formatted(SELECT_COLUMNS)), this::map,
                 viewerId, viewerId, locale, squadId, viewerId, viewerId,
                 viewerId, viewerId, viewerId);
         return rows.stream().findFirst().orElseThrow(CasualSquadService::notFound);

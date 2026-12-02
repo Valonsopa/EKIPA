@@ -1,5 +1,6 @@
 package app.ekipa.api.profile;
 
+import app.ekipa.api.block.BlockService;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
@@ -14,10 +15,12 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 public class SocialGraphService {
     private final JdbcTemplate jdbcTemplate;
+    private final BlockService blockService;
     private final Clock clock;
 
-    public SocialGraphService(JdbcTemplate jdbcTemplate, Clock clock) {
+    public SocialGraphService(JdbcTemplate jdbcTemplate, BlockService blockService, Clock clock) {
         this.jdbcTemplate = jdbcTemplate;
+        this.blockService = blockService;
         this.clock = clock;
     }
 
@@ -25,7 +28,7 @@ public class SocialGraphService {
     public FriendRequestResponse sendRequest(UUID requesterId, UUID recipientId) {
         lockPair(requesterId, recipientId);
         SocialUserResponse recipient = getRequestableUser(recipientId);
-        if (isBlocked(requesterId, recipientId)) {
+        if (blockService.isBlocked(requesterId, recipientId)) {
             throw notFound();
         }
         Pair pair = pair(requesterId, recipientId);
@@ -109,7 +112,7 @@ public class SocialGraphService {
     @Transactional
     public void acceptRequest(UUID userId, UUID requesterId) {
         lockPair(userId, requesterId);
-        if (isBlocked(userId, requesterId)) {
+        if (blockService.isBlocked(userId, requesterId)) {
             throw notFound();
         }
         Pair pair = pair(userId, requesterId);
@@ -260,15 +263,6 @@ public class SocialGraphService {
         Integer count = jdbcTemplate.queryForObject("""
                 SELECT COUNT(*) FROM friendships WHERE low_user_id = ? AND high_user_id = ?
                 """, Integer.class, pair.low(), pair.high());
-        return count != null && count > 0;
-    }
-
-    private boolean isBlocked(UUID firstId, UUID secondId) {
-        Integer count = jdbcTemplate.queryForObject("""
-                SELECT COUNT(*) FROM user_blocks
-                WHERE (blocker_user_id = ? AND blocked_user_id = ?)
-                    OR (blocker_user_id = ? AND blocked_user_id = ?)
-                """, Integer.class, firstId, secondId, secondId, firstId);
         return count != null && count > 0;
     }
 

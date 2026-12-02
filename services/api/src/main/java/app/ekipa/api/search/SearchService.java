@@ -1,10 +1,13 @@
 package app.ekipa.api.search;
 
+import app.ekipa.api.block.BlockService;
 import app.ekipa.api.catalog.ActivityResponse;
 import app.ekipa.api.catalog.ActivityService;
 import app.ekipa.api.availability.AvailabilityMode;
 import app.ekipa.api.profile.PlayerSearchResponse;
 import app.ekipa.api.profile.PlayerSearchService;
+import app.ekipa.api.venue.VenueResponse;
+import app.ekipa.api.venue.VenueService;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -23,16 +26,19 @@ public class SearchService {
 
     private final ActivityService activityService;
     private final PlayerSearchService playerSearchService;
+    private final VenueService venueService;
     private final JdbcTemplate jdbcTemplate;
     private final Clock clock;
 
     public SearchService(
             ActivityService activityService,
             PlayerSearchService playerSearchService,
+            VenueService venueService,
             JdbcTemplate jdbcTemplate,
             Clock clock) {
         this.activityService = activityService;
         this.playerSearchService = playerSearchService;
+        this.venueService = venueService;
         this.jdbcTemplate = jdbcTemplate;
         this.clock = clock;
     }
@@ -127,6 +133,32 @@ public class SearchService {
             results.addAll(searchTeams(userId, normalizedQuery, normalizedActivity, locale));
         }
 
+        if (type == null || type == SearchResultType.VENUE) {
+            for (VenueResponse venue : venueService.search(
+                    normalizedQuery, normalizedActivity, normalizedCity, 0, MAX_RESULTS).items()) {
+                results.add(new SearchResult(
+                        SearchResultType.VENUE,
+                        venue.id().toString(),
+                        venue.name(),
+                        venue.address(),
+                        normalizedActivity,
+                        null,
+                        venue.city(),
+                        null,
+                        null,
+                        null,
+                        venue.activitySlugs(),
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null));
+            }
+        }
+
         return results.stream()
                 .sorted(Comparator
                         .comparingInt((SearchResult result) -> relevance(result, normalizedQuery))
@@ -137,9 +169,12 @@ public class SearchService {
     }
 
     private List<SearchResult> searchTeams(UUID userId, String query, String activitySlug, String locale) {
-        return jdbcTemplate.query("""
+        return jdbcTemplate.query(BlockService.sql("""
                 SELECT t.id, t.name, t.description, t.activity_slug, a.name AS activity_name,
-                       p.username, p.city
+                       p.username, p.city,
+                       (SELECT MAX(ta.mode) FROM team_availability ta
+                        WHERE ta.team_id = t.id AND ta.status = 'OPEN' AND ta.expires_at > ?
+                          AND (ta.available_until IS NULL OR ta.available_until > ?)) AS availability_mode
                 FROM official_teams t
                 JOIN player_profiles p ON p.user_id = t.owner_user_id
                 JOIN activity_translations a ON a.activity_slug = t.activity_slug AND a.locale = ?
@@ -150,11 +185,7 @@ public class SearchService {
                           WHERE (f.low_user_id = ? AND f.high_user_id = t.owner_user_id)
                              OR (f.high_user_id = ? AND f.low_user_id = t.owner_user_id)
                   )))
-                  AND NOT EXISTS (
-                      SELECT 1 FROM user_blocks b
-                      WHERE (b.blocker_user_id = ? AND b.blocked_user_id = t.owner_user_id)
-                         OR (b.blocker_user_id = t.owner_user_id AND b.blocked_user_id = ?)
-                  )
+                  AND NOT_BLOCKED(?, t.owner_user_id)
                   AND (CAST(? AS VARCHAR) IS NULL OR t.activity_slug = CAST(? AS VARCHAR))
                   AND (POSITION(? IN LOWER(t.name)) > 0
                        OR POSITION(? IN LOWER(COALESCE(t.description, ''))) > 0
@@ -163,7 +194,7 @@ public class SearchService {
                        OR POSITION(? IN LOWER(p.username)) > 0)
                 ORDER BY CASE WHEN t.status = 'ACTIVE' THEN 0 ELSE 1 END, t.created_at DESC
                 LIMIT 20
-                """,
+                """),
                 (rs, row) -> new SearchResult(
                         SearchResultType.TEAM,
                         rs.getObject("id", UUID.class).toString(),
@@ -173,10 +204,11 @@ public class SearchService {
                         rs.getString("username"),
                         rs.getString("city"),
                         rs.getString("description"),
-                        null,
+                        rs.getString("availability_mode"),
                         rs.getString("description"),
                         List.of(rs.getString("activity_slug")),
                         null, null, null, null, null, null, null, null),
+                java.sql.Timestamp.from(clock.instant()), java.sql.Timestamp.from(clock.instant()),
                 locale, userId, userId, userId, userId, userId,
                 activitySlug, activitySlug, query, query, query, query, query);
     }
@@ -188,7 +220,7 @@ public class SearchService {
             String city,
             AvailabilityMode availabilityMode,
             String locale) {
-        return jdbcTemplate.query("""
+        return jdbcTemplate.query(BlockService.sql("""
                 SELECT a.id, a.user_id, p.username, p.display_name,
                        CASE WHEN p.visibility = 'PUBLIC' THEN p.city ELSE NULL END AS city,
                        a.activity_slug, t.name AS activity_name,
@@ -206,11 +238,7 @@ public class SearchService {
                                 OR (f.high_user_id = ? AND f.low_user_id = a.user_id)
                         )
                     ))
-                    AND NOT EXISTS (
-                        SELECT 1 FROM user_blocks b
-                        WHERE (b.blocker_user_id = ? AND b.blocked_user_id = a.user_id)
-                            OR (b.blocker_user_id = a.user_id AND b.blocked_user_id = ?)
-                    )
+                    AND NOT_BLOCKED(?, a.user_id)
                     AND (CAST(? AS VARCHAR) IS NULL OR a.activity_slug = CAST(? AS VARCHAR))
                     AND (
                         CAST(? AS VARCHAR) IS NULL
@@ -228,7 +256,7 @@ public class SearchService {
                     )
                 ORDER BY a.expires_at, LOWER(p.username)
                 LIMIT 20
-                """,
+                """),
                 (resultSet, rowNumber) -> new SearchResult(
                         SearchResultType.AVAILABILITY,
                         resultSet.getObject("id", UUID.class).toString(),
@@ -272,7 +300,7 @@ public class SearchService {
     }
 
     private List<SearchResult> searchMatches(UUID userId, String query, String activitySlug, String locale) {
-        return jdbcTemplate.query("""
+        return jdbcTemplate.query(BlockService.sql("""
                 SELECT m.id, m.title, m.description, m.activity_slug, t.name AS activity_name,
                        p.username, m.start_at, m.end_at, m.max_players,
                        (SELECT COUNT(*) FROM match_participants mp WHERE mp.match_id = m.id) AS participant_count,
@@ -289,11 +317,7 @@ public class SearchService {
                                 OR (f.high_user_id = ? AND f.low_user_id = m.owner_id)
                         )
                     ))
-                    AND (m.owner_id = ? OR NOT EXISTS (
-                        SELECT 1 FROM user_blocks b
-                        WHERE (b.blocker_user_id = ? AND b.blocked_user_id = m.owner_id)
-                            OR (b.blocker_user_id = m.owner_id AND b.blocked_user_id = ?)
-                    ))
+                    AND (m.owner_id = ? OR NOT_BLOCKED(?, m.owner_id))
                     AND (CAST(? AS VARCHAR) IS NULL OR m.activity_slug = CAST(? AS VARCHAR))
                     AND (
                         POSITION(? IN LOWER(m.title)) > 0
@@ -305,7 +329,7 @@ public class SearchService {
                     )
                 ORDER BY m.start_at, LOWER(m.title)
                 LIMIT 20
-                """,
+                """),
                 (resultSet, rowNumber) -> {
                     int maxPlayers = resultSet.getInt("max_players");
                     int participantCount = resultSet.getInt("participant_count");

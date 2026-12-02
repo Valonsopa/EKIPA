@@ -3,3 +3,6 @@ app:
     provider: logging
   sms:
     provider: logging
+spring:
+  flyway:
+    locations: classpath:db/migration,classpath:db/dev-seed

@@ -18,6 +18,7 @@ import {
 } from "../api";
 import { Avatar, PrimaryButton, TeamCard, ThemedInput as TextInput } from "../theme/components";
 import { SportSelector, useSportTheme } from "../theme/sportTheme";
+import { TeamAvailabilityPanel } from "./TeamAvailabilityPanel";
 
 type Props = {
   locale: Locale;
@@ -226,6 +227,12 @@ export function OfficialTeamScreen({ locale, activities, selectedActivitySlugs, 
           </View>
         </View>
       ))}
+      <TeamAvailabilityPanel
+        locale={locale}
+        activitySlug={filterActivity || undefined}
+        managedTeams={teams.filter((team) => team.viewerStatus === "OWNER" || team.viewerStatus === "CAPTAIN")}
+        onSessionExpired={onSessionExpired}
+      />
     </ScrollView>
   );
 }

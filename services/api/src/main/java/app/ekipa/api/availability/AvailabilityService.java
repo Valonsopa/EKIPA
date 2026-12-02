@@ -1,5 +1,6 @@
 package app.ekipa.api.availability;
 
+import app.ekipa.api.block.BlockService;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -112,7 +113,7 @@ public class AvailabilityService {
         expiryService.expireDuePosts();
         String normalizedActivity = activitySlug == null || activitySlug.isBlank()
                 ? null : activitySlug.trim().toLowerCase(Locale.ROOT);
-        return jdbcTemplate.query("""
+        return jdbcTemplate.query(BlockService.sql("""
                 SELECT %s
                 FROM availability_posts a
                 JOIN player_profiles p ON p.user_id = a.user_id
@@ -126,15 +127,11 @@ public class AvailabilityService {
                         )
                     ))
                 ))
-                AND (a.user_id = ? OR NOT EXISTS (
-                    SELECT 1 FROM user_blocks b
-                    WHERE (b.blocker_user_id = ? AND b.blocked_user_id = a.user_id)
-                        OR (b.blocker_user_id = a.user_id AND b.blocked_user_id = ?)
-                ))
+                AND (a.user_id = ? OR NOT_BLOCKED(?, a.user_id))
                 AND (CAST(? AS VARCHAR) IS NULL OR a.activity_slug = CAST(? AS VARCHAR))
                 ORDER BY CASE WHEN a.user_id = ? THEN 0 ELSE 1 END, a.expires_at, a.created_at DESC
                 LIMIT 50
-                """.formatted(RESPONSE_COLUMNS),
+                """.formatted(RESPONSE_COLUMNS)),
                 this::mapResponse,
                 userId,
                 java.sql.Timestamp.from(now),

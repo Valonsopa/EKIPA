@@ -1,5 +1,6 @@
 package app.ekipa.api.team;
 
+import app.ekipa.api.block.BlockService;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
@@ -94,7 +95,7 @@ public class OfficialTeamService {
         if (normalizedQuery != null && (normalizedQuery.length() < 2 || normalizedQuery.length() > 50)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Search query must be 2 to 50 characters");
         }
-        return jdbcTemplate.query("""
+        return jdbcTemplate.query(BlockService.sql("""
                 SELECT %s
                 FROM official_teams t
                 JOIN player_profiles p ON p.user_id = t.owner_user_id
@@ -108,11 +109,7 @@ public class OfficialTeamService {
                              OR (f.high_user_id = ? AND f.low_user_id = t.owner_user_id)
                       )
                   ))
-                  AND NOT EXISTS (
-                      SELECT 1 FROM user_blocks b
-                      WHERE (b.blocker_user_id = ? AND b.blocked_user_id = t.owner_user_id)
-                         OR (b.blocker_user_id = t.owner_user_id AND b.blocked_user_id = ?)
-                  )
+                  AND NOT_BLOCKED(?, t.owner_user_id)
                   AND (CAST(? AS VARCHAR) IS NULL OR t.activity_slug = CAST(? AS VARCHAR))
                   AND (CAST(? AS VARCHAR) IS NULL OR
                        POSITION(CAST(? AS VARCHAR) IN LOWER(t.name)) > 0 OR
@@ -121,7 +118,7 @@ public class OfficialTeamService {
                 ORDER BY CASE WHEN t.status = 'ACTIVE' THEN 0 ELSE 1 END,
                          t.created_at DESC, LOWER(t.name)
                 LIMIT 50
-                """.formatted(COLUMNS), this::map,
+                """.formatted(COLUMNS)), this::map,
                 viewerId, viewerId, viewerId, normalizedLocale,
                 viewerId, viewerId, viewerId,
                 viewerId, viewerId,
@@ -212,7 +209,7 @@ public class OfficialTeamService {
 
     @Transactional(readOnly = true)
     public List<OfficialTeamMemberResponse> members(UUID viewerId, UUID teamId) {
-        Integer visible = jdbcTemplate.queryForObject("""
+        Integer visible = jdbcTemplate.queryForObject(BlockService.sql("""
                 SELECT COUNT(*)
                 FROM official_teams t
                 WHERE t.id = ? AND t.status IN ('PENDING', 'ACTIVE')
@@ -223,32 +220,28 @@ public class OfficialTeamService {
                           WHERE vm.team_id = t.id AND vm.user_id = ?
                       )
                   )
-                  AND NOT EXISTS (
-                      SELECT 1 FROM user_blocks b
-                      WHERE (b.blocker_user_id = ? AND b.blocked_user_id = t.owner_user_id)
-                         OR (b.blocker_user_id = t.owner_user_id AND b.blocked_user_id = ?)
-                  )
-                """, Integer.class, teamId, viewerId, viewerId, viewerId, viewerId);
+                  AND NOT_BLOCKED(?, t.owner_user_id)
+                """), Integer.class, teamId, viewerId, viewerId, viewerId, viewerId);
         if (visible == null || visible == 0) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Team roster not found");
         }
-        return jdbcTemplate.query("""
+        return jdbcTemplate.query(BlockService.sql("""
                 SELECT m.user_id, p.username, p.display_name, m.role, m.joined_at
                 FROM official_team_memberships m
                 JOIN player_profiles p ON p.user_id = m.user_id
-                WHERE m.team_id = ?
+                WHERE m.team_id = ? AND NOT_BLOCKED(?, m.user_id)
                 ORDER BY CASE m.role WHEN 'OWNER' THEN 0 WHEN 'CAPTAIN' THEN 1 ELSE 2 END,
                          m.joined_at, LOWER(p.username)
-                """, (rs, row) -> new OfficialTeamMemberResponse(
+                """), (rs, row) -> new OfficialTeamMemberResponse(
                         rs.getObject("user_id", UUID.class),
                         rs.getString("username"),
                         rs.getString("display_name"),
                         rs.getString("role"),
-                        rs.getTimestamp("joined_at").toInstant()), teamId);
+                        rs.getTimestamp("joined_at").toInstant()), teamId, viewerId, viewerId);
     }
 
     private OfficialTeamResponse findVisible(UUID teamId, UUID viewerId, String locale) {
-        List<OfficialTeamResponse> rows = jdbcTemplate.query("""
+        List<OfficialTeamResponse> rows = jdbcTemplate.query(BlockService.sql("""
                 SELECT %s
                 FROM official_teams t
                 JOIN player_profiles p ON p.user_id = t.owner_user_id
@@ -262,12 +255,8 @@ public class OfficialTeamService {
                                OR (f.high_user_id = ? AND f.low_user_id = t.owner_user_id)
                         )
                     )
-                ) AND NOT EXISTS (
-                    SELECT 1 FROM user_blocks b
-                    WHERE (b.blocker_user_id = ? AND b.blocked_user_id = t.owner_user_id)
-                       OR (b.blocker_user_id = t.owner_user_id AND b.blocked_user_id = ?)
-                )
-                """.formatted(COLUMNS), this::map,
+                ) AND NOT_BLOCKED(?, t.owner_user_id)
+                """.formatted(COLUMNS)), this::map,
                 viewerId, viewerId, viewerId, locale, teamId,
                 viewerId, viewerId, viewerId, viewerId, viewerId);
         return rows.stream().findFirst().orElseThrow(

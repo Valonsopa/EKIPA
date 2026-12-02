@@ -1,5 +1,6 @@
 package app.ekipa.api.team;
 
+import app.ekipa.api.block.BlockService;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
@@ -18,10 +19,12 @@ import org.springframework.web.server.ResponseStatusException;
 public class OfficialTeamInvitationService {
     private static final Duration INVITATION_TTL = Duration.ofDays(7);
     private final JdbcTemplate jdbcTemplate;
+    private final BlockService blockService;
     private final Clock clock;
 
-    public OfficialTeamInvitationService(JdbcTemplate jdbcTemplate, Clock clock) {
+    public OfficialTeamInvitationService(JdbcTemplate jdbcTemplate, BlockService blockService, Clock clock) {
         this.jdbcTemplate = jdbcTemplate;
+        this.blockService = blockService;
         this.clock = clock;
     }
 
@@ -54,7 +57,7 @@ public class OfficialTeamInvitationService {
         if (!userExists(inviteeId)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found");
         }
-        if (isBlocked(inviterId, inviteeId)) {
+        if (blockService.isBlocked(inviterId, inviteeId) || blockService.isBlocked(team.ownerId(), inviteeId)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Invitation is not allowed");
         }
         if (hasMembership(inviteeId, activity)) {
@@ -90,7 +93,7 @@ public class OfficialTeamInvitationService {
     @Transactional(readOnly = true)
     public List<OfficialTeamInvitationResponse> list(UUID userId) {
         expireDue();
-        return jdbcTemplate.query("""
+        return jdbcTemplate.query(BlockService.sql("""
                 SELECT i.id, i.team_id, t.name AS team_name, t.activity_slug,
                        i.inviter_user_id, ip.username AS inviter_username,
                        i.invitee_user_id, ep.username AS invitee_username,
@@ -102,15 +105,22 @@ public class OfficialTeamInvitationService {
                 JOIN player_profiles ep ON ep.user_id = i.invitee_user_id
                 WHERE (i.inviter_user_id = ? OR i.invitee_user_id = ?)
                   AND i.status IN ('PENDING', 'ACCEPTED', 'DECLINED', 'CANCELLED', 'EXPIRED')
+                  AND NOT_BLOCKED(i.inviter_user_id, i.invitee_user_id)
+                  AND NOT_BLOCKED(t.owner_user_id, i.invitee_user_id)
                 ORDER BY i.created_at DESC
                 LIMIT 100
-                """, this::map, userId, userId, userId);
+                """), this::map, userId, userId, userId);
     }
 
     @Transactional
     public void respond(UUID userId, UUID invitationId, String response) {
         OfficialTeamInvitationResponse invitation = findById(invitationId, userId);
         if (!invitation.incoming()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Invitation not found");
+        }
+        UUID ownerId = jdbcTemplate.queryForObject(
+                "SELECT owner_user_id FROM official_teams WHERE id = ?", UUID.class, invitation.teamId());
+        if (blockService.isBlocked(invitation.inviterUserId(), userId) || blockService.isBlocked(ownerId, userId)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Invitation not found");
         }
         if (!"PENDING".equals(invitation.status())) {
@@ -209,15 +219,6 @@ public class OfficialTeamInvitationService {
                 SELECT COUNT(*) FROM official_team_memberships
                 WHERE user_id = ? AND activity_slug = ?
                 """, Integer.class, userId, activity);
-        return count != null && count > 0;
-    }
-
-    private boolean isBlocked(UUID first, UUID second) {
-        Integer count = jdbcTemplate.queryForObject("""
-                SELECT COUNT(*) FROM user_blocks
-                WHERE (blocker_user_id = ? AND blocked_user_id = ?)
-                   OR (blocker_user_id = ? AND blocked_user_id = ?)
-                """, Integer.class, first, second, second, first);
         return count != null && count > 0;
     }
 

@@ -1,5 +1,6 @@
 package app.ekipa.api.match;
 
+import app.ekipa.api.block.BlockService;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -57,14 +58,16 @@ public class MatchService {
             """;
 
     private final JdbcTemplate jdbcTemplate;
+    private final BlockService blockService;
     private final Clock clock;
     private final Duration waitlistOfferDuration;
 
     public MatchService(
-            JdbcTemplate jdbcTemplate,
+            JdbcTemplate jdbcTemplate, BlockService blockService,
             Clock clock,
             @Value("${app.match.waitlist-offer-duration:PT10M}") Duration waitlistOfferDuration) {
         this.jdbcTemplate = jdbcTemplate;
+        this.blockService = blockService;
         this.clock = clock;
         this.waitlistOfferDuration = waitlistOfferDuration;
     }
@@ -129,7 +132,7 @@ public class MatchService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Match is no longer upcoming");
         }
         lockUsers(inviterId, inviteeId);
-        if (!isFriend(inviterId, inviteeId) || isBlocked(inviterId, inviteeId) || !isVerified(inviteeId)) {
+        if (!isFriend(inviterId, inviteeId) || blockService.isBlocked(inviterId, inviteeId) || !isVerified(inviteeId)) {
             throw notFound();
         }
 
@@ -173,7 +176,7 @@ public class MatchService {
     @Transactional(readOnly = true)
     public List<MatchInvitationResponse> listInvitations(UUID userId) {
         Instant now = clock.instant();
-        return jdbcTemplate.query("""
+        return jdbcTemplate.query(BlockService.sql("""
                 SELECT %s
                 FROM match_invitations i
                 JOIN matches m ON m.id = i.match_id
@@ -182,21 +185,15 @@ public class MatchService {
                 WHERE ((i.invitee_user_id = ? AND i.status = 'PENDING')
                     OR (i.inviter_user_id = ? AND i.status IN ('PENDING', 'ACCEPTED')))
                     AND i.expires_at > ? AND m.start_at > ? AND m.status IN ('OPEN', 'FULL')
-                    AND NOT EXISTS (
-                        SELECT 1 FROM user_blocks b
-                        WHERE (b.blocker_user_id = ? AND b.blocked_user_id = i.inviter_user_id)
-                            OR (b.blocker_user_id = i.inviter_user_id AND b.blocked_user_id = ?)
-                    )
+                    AND NOT_BLOCKED(i.inviter_user_id, i.invitee_user_id)
                 ORDER BY i.created_at DESC
                 LIMIT 100
-                """.formatted(INVITATION_COLUMNS),
+                """.formatted(INVITATION_COLUMNS)),
                 (resultSet, rowNumber) -> mapInvitation(resultSet, rowNumber, userId),
                 userId,
                 userId,
                 timestamp(now),
-                timestamp(now),
-                userId,
-                userId);
+                timestamp(now));
     }
 
     @Transactional
@@ -233,7 +230,7 @@ public class MatchService {
                 invitationId,
                 userId);
         InvitationState invitation = rows.stream().findFirst().orElseThrow(MatchService::notFound);
-        if (isBlocked(invitation.inviterId(), userId)) {
+        if (blockService.isBlocked(invitation.inviterId(), userId)) {
             throw notFound();
         }
         if (invitation.status() != MatchInvitationStatus.PENDING) {
@@ -315,18 +312,14 @@ public class MatchService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Search query must be 2 to 50 characters");
         }
         Instant now = clock.instant();
-        return jdbcTemplate.query("""
+        return jdbcTemplate.query(BlockService.sql("""
                 %s
                 WHERE (m.owner_id = ? OR (m.status IN ('OPEN', 'FULL') AND m.start_at > ?)
                     OR EXISTS (
                         SELECT 1 FROM match_participants viewer
                         WHERE viewer.match_id = m.id AND viewer.user_id = ?
                     ))
-                    AND (m.owner_id = ? OR NOT EXISTS (
-                        SELECT 1 FROM user_blocks b
-                        WHERE (b.blocker_user_id = ? AND b.blocked_user_id = m.owner_id)
-                            OR (b.blocker_user_id = m.owner_id AND b.blocked_user_id = ?)
-                    ))
+                    AND (m.owner_id = ? OR NOT_BLOCKED(?, m.owner_id))
                     AND (m.owner_id = ? OR EXISTS (
                         SELECT 1 FROM match_participants viewer
                         WHERE viewer.match_id = m.id AND viewer.user_id = ?
@@ -343,7 +336,7 @@ public class MatchService {
                 ORDER BY CASE WHEN m.end_at <= ? THEN 1 ELSE 0 END,
                          CASE WHEN m.owner_id = ? THEN 0 ELSE 1 END, m.start_at, m.created_at
                 LIMIT 50
-                """.formatted(RESPONSE_SELECT),
+                """.formatted(RESPONSE_SELECT)),
                 this::mapResponse,
                 userId,
                 userId,
@@ -373,15 +366,11 @@ public class MatchService {
     public MatchResponse get(UUID userId, UUID matchId) {
         expireWaitlistOffersForMatch(matchId);
         Instant now = clock.instant();
-        List<MatchResponse> rows = jdbcTemplate.query("""
+        List<MatchResponse> rows = jdbcTemplate.query(BlockService.sql("""
                 %s
                 WHERE m.id = ?
                     AND (m.owner_id = ? OR (m.status IN ('OPEN', 'FULL') AND m.start_at > ?))
-                    AND (m.owner_id = ? OR NOT EXISTS (
-                        SELECT 1 FROM user_blocks b
-                        WHERE (b.blocker_user_id = ? AND b.blocked_user_id = m.owner_id)
-                            OR (b.blocker_user_id = m.owner_id AND b.blocked_user_id = ?)
-                    ))
+                    AND (m.owner_id = ? OR NOT_BLOCKED(?, m.owner_id))
                     AND (m.owner_id = ? OR p.visibility = 'PUBLIC' OR (
                         p.visibility = 'FRIENDS' AND EXISTS (
                             SELECT 1 FROM friendships f
@@ -389,7 +378,7 @@ public class MatchService {
                                 OR (f.high_user_id = ? AND f.low_user_id = m.owner_id)
                         )
                     ))
-                """.formatted(RESPONSE_SELECT),
+                """.formatted(RESPONSE_SELECT)),
                 this::mapResponse,
                 userId,
                 userId,
@@ -484,19 +473,15 @@ public class MatchService {
 
     @Transactional(readOnly = true)
     public CasualMatchResultResponse casualResult(UUID userId, UUID matchId) {
-        Integer canView = jdbcTemplate.queryForObject("""
+        Integer canView = jdbcTemplate.queryForObject(BlockService.sql("""
                 SELECT COUNT(*)
                 FROM matches m
                 WHERE m.id = ?
                   AND (m.owner_id = ? OR EXISTS (
                       SELECT 1 FROM match_participants p WHERE p.match_id = m.id AND p.user_id = ?
                   ))
-                  AND (m.owner_id = ? OR NOT EXISTS (
-                      SELECT 1 FROM user_blocks b
-                      WHERE (b.blocker_user_id = ? AND b.blocked_user_id = m.owner_id)
-                         OR (b.blocker_user_id = m.owner_id AND b.blocked_user_id = ?)
-                  ))
-                """, Integer.class, matchId, userId, userId, userId, userId, userId);
+                  AND (m.owner_id = ? OR NOT_BLOCKED(?, m.owner_id))
+                """), Integer.class, matchId, userId, userId, userId, userId, userId);
         if (canView == null || canView == 0) {
             throw notFound();
         }
@@ -614,15 +599,11 @@ public class MatchService {
 
     private MatchResponse lockVisibleMatch(UUID userId, UUID matchId) {
         expireWaitlistOffersForMatch(matchId);
-        List<UUID> locked = jdbcTemplate.queryForList("""
+        List<UUID> locked = jdbcTemplate.queryForList(BlockService.sql("""
                 SELECT m.id FROM matches m
                 JOIN player_profiles p ON p.user_id = m.owner_id
                 WHERE m.id = ? AND m.status IN ('OPEN', 'FULL') AND m.start_at > ?
-                    AND NOT EXISTS (
-                        SELECT 1 FROM user_blocks b
-                        WHERE (b.blocker_user_id = ? AND b.blocked_user_id = m.owner_id)
-                            OR (b.blocker_user_id = m.owner_id AND b.blocked_user_id = ?)
-                    )
+                    AND NOT_BLOCKED(?, m.owner_id)
                     AND (m.owner_id = ? OR p.visibility = 'PUBLIC' OR (
                         p.visibility = 'FRIENDS' AND EXISTS (
                             SELECT 1 FROM friendships f
@@ -631,7 +612,7 @@ public class MatchService {
                         )
                     ))
                 FOR UPDATE
-                """, UUID.class, matchId, timestamp(clock.instant()),
+                """), UUID.class, matchId, timestamp(clock.instant()),
                 userId, userId, userId, userId, userId);
         if (locked.isEmpty()) {
             throw notFound();
@@ -757,15 +738,6 @@ public class MatchService {
         return count != null && count > 0;
     }
 
-    private boolean isBlocked(UUID firstId, UUID secondId) {
-        Integer count = jdbcTemplate.queryForObject("""
-                SELECT COUNT(*) FROM user_blocks
-                WHERE (blocker_user_id = ? AND blocked_user_id = ?)
-                    OR (blocker_user_id = ? AND blocked_user_id = ?)
-                """, Integer.class, firstId, secondId, secondId, firstId);
-        return count != null && count > 0;
-    }
-
     private boolean isVerified(UUID userId) {
         Integer count = jdbcTemplate.queryForObject("""
                 SELECT COUNT(*) FROM users WHERE id = ? AND email_verified = TRUE
@@ -814,7 +786,7 @@ public class MatchService {
         if (activeOffers != null && activeOffers > 0) {
             return;
         }
-        List<UUID> rows = jdbcTemplate.queryForList("""
+        List<UUID> rows = jdbcTemplate.queryForList(BlockService.sql("""
                 SELECT w.user_id
                 FROM match_waitlist w
                 JOIN matches m ON m.id = w.match_id
@@ -823,14 +795,10 @@ public class MatchService {
                         SELECT 1 FROM player_activities pa
                         WHERE pa.user_id = w.user_id AND pa.activity_slug = m.activity_slug
                     )
-                    AND NOT EXISTS (
-                        SELECT 1 FROM user_blocks b
-                        WHERE (b.blocker_user_id = w.user_id AND b.blocked_user_id = m.owner_id)
-                            OR (b.blocker_user_id = m.owner_id AND b.blocked_user_id = w.user_id)
-                    )
+                    AND NOT_BLOCKED(w.user_id, m.owner_id)
                     AND w.offer_expires_at IS NULL
                 ORDER BY w.created_at, w.user_id LIMIT 1
-                """, UUID.class, matchId);
+                """), UUID.class, matchId);
         if (rows.isEmpty()) {
             return;
         }

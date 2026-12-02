@@ -14,6 +14,7 @@ import { getCopy, type Locale } from "@ekipa/i18n";
 import { AuthScreen } from "./src/auth/AuthScreen";
 import { LOCALE_STORAGE_KEY, LOCALES, getDeviceLocale, isLocale } from "./src/i18n/locale";
 import { ExploreScreen, getActiveNavigationTab } from "./src/explore/ExploreScreen";
+import { VenueSearchScreen } from "./src/explore/VenueSearchScreen";
 import {
   clearSession,
   fetchActivities,
@@ -45,7 +46,7 @@ function AppContent() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const [screen, setScreen] = useState<
-    "welcome" | "auth" | "explore" | "profile" | "search" | "matches" | "squads" | "teams"
+    "welcome" | "auth" | "explore" | "profile" | "search" | "venues" | "matches" | "squads" | "teams"
   >("welcome");
   const [selectedActivitySlugs, setSelectedActivitySlugs] = useState<string[]>([]);
   const [matchQuery, setMatchQuery] = useState("");
@@ -212,6 +213,17 @@ function AppContent() {
         onMatches={() => setScreen("matches")}
         onCasualSquads={() => setScreen("squads")}
         onOfficialTeams={() => setScreen("teams")}
+        onVenues={() => setScreen("venues")}
+      />,
+    );
+  }
+  if (screen === "venues") {
+    return authenticatedShell(getActiveNavigationTab(screen),
+      <VenueSearchScreen
+        locale={locale}
+        activities={activities}
+        onClose={() => setScreen("explore")}
+        onSessionExpired={() => void returnHome()}
       />,
     );
   }

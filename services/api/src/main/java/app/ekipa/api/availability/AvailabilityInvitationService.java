@@ -1,5 +1,6 @@
 package app.ekipa.api.availability;
 
+import app.ekipa.api.block.BlockService;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
@@ -20,10 +21,12 @@ public class AvailabilityInvitationService {
             """;
 
     private final JdbcTemplate jdbcTemplate;
+    private final BlockService blockService;
     private final Clock clock;
 
-    public AvailabilityInvitationService(JdbcTemplate jdbcTemplate, Clock clock) {
+    public AvailabilityInvitationService(JdbcTemplate jdbcTemplate, BlockService blockService, Clock clock) {
         this.jdbcTemplate = jdbcTemplate;
+        this.blockService = blockService;
         this.clock = clock;
     }
 
@@ -56,7 +59,7 @@ public class AvailabilityInvitationService {
         if (postStatuses.isEmpty() || postStatuses.get(0) != AvailabilityStatus.OPEN) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Availability post is not active");
         }
-        if (!isFriend(ownerId, inviteeId) || isBlocked(ownerId, inviteeId) || !isVerified(inviteeId)) {
+        if (!isFriend(ownerId, inviteeId) || blockService.isBlocked(ownerId, inviteeId) || !isVerified(inviteeId)) {
             throw notFound();
         }
 
@@ -98,7 +101,7 @@ public class AvailabilityInvitationService {
 
     @Transactional(readOnly = true)
     public List<AvailabilityInvitationResponse> list(UUID userId) {
-        return jdbcTemplate.query("""
+        return jdbcTemplate.query(BlockService.sql("""
                 SELECT %s
                 FROM availability_invitations i
                 JOIN availability_posts a ON a.id = i.availability_id
@@ -107,19 +110,11 @@ public class AvailabilityInvitationService {
                 WHERE (i.inviter_user_id = ? OR i.invitee_user_id = ?)
                     AND (i.status = 'PENDING' OR (i.status = 'ACCEPTED' AND i.inviter_user_id = ?))
                     AND a.status = 'OPEN' AND a.expires_at > ?
-                    AND NOT EXISTS (
-                        SELECT 1 FROM user_blocks b
-                        WHERE (b.blocker_user_id = ? AND b.blocked_user_id = i.inviter_user_id)
-                            OR (b.blocker_user_id = i.inviter_user_id AND b.blocked_user_id = ?)
-                    )
-                    AND NOT EXISTS (
-                        SELECT 1 FROM user_blocks b
-                        WHERE (b.blocker_user_id = ? AND b.blocked_user_id = i.invitee_user_id)
-                            OR (b.blocker_user_id = i.invitee_user_id AND b.blocked_user_id = ?)
-                    )
+                    AND NOT_BLOCKED(?, i.inviter_user_id)
+                    AND NOT_BLOCKED(?, i.invitee_user_id)
                 ORDER BY i.created_at DESC
                 LIMIT 100
-                """.formatted(COLUMNS),
+                """.formatted(COLUMNS)),
                 (resultSet, rowNumber) -> mapResponse(resultSet, rowNumber, userId),
                 userId,
                 userId,
@@ -170,7 +165,7 @@ public class AvailabilityInvitationService {
         if (invitation.postStatus() != AvailabilityStatus.OPEN || !invitation.expiresAt().isAfter(now)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Availability post is no longer active");
         }
-        if (isBlocked(invitation.inviterId(), invitation.inviteeId())) {
+        if (blockService.isBlocked(invitation.inviterId(), invitation.inviteeId())) {
             throw notFound();
         }
         jdbcTemplate.update("""
@@ -280,15 +275,6 @@ public class AvailabilityInvitationService {
                 SELECT COUNT(*) FROM friendships
                 WHERE (low_user_id = ? AND high_user_id = ?)
                     OR (low_user_id = ? AND high_user_id = ?)
-                """, Integer.class, firstId, secondId, secondId, firstId);
-        return count != null && count > 0;
-    }
-
-    private boolean isBlocked(UUID firstId, UUID secondId) {
-        Integer count = jdbcTemplate.queryForObject("""
-                SELECT COUNT(*) FROM user_blocks
-                WHERE (blocker_user_id = ? AND blocked_user_id = ?)
-                    OR (blocker_user_id = ? AND blocked_user_id = ?)
                 """, Integer.class, firstId, secondId, secondId, firstId);
         return count != null && count > 0;
     }

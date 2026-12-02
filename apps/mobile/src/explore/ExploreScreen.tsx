@@ -22,6 +22,7 @@ type Props = {
   onMatches: () => void;
   onCasualSquads: () => void;
   onOfficialTeams: () => void;
+  onVenues: () => void;
 };
 
 export function ExploreScreen({
@@ -31,6 +32,7 @@ export function ExploreScreen({
   onMatches,
   onCasualSquads,
   onOfficialTeams,
+  onVenues,
 }: Props) {
   const copy = getCopy(locale);
   const { activeSportId, setActiveSport, activeTheme } = useSportTheme();
@@ -115,6 +117,13 @@ export function ExploreScreen({
             secondary
             style={styles.actionButton}
           />
+          <PrimaryButton
+            label={copy.venueSearchTitle}
+            icon="map-marker-outline"
+            onPress={onVenues}
+            secondary
+            style={styles.actionButton}
+          />
         </View>
       </ScrollView>
     </View>
@@ -122,10 +131,10 @@ export function ExploreScreen({
 }
 
 export function getActiveNavigationTab(
-  screen: "explore" | "profile" | "search" | "matches" | "squads" | "teams",
+  screen: "explore" | "profile" | "search" | "venues" | "matches" | "squads" | "teams",
 ): NavigationTab {
   if (screen === "explore") return "home";
-  if (screen === "search") return "explore";
+  if (screen === "search" || screen === "venues") return "explore";
   if (screen === "matches") return "events";
   if (screen === "teams" || screen === "squads") return "teams";
   return "profile";

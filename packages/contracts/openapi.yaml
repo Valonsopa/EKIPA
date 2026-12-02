@@ -478,8 +478,8 @@ paths:
           description: The authenticated user exceeded the search request limit
   /v1/search:
     get:
-      summary: Search activities, visible players, availability posts, and upcoming matches
-      description: Requires authentication. Returns up to 20 typed results. Player profiles, availability posts, and casual matches respect profile visibility and reciprocal block rules; availability posts with elapsed specified time windows and matches that have started are excluded. Availability text search includes descriptive platform metadata and results include time-window/platform details. Unified team, tournament, and venue search is not yet available.
+      summary: Search activities, visible players, availability posts, upcoming matches, official teams and venues
+      description: Requires authentication. Returns up to 20 typed results. Player profiles, availability posts, casual matches and official teams respect profile visibility and the shared two-way block rule (if either user blocked the other, neither sees the other's content); availability posts with elapsed specified time windows and matches that have started are excluded. Availability text search includes descriptive platform metadata and results include time-window/platform details. TEAM results carry the team's open availability mode (TEAM_LFO or TEAM_LTP) in `mode`, or null. VENUE results match the venue name, address or city; `subtitle` is the address and `activitySlugs` lists the venue's activities. Tournament search is not yet available.
       security:
         - bearerAuth: []
       parameters:
@@ -494,19 +494,19 @@ paths:
           name: type
           schema:
             type: string
-            enum: [ACTIVITY, PLAYER, AVAILABILITY, MATCH, TEAM]
+            enum: [ACTIVITY, PLAYER, AVAILABILITY, MATCH, TEAM, VENUE]
           description: Omit to search all currently supported result types.
         - in: query
           name: activity
           schema:
             type: string
-          description: Restrict player and availability results to this activity slug.
+          description: Restrict player, availability, team and venue results to this activity slug.
         - in: query
           name: city
           schema:
             type: string
             maxLength: 120
-          description: Case-insensitive partial match against the public profile city for player and availability results. No precise location is collected.
+          description: Case-insensitive partial match against the public profile city for player and availability results, and against the venue city for venue results. No precise location is collected.
         - in: query
           name: mode
           schema:
@@ -857,6 +857,179 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/OfficialTeamInvitation"
+  /v1/venues:
+    get:
+      summary: Search the venue directory
+      description: Requires authentication. Returns active venues ordered by name (then id, so pages are stable). Pilot venues are loaded only by the dev profile seed, never by production migrations. Limited to 30 requests per minute per user.
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: q
+          schema:
+            type: string
+            minLength: 2
+            maxLength: 50
+          description: Case-insensitive partial match against the venue name, address or city. Omit to list all.
+        - in: query
+          name: activity
+          schema:
+            type: string
+          description: Only venues that offer this activity slug.
+        - in: query
+          name: city
+          schema:
+            type: string
+            maxLength: 120
+          description: Case-insensitive partial match against the venue city.
+        - in: query
+          name: page
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 1000
+            default: 0
+        - in: query
+          name: size
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
+      responses:
+        "200":
+          description: One page of venues
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VenuePage"
+        "400":
+          description: Query, city, page or size is invalid
+        "401":
+          description: Authentication required
+        "429":
+          description: The authenticated user exceeded the venue search limit
+  /v1/teams/availability:
+    get:
+      summary: List official teams that are available to play
+      description: Requires authentication. Returns open, unexpired team availability (at most 50), soonest expiry first. Announcements past their expiry are marked EXPIRED and announcements whose specified time window has ended are hidden. The team owner's profile visibility applies (team members always see their own team), and the shared two-way block rule hides teams whose owner or announcement author is blocked with the viewer. Limited to 30 requests per minute per user.
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: activity
+          schema:
+            type: string
+        - in: query
+          name: city
+          schema:
+            type: string
+            maxLength: 120
+          description: Case-insensitive partial match against the announcement city.
+        - in: query
+          name: mode
+          schema:
+            type: string
+            enum: [TEAM_LFO, TEAM_LTP]
+        - in: query
+          name: team
+          schema:
+            type: string
+            format: uuid
+          description: Only this team's announcement.
+        - in: query
+          name: locale
+          schema:
+            type: string
+            enum: [sq, mk, en]
+            default: sq
+      responses:
+        "200":
+          description: Visible open team availability
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/TeamAvailability"
+        "400":
+          description: A filter or the locale is invalid
+        "401":
+          description: Authentication required
+        "429":
+          description: The authenticated user exceeded the request limit
+  /v1/teams/{id}/availability:
+    post:
+      summary: Announce that an official team is available to play
+      description: Only the team owner or a captain can announce. A team has at most one OPEN announcement. Expiry must be 15 minutes to 7 days ahead; an optional time window must be given in full, must not have ended and must end before expiry. The format, when given, must exist for the team's activity. Shares a limit of 30 changes per hour per user with updates.
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TeamAvailabilityCreate"
+      responses:
+        "201":
+          description: Announcement created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TeamAvailability"
+        "400":
+          description: Request body is invalid
+        "403":
+          description: The user is a member but not the owner or a captain
+        "404":
+          description: Team not found, archived, or the user is not a member
+        "409":
+          description: The team already has an open announcement
+        "422":
+          description: Expiry, time window or format is invalid
+  /v1/teams/availability/{availabilityId}:
+    patch:
+      summary: Update or close a team availability announcement
+      description: Only the team owner or a captain can update. Omitted fields keep their value. Setting status OPEN again requires that no other announcement of the team is open. Expired announcements cannot be changed.
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: availabilityId
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TeamAvailabilityUpdate"
+      responses:
+        "200":
+          description: Updated announcement
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TeamAvailability"
+        "400":
+          description: No field given, or the request body is invalid
+        "403":
+          description: The user is a member but not the owner or a captain
+        "404":
+          description: Announcement not found, or the user is not a member of its team
+        "409":
+          description: The announcement has expired, or another announcement of the team is already open
+        "422":
+          description: Expiry is invalid, or status EXPIRED was requested
   /v1/teams/{id}/invitations:
     post:
       summary: Invite a player to an official team
@@ -974,7 +1147,7 @@ paths:
   /v1/teams/{id}/members:
     get:
       summary: List the roster of an official team
-      description: Only current team members can view the roster, and reciprocal blocks hide it.
+      description: Only current team members can view the roster. A block between the viewer and the team owner hides the roster, and members blocked with the viewer (in either direction) are left out of it.
       security:
         - bearerAuth: []
       parameters:
@@ -2586,13 +2759,155 @@ components:
         updatedAt:
           type: string
           format: date-time
+    Venue:
+      type: object
+      required: [id, name, city, address, activitySlugs]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        city:
+          type: string
+        address:
+          type: string
+        latitude:
+          type: [number, "null"]
+        longitude:
+          type: [number, "null"]
+        activitySlugs:
+          type: array
+          items:
+            type: string
+    VenuePage:
+      type: object
+      required: [items, page, size, totalItems, hasNext]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Venue"
+        page:
+          type: integer
+        size:
+          type: integer
+        totalItems:
+          type: integer
+          format: int64
+        hasNext:
+          type: boolean
+    TeamAvailabilityCreate:
+      type: object
+      additionalProperties: false
+      required: [mode, expiresAt]
+      properties:
+        mode:
+          type: string
+          enum: [TEAM_LFO, TEAM_LTP]
+          description: TEAM_LFO looks for an opponent; TEAM_LTP is open to being invited to play.
+        formatCode:
+          type: [string, "null"]
+          maxLength: 40
+        city:
+          type: [string, "null"]
+          maxLength: 120
+        platform:
+          type: [string, "null"]
+          maxLength: 80
+        message:
+          type: [string, "null"]
+          maxLength: 280
+        availableFrom:
+          type: [string, "null"]
+          format: date-time
+        availableUntil:
+          type: [string, "null"]
+          format: date-time
+        expiresAt:
+          type: string
+          format: date-time
+    TeamAvailabilityUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        mode:
+          type: string
+          enum: [TEAM_LFO, TEAM_LTP]
+        city:
+          type: string
+          maxLength: 120
+        platform:
+          type: string
+          maxLength: 80
+        message:
+          type: string
+          maxLength: 280
+        expiresAt:
+          type: string
+          format: date-time
+        status:
+          type: string
+          enum: [OPEN, CLOSED]
+    TeamAvailability:
+      type: object
+      required: [id, teamId, teamName, ownerUsername, activitySlug, activityName, memberCount, mode, status, expiresAt, createdAt, updatedAt, viewerStatus]
+      properties:
+        id:
+          type: string
+          format: uuid
+        teamId:
+          type: string
+          format: uuid
+        teamName:
+          type: string
+        ownerUsername:
+          type: string
+        activitySlug:
+          type: string
+        activityName:
+          type: string
+        memberCount:
+          type: integer
+        mode:
+          type: string
+          enum: [TEAM_LFO, TEAM_LTP]
+        formatCode:
+          type: [string, "null"]
+        city:
+          type: [string, "null"]
+        platform:
+          type: [string, "null"]
+        message:
+          type: [string, "null"]
+        status:
+          type: string
+          enum: [OPEN, CLOSED, EXPIRED]
+        availableFrom:
+          type: [string, "null"]
+          format: date-time
+        availableUntil:
+          type: [string, "null"]
+          format: date-time
+        expiresAt:
+          type: string
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        viewerStatus:
+          type: string
+          enum: [OWNER, CAPTAIN, MEMBER, NONE]
     SearchResult:
       type: object
       required: [type, id, title, activitySlugs]
       properties:
         type:
           type: string
-          enum: [ACTIVITY, PLAYER, AVAILABILITY, MATCH, TEAM]
+          enum: [ACTIVITY, PLAYER, AVAILABILITY, MATCH, TEAM, VENUE]
         id:
           type: string
         title:
@@ -2609,7 +2924,8 @@ components:
           type: [string, "null"]
         mode:
           type: [string, "null"]
-          enum: [PLAYER_LFG, INDIVIDUAL_LTP, null]
+          enum: [PLAYER_LFG, INDIVIDUAL_LTP, TEAM_LFO, TEAM_LTP, null]
+          description: Availability mode for AVAILABILITY results; the team's open availability mode for TEAM results.
         message:
           type: [string, "null"]
         activitySlugs:
