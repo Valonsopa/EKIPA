@@ -26,9 +26,18 @@ type Props = {
   selectedActivitySlugs: string[];
   onClose: () => void;
   onSessionExpired: () => void;
+  /** Opens team-vs-team matches (challenges, roster lock, check-in). */
+  onOpenTeamMatches?: () => void;
 };
 
-export function OfficialTeamScreen({ locale, activities, selectedActivitySlugs, onClose, onSessionExpired }: Props) {
+export function OfficialTeamScreen({
+  locale,
+  activities,
+  selectedActivitySlugs,
+  onClose,
+  onSessionExpired,
+  onOpenTeamMatches,
+}: Props) {
   const copy = getCopy(locale);
   const { activeSportId, activeTheme, setActiveSport } = useSportTheme();
   const [teams, setTeams] = useState<OfficialTeam[]>([]);
@@ -171,6 +180,9 @@ export function OfficialTeamScreen({ locale, activities, selectedActivitySlugs, 
       </View>
       <Text style={styles.title}>{copy.officialTeamsTitle}</Text>
       <Text style={styles.description}>{copy.officialTeamsDescription}</Text>
+      {onOpenTeamMatches ? (
+        <PrimaryButton label={copy.teamMatchesOpen} secondary icon="sword-cross" onPress={onOpenTeamMatches} style={styles.button} />
+      ) : null}
       <SportSelector
         activities={selectedActivities}
         selectedSportId={activeSportId}

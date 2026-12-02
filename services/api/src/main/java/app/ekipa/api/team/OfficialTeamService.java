@@ -1,6 +1,7 @@
 package app.ekipa.api.team;
 
 import app.ekipa.api.block.BlockService;
+import app.ekipa.api.teammatch.TeamRosterLock;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
@@ -34,10 +35,12 @@ public class OfficialTeamService {
 
     private final JdbcTemplate jdbcTemplate;
     private final Clock clock;
+    private final TeamRosterLock rosterLock;
 
-    public OfficialTeamService(JdbcTemplate jdbcTemplate, Clock clock) {
+    public OfficialTeamService(JdbcTemplate jdbcTemplate, Clock clock, TeamRosterLock rosterLock) {
         this.jdbcTemplate = jdbcTemplate;
         this.clock = clock;
+        this.rosterLock = rosterLock;
     }
 
     @Transactional
@@ -161,6 +164,10 @@ public class OfficialTeamService {
 
     @Transactional
     public void removeMember(UUID managerId, UUID teamId, UUID memberId) {
+        rosterLock.lockTeam(teamId);
+        if (isMember(teamId, managerId)) {
+            rosterLock.ensureNotLocked(teamId, memberId);
+        }
         int removed = jdbcTemplate.update("""
                 DELETE FROM official_team_memberships
                 WHERE team_id = ? AND user_id = ? AND user_id <> ?
@@ -190,6 +197,7 @@ public class OfficialTeamService {
 
     @Transactional
     public void leave(UUID userId, UUID teamId) {
+        rosterLock.lockTeam(teamId);
         String role = jdbcTemplate.query("""
                 SELECT m.role
                 FROM official_team_memberships m
@@ -202,6 +210,7 @@ public class OfficialTeamService {
         if ("OWNER".equals(role)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Owner must archive the team");
         }
+        rosterLock.ensureNotLocked(teamId, userId);
         jdbcTemplate.update("""
                 DELETE FROM official_team_memberships WHERE team_id = ? AND user_id = ?
                 """, teamId, userId);
@@ -261,6 +270,13 @@ public class OfficialTeamService {
                 viewerId, viewerId, viewerId, viewerId, viewerId);
         return rows.stream().findFirst().orElseThrow(
                 () -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Official team not found"));
+    }
+
+    private boolean isMember(UUID teamId, UUID userId) {
+        Integer count = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM official_team_memberships WHERE team_id = ? AND user_id = ?",
+                Integer.class, teamId, userId);
+        return count != null && count > 0;
     }
 
     private boolean hasSelectedActivity(UUID userId, String activity) {

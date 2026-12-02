@@ -3,6 +3,9 @@ app:
     provider: logging
   sms:
     provider: logging
+  check-in:
+    # Development only: without APP_CHECKIN_TOKEN_SECRET a random per-process secret is used.
+    allow-ephemeral-secret: true
 spring:
   flyway:
     locations: classpath:db/migration,classpath:db/dev-seed

@@ -1,6 +1,8 @@
 package app.ekipa.api.team;
 
 import app.ekipa.api.block.BlockService;
+import app.ekipa.api.error.ApiException;
+import app.ekipa.api.error.ErrorCode;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
@@ -114,6 +116,9 @@ public class OfficialTeamInvitationService {
 
     @Transactional
     public void respond(UUID userId, UUID invitationId, String response) {
+        // One membership per user and activity (AC-02): lock the user's row so that parallel accepts of
+        // invitations from different teams run one after the other and the second one sees the first.
+        jdbcTemplate.queryForList("SELECT id FROM users WHERE id = ? FOR UPDATE", UUID.class, userId);
         OfficialTeamInvitationResponse invitation = findById(invitationId, userId);
         if (!invitation.incoming()) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Invitation not found");
@@ -140,14 +145,17 @@ public class OfficialTeamInvitationService {
         String activity = jdbcTemplate.queryForObject(
                 "SELECT activity_slug FROM official_teams WHERE id = ?", String.class, invitation.teamId());
         if (hasMembership(userId, activity)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "User already has an official team for this activity");
+            throw new ApiException(HttpStatus.CONFLICT, ErrorCode.TEAM_MEMBERSHIP_EXISTS);
         }
         Timestamp now = Timestamp.from(clock.instant());
-        jdbcTemplate.update("""
-                INSERT INTO official_team_memberships (team_id, user_id, activity_slug, role, joined_at)
-                VALUES (?, ?, ?, 'MEMBER', ?)
-                """, invitation.teamId(), userId, activity, now);
+        try {
+            jdbcTemplate.update("""
+                    INSERT INTO official_team_memberships (team_id, user_id, activity_slug, role, joined_at)
+                    VALUES (?, ?, ?, 'MEMBER', ?)
+                    """, invitation.teamId(), userId, activity, now);
+        } catch (DuplicateKeyException duplicate) {
+            throw new ApiException(HttpStatus.CONFLICT, ErrorCode.TEAM_MEMBERSHIP_EXISTS);
+        }
         updateStatus(invitationId, "ACCEPTED");
     }
 

@@ -32,3 +32,13 @@ app:
     from: ${APP_MAIL_FROM:no-reply@ekipa.local}
   sms:
     provider: ${APP_SMS_PROVIDER:disabled}
+  check-in:
+    # HMAC secret for QR check-in tokens (at least 32 characters). Unset: QR check-in answers 503.
+    token-secret: ${APP_CHECKIN_TOKEN_SECRET:}
+    allow-ephemeral-secret: false
+  team-match:
+    # PROPOSED defaults: check-in opens 60 minutes before the start, a QR token lives 2 minutes,
+    # and no-shows can be reported until 48 hours after the end.
+    check-in-opens-before: PT60M
+    check-in-token-ttl: PT2M
+    no-show-report-window: PT48H

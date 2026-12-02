@@ -27,6 +27,7 @@ import { PlayerSearchScreen } from "./src/search/PlayerSearchScreen";
 import { MatchScreen } from "./src/matches/MatchScreen";
 import { CasualSquadScreen } from "./src/squads/CasualSquadScreen";
 import { OfficialTeamScreen } from "./src/teams/OfficialTeamScreen";
+import { TeamMatchScreen } from "./src/teams/TeamMatchScreen";
 import { BottomNavigation, type NavigationTab } from "./src/theme/components";
 import { ActivityCard } from "./src/theme/components";
 import { SportThemeBackdrop, SportThemeProvider, useSportTheme } from "./src/theme/sportTheme";
@@ -46,7 +47,7 @@ function AppContent() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const [screen, setScreen] = useState<
-    "welcome" | "auth" | "explore" | "profile" | "search" | "venues" | "matches" | "squads" | "teams"
+    "welcome" | "auth" | "explore" | "profile" | "search" | "venues" | "matches" | "squads" | "teams" | "teamMatches"
   >("welcome");
   const [selectedActivitySlugs, setSelectedActivitySlugs] = useState<string[]>([]);
   const [matchQuery, setMatchQuery] = useState("");
@@ -272,6 +273,17 @@ function AppContent() {
         activities={activities}
         selectedActivitySlugs={selectedActivitySlugs}
         onClose={() => setScreen("profile")}
+        onSessionExpired={() => void returnHome()}
+        onOpenTeamMatches={() => setScreen("teamMatches")}
+      />,
+    );
+  }
+
+  if (screen === "teamMatches") {
+    return authenticatedShell(getActiveNavigationTab("teams"),
+      <TeamMatchScreen
+        locale={locale}
+        onClose={() => setScreen("teams")}
         onSessionExpired={() => void returnHome()}
       />,
     );

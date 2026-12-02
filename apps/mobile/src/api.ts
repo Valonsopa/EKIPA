@@ -220,6 +220,61 @@ export type OfficialTeam = {
   createdAt: string;
 };
 
+export type TeamMatchStatus = "PROPOSED" | "CONFIRMED" | "DECLINED" | "CANCELLED";
+export type TeamMatchViewerRole = "HOME_MANAGER" | "AWAY_MANAGER" | "REFEREE" | "PLAYER";
+
+export type TeamMatchRosterEntry = {
+  userId: string;
+  username: string;
+  displayName: string;
+  teamId: string;
+  checkedInAt: string | null;
+  checkInMethod: "QR" | "REFEREE" | null;
+  reportedByViewer: boolean;
+};
+
+/** A team-vs-team match. The roster is empty until the challenged team accepts and the roster is locked. */
+export type TeamMatch = {
+  id: string;
+  activitySlug: string;
+  homeTeamId: string;
+  homeTeamName: string;
+  awayTeamId: string;
+  awayTeamName: string;
+  challengedByUserId: string;
+  refereeUserId: string | null;
+  refereeUsername: string | null;
+  startAt: string;
+  endAt: string;
+  location: string | null;
+  message: string | null;
+  status: TeamMatchStatus;
+  rosterLockedAt: string | null;
+  checkInOpensAt: string;
+  viewerRoles: TeamMatchViewerRole[];
+  roster: TeamMatchRosterEntry[];
+  createdAt: string;
+};
+
+/** A short-lived, single-use QR check-in token for the signed-in player. */
+export type CheckInToken = {
+  matchId: string;
+  userId: string;
+  token: string;
+  expiresAt: string;
+};
+
+export type NoShowReport = {
+  id: string;
+  matchId: string;
+  reporterUserId: string;
+  reportedUserId: string;
+  reporterRole: "REFEREE" | "ORGANIZER" | "PARTICIPANT";
+  note: string | null;
+  status: "PENDING_REVIEW";
+  createdAt: string;
+};
+
 export type OfficialTeamInvitation = {
   id: string;
   teamId: string;
@@ -774,6 +829,71 @@ export async function removeOfficialTeamMember(teamId: string, memberId: string)
     `/v1/teams/${encodeURIComponent(teamId)}/members/${encodeURIComponent(memberId)}`,
     { method: "DELETE" },
   );
+}
+
+export async function listTeamMatches(): Promise<TeamMatch[]> {
+  return authorizedRequest<TeamMatch[]>("/v1/team-matches");
+}
+
+export async function getTeamMatch(matchId: string): Promise<TeamMatch> {
+  return authorizedRequest<TeamMatch>(`/v1/team-matches/${encodeURIComponent(matchId)}`);
+}
+
+export async function challengeTeam(input: {
+  homeTeamId: string;
+  awayTeamId: string;
+  startAt: string;
+  endAt: string;
+  location?: string;
+  message?: string;
+}): Promise<TeamMatch> {
+  return authorizedRequest<TeamMatch>("/v1/team-matches", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export async function respondToTeamMatch(
+  matchId: string,
+  response: "accept" | "decline" | "cancel",
+): Promise<TeamMatch> {
+  return authorizedRequest<TeamMatch>(`/v1/team-matches/${encodeURIComponent(matchId)}/${response}`, {
+    method: "POST",
+  });
+}
+
+export async function assignTeamMatchReferee(matchId: string, userId: string): Promise<TeamMatch> {
+  return authorizedRequest<TeamMatch>(`/v1/team-matches/${encodeURIComponent(matchId)}/referee`, {
+    method: "PUT",
+    body: JSON.stringify({ userId }),
+  });
+}
+
+export async function issueCheckInToken(matchId: string): Promise<CheckInToken> {
+  return authorizedRequest<CheckInToken>(`/v1/team-matches/${encodeURIComponent(matchId)}/check-in-token`, {
+    method: "POST",
+  });
+}
+
+export async function checkInWithQr(matchId: string, token: string): Promise<TeamMatchRosterEntry> {
+  return authorizedRequest<TeamMatchRosterEntry>(`/v1/team-matches/${encodeURIComponent(matchId)}/check-in/qr`, {
+    method: "POST",
+    body: JSON.stringify({ token }),
+  });
+}
+
+export async function refereeCheckIn(matchId: string, userId: string): Promise<TeamMatchRosterEntry> {
+  return authorizedRequest<TeamMatchRosterEntry>(
+    `/v1/team-matches/${encodeURIComponent(matchId)}/roster/${encodeURIComponent(userId)}/check-in`,
+    { method: "POST" },
+  );
+}
+
+export async function reportNoShow(matchId: string, userId: string, note?: string): Promise<NoShowReport> {
+  return authorizedRequest<NoShowReport>(`/v1/team-matches/${encodeURIComponent(matchId)}/no-show-reports`, {
+    method: "POST",
+    body: JSON.stringify({ userId, note: note?.trim() || null }),
+  });
 }
 
 export async function searchVenues(filters: {

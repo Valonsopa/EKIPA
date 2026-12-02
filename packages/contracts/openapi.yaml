@@ -1089,6 +1089,14 @@ paths:
           description: Membership ended and pending team invitation cancelled
         "404":
           description: Team member not found or caller lacks permission
+        "409":
+          description: >-
+            TEAM_ROSTER_LOCKED: the member is on the locked roster of a confirmed team match that has not
+            ended yet.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorProblem"
   /v1/teams/{id}/members/{memberId}/role:
     post:
       summary: Change an official-team member role
@@ -1143,7 +1151,9 @@ paths:
         "404":
           description: Membership not found
         "409":
-          description: Owner cannot leave the team
+          description: >-
+            Owner cannot leave the team, or TEAM_ROSTER_LOCKED: the member is on the locked roster of a
+            confirmed team match that has not ended yet.
   /v1/teams/{id}/members:
     get:
       summary: List the roster of an official team
@@ -1190,7 +1200,10 @@ paths:
         "204":
           description: Invitation response recorded
         "409":
-          description: Invitation expired, already answered, or activity membership already exists
+          description: >-
+            Invitation expired or already answered, or TEAM_MEMBERSHIP_EXISTS: the user already has an
+            official team in this activity (AC-02). Parallel accepts are serialized per user, so only one
+            membership per activity can be created.
   /v1/teams/invitations/{invitationId}/cancel:
     post:
       summary: Cancel an outgoing official-team invitation
@@ -1645,6 +1658,415 @@ paths:
           description: Invitation cancelled
         "404":
           description: Pending invitation not found
+  /v1/team-matches:
+    post:
+      summary: Challenge another official team to a team-vs-team match
+      description: >-
+        The caller must be the owner or a captain of the home team. Both teams must play the same activity
+        and must not be archived. The match is PROPOSED until the away team answers. A match lasts at most
+        12 hours (PROPOSED limit). Rate limited to 20 challenges per hour.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TeamMatchCreate"
+      responses:
+        "201":
+          description: Challenge created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TeamMatch"
+        "400":
+          description: A team cannot challenge itself, or the request is invalid
+        "403":
+          description: Caller is not an owner or captain of the home team
+        "404":
+          description: A team does not exist, is archived, or a block separates the teams
+        "422":
+          description: The time window is invalid or the teams play different activities
+    get:
+      summary: List team matches of the caller's teams, matches they are rostered for, and matches they referee
+      description: Matches that ended more than seven days ago are left out. At most 50, by start time.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Team matches
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/TeamMatch"
+  /v1/team-matches/{id}:
+    get:
+      summary: Get one team match with its locked roster
+      description: Visible to members of either team, rostered players and the assigned referee.
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Team match
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TeamMatch"
+        "404":
+          description: Not found or not visible to the caller
+  /v1/team-matches/{id}/accept:
+    post:
+      summary: Accept a challenge and lock both rosters
+      description: >-
+        Only an owner or captain of the away team. In one transaction the current members of both teams are
+        copied to the match roster (roster lock) and the match becomes CONFIRMED. Until the match ends, rostered
+        players cannot leave or be removed from their team. A team cannot have two overlapping confirmed matches.
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Match confirmed with locked rosters
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TeamMatch"
+        "403":
+          description: Caller is not an owner or captain of the away team
+        "404":
+          description: Not found or not visible to the caller
+        "409":
+          description: Challenge no longer open or already started, a team is archived, TEAM_MATCH_TIME_CONFLICT, or REFEREE_CONFLICT (the referee has since joined a team)
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorProblem"
+  /v1/team-matches/{id}/decline:
+    post:
+      summary: Decline a challenge
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Challenge declined
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TeamMatch"
+        "403":
+          description: Caller is not an owner or captain of the away team
+        "404":
+          description: Not found or not visible to the caller
+        "409":
+          description: Challenge is no longer open
+  /v1/team-matches/{id}/cancel:
+    post:
+      summary: Call off a proposed or confirmed match before it starts
+      description: An owner or captain of either team. Cancelling releases the roster lock.
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Match cancelled
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TeamMatch"
+        "403":
+          description: Caller is not an owner or captain of either team
+        "404":
+          description: Not found or not visible to the caller
+        "409":
+          description: Match already started, declined or cancelled
+  /v1/team-matches/{id}/referee:
+    put:
+      summary: Assign the referee
+      description: >-
+        Only an owner or captain of the home team (the organiser). The referee must be a verified user who is
+        not a member of either team and not on the roster.
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [userId]
+              additionalProperties: false
+              properties:
+                userId:
+                  type: string
+                  format: uuid
+      responses:
+        "200":
+          description: Referee assigned
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TeamMatch"
+        "403":
+          description: Caller is not an owner or captain of the home team
+        "404":
+          description: Match or user not found, or a block separates them
+        "409":
+          description: Match is no longer open
+        "422":
+          description: "REFEREE_CONFLICT: the referee plays for one of the teams"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorProblem"
+  /v1/team-matches/{id}/check-in-token:
+    post:
+      summary: Get a short-lived QR check-in token for the caller
+      description: >-
+        Only for players on the locked roster, from 60 minutes before the start until the end (PROPOSED
+        window). The token is HMAC-SHA256 signed with APP_CHECKIN_TOKEN_SECRET, bound to this match and this
+        player, expires after 2 minutes (PROPOSED) and can be used once. The app shows it as a QR code.
+        A QR code is attendance evidence only, not proof of identity. Rate limited to 30 per 10 minutes.
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "201":
+          description: Token issued
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CheckInToken"
+        "403":
+          description: "NOT_ON_ROSTER: the caller is not on the locked roster"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorProblem"
+        "404":
+          description: Not found or not visible to the caller
+        "409":
+          description: "CHECK_IN_WINDOW_CLOSED: the match is not confirmed or check-in is not open"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorProblem"
+        "503":
+          description: "CHECK_IN_UNAVAILABLE: no check-in signing secret is configured"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorProblem"
+  /v1/team-matches/{id}/check-in/qr:
+    post:
+      summary: Check a player in by scanning their QR code
+      description: >-
+        Only the assigned referee or an owner or captain of either team may scan. The token must be correctly
+        signed, belong to this match, not be expired and not have been used. Checking in a player who is already
+        checked in keeps the first check-in. Rate limited to 120 scans per 10 minutes.
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              additionalProperties: false
+              properties:
+                token:
+                  type: string
+                  maxLength: 200
+      responses:
+        "200":
+          description: Player checked in
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TeamMatchRosterEntry"
+        "400":
+          description: "CHECK_IN_TOKEN_INVALID: damaged, forged, or for another match"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorProblem"
+        "403":
+          description: "NOT_MATCH_PARTICIPANT: the caller is not the referee or an owner or captain of either team"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorProblem"
+        "404":
+          description: Not found or not visible to the caller
+        "409":
+          description: CHECK_IN_TOKEN_EXPIRED, CHECK_IN_TOKEN_USED or CHECK_IN_WINDOW_CLOSED
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorProblem"
+        "503":
+          description: "CHECK_IN_UNAVAILABLE: no check-in signing secret is configured"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorProblem"
+  /v1/team-matches/{id}/roster/{userId}/check-in:
+    post:
+      summary: Referee check-in of a rostered player
+      description: Only the assigned referee, inside the check-in window. Repeating it keeps the first check-in.
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - in: path
+          name: userId
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Player checked in
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TeamMatchRosterEntry"
+        "403":
+          description: "REFEREE_NOT_ASSIGNED: only the assigned referee can do this"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorProblem"
+        "404":
+          description: Not found or not visible to the caller
+        "409":
+          description: CHECK_IN_WINDOW_CLOSED
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorProblem"
+        "422":
+          description: "NOT_ON_ROSTER: the player is not on the locked roster"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorProblem"
+  /v1/team-matches/{id}/no-show-reports:
+    post:
+      summary: Report a rostered player who did not show up (AC-18)
+      description: >-
+        Only match participants can report: the assigned referee (REFEREE), an owner or captain of either team
+        (ORGANIZER) or a player on the locked roster (PARTICIPANT). A report without match participation is
+        rejected. The reported player must be on the roster and not checked in. Reports open at the start and
+        close 48 hours after the end (PROPOSED). Each reporter can report a player once. A report waits for
+        review and never sanctions anyone automatically. Rate limited to 30 per hour.
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [userId]
+              additionalProperties: false
+              properties:
+                userId:
+                  type: string
+                  format: uuid
+                note:
+                  type: [string, "null"]
+                  maxLength: 500
+      responses:
+        "201":
+          description: Report recorded for review
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NoShowReport"
+        "400":
+          description: A player cannot report themselves
+        "403":
+          description: "NOT_MATCH_PARTICIPANT: the caller does not take part in the match"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorProblem"
+        "404":
+          description: Not found or not visible to the caller
+        "409":
+          description: NO_SHOW_REPORT_WINDOW_CLOSED, NO_SHOW_PLAYER_CHECKED_IN or NO_SHOW_ALREADY_REPORTED
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorProblem"
+        "422":
+          description: "NOT_ON_ROSTER: the reported player is not on the locked roster"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorProblem"
   /v1/availability:
     get:
       summary: List own posts and visible active availability posts
@@ -2096,7 +2518,180 @@ components:
           type: string
         code:
           type: string
-          enum: [EMAIL_NOT_CONFIGURED, SMS_NOT_CONFIGURED, SMS_RATE_LIMITED, PHONE_CODE_INVALID]
+          enum:
+            - EMAIL_NOT_CONFIGURED
+            - SMS_NOT_CONFIGURED
+            - SMS_RATE_LIMITED
+            - PHONE_CODE_INVALID
+            - TEAM_MATCH_TIME_CONFLICT
+            - TEAM_ROSTER_LOCKED
+            - TEAM_MEMBERSHIP_EXISTS
+            - REFEREE_CONFLICT
+            - REFEREE_NOT_ASSIGNED
+            - CHECK_IN_UNAVAILABLE
+            - CHECK_IN_WINDOW_CLOSED
+            - CHECK_IN_TOKEN_INVALID
+            - CHECK_IN_TOKEN_EXPIRED
+            - CHECK_IN_TOKEN_USED
+            - NOT_MATCH_PARTICIPANT
+            - NOT_ON_ROSTER
+            - NO_SHOW_REPORT_WINDOW_CLOSED
+            - NO_SHOW_PLAYER_CHECKED_IN
+            - NO_SHOW_ALREADY_REPORTED
+    TeamMatchCreate:
+      type: object
+      required: [homeTeamId, awayTeamId, startAt, endAt]
+      additionalProperties: false
+      properties:
+        homeTeamId:
+          type: string
+          format: uuid
+          description: The caller's team (owner or captain).
+        awayTeamId:
+          type: string
+          format: uuid
+        startAt:
+          type: string
+          format: date-time
+        endAt:
+          type: string
+          format: date-time
+        location:
+          type: [string, "null"]
+          maxLength: 160
+          description: Venue or platform, free text.
+        message:
+          type: [string, "null"]
+          maxLength: 280
+    TeamMatch:
+      type: object
+      required: [id, activitySlug, homeTeamId, homeTeamName, awayTeamId, awayTeamName, challengedByUserId,
+                 startAt, endAt, status, checkInOpensAt, viewerRoles, roster, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        activitySlug:
+          type: string
+        homeTeamId:
+          type: string
+          format: uuid
+        homeTeamName:
+          type: string
+        awayTeamId:
+          type: string
+          format: uuid
+        awayTeamName:
+          type: string
+        challengedByUserId:
+          type: string
+          format: uuid
+        refereeUserId:
+          type: [string, "null"]
+          format: uuid
+        refereeUsername:
+          type: [string, "null"]
+        startAt:
+          type: string
+          format: date-time
+        endAt:
+          type: string
+          format: date-time
+        location:
+          type: [string, "null"]
+        message:
+          type: [string, "null"]
+        status:
+          type: string
+          enum: [PROPOSED, CONFIRMED, DECLINED, CANCELLED]
+        rosterLockedAt:
+          type: [string, "null"]
+          format: date-time
+        checkInOpensAt:
+          type: string
+          format: date-time
+        viewerRoles:
+          type: array
+          description: >-
+            HOME_MANAGER / AWAY_MANAGER (owner or captain of that team), REFEREE (assigned referee) and PLAYER
+            (on the locked roster).
+          items:
+            type: string
+            enum: [HOME_MANAGER, AWAY_MANAGER, REFEREE, PLAYER]
+        roster:
+          type: array
+          description: Empty until the challenge is accepted and the roster is locked.
+          items:
+            $ref: "#/components/schemas/TeamMatchRosterEntry"
+        createdAt:
+          type: string
+          format: date-time
+    TeamMatchRosterEntry:
+      type: object
+      required: [userId, username, displayName, teamId, reportedByViewer]
+      properties:
+        userId:
+          type: string
+          format: uuid
+        username:
+          type: string
+        displayName:
+          type: string
+        teamId:
+          type: string
+          format: uuid
+        checkedInAt:
+          type: [string, "null"]
+          format: date-time
+        checkInMethod:
+          type: [string, "null"]
+          enum: [QR, REFEREE, null]
+        reportedByViewer:
+          type: boolean
+          description: True when the caller has reported this player as a no-show.
+    CheckInToken:
+      type: object
+      required: [matchId, userId, token, expiresAt]
+      properties:
+        matchId:
+          type: string
+          format: uuid
+        userId:
+          type: string
+          format: uuid
+        token:
+          type: string
+          description: Opaque signed token (ekc1.<payload>.<signature>) to show as a QR code.
+        expiresAt:
+          type: string
+          format: date-time
+    NoShowReport:
+      type: object
+      required: [id, matchId, reporterUserId, reportedUserId, reporterRole, status, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        matchId:
+          type: string
+          format: uuid
+        reporterUserId:
+          type: string
+          format: uuid
+        reportedUserId:
+          type: string
+          format: uuid
+        reporterRole:
+          type: string
+          enum: [REFEREE, ORGANIZER, PARTICIPANT]
+        note:
+          type: [string, "null"]
+        status:
+          type: string
+          enum: [PENDING_REVIEW]
+        createdAt:
+          type: string
+          format: date-time
     CasualSquadCreate:
       type: object
       required: [activitySlug, formatCode, name, maxMembers]

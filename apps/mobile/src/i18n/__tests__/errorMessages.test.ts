@@ -1,6 +1,8 @@
 import { getCopy, type Locale } from "@ekipa/i18n";
 import { ApiError, register } from "../../api";
-import { errorMessage, type ApiErrorCode } from "../errorMessages";
+import fs from "node:fs";
+import path from "node:path";
+import { errorMessage, MESSAGE_KEYS, type ApiErrorCode } from "../errorMessages";
 
 jest.mock("expo-secure-store", () => ({
   getItemAsync: jest.fn(async () => null),
@@ -18,11 +20,26 @@ describe("server error codes", () => {
   });
 
   it("maps every stable server error code to translated text in each language", () => {
-    const expected: Record<ApiErrorCode, "emailUnavailable" | "smsUnavailable" | "smsRateLimited" | "phoneCodeInvalid"> = {
+    const expected: Record<ApiErrorCode, keyof ReturnType<typeof getCopy>> = {
       EMAIL_NOT_CONFIGURED: "emailUnavailable",
       SMS_NOT_CONFIGURED: "smsUnavailable",
       SMS_RATE_LIMITED: "smsRateLimited",
       PHONE_CODE_INVALID: "phoneCodeInvalid",
+      TEAM_MATCH_TIME_CONFLICT: "errorTeamMatchTimeConflict",
+      TEAM_ROSTER_LOCKED: "errorTeamRosterLocked",
+      TEAM_MEMBERSHIP_EXISTS: "errorTeamMembershipExists",
+      REFEREE_CONFLICT: "errorRefereeConflict",
+      REFEREE_NOT_ASSIGNED: "errorRefereeNotAssigned",
+      CHECK_IN_UNAVAILABLE: "errorCheckInUnavailable",
+      CHECK_IN_WINDOW_CLOSED: "errorCheckInWindowClosed",
+      CHECK_IN_TOKEN_INVALID: "errorCheckInTokenInvalid",
+      CHECK_IN_TOKEN_EXPIRED: "errorCheckInTokenExpired",
+      CHECK_IN_TOKEN_USED: "errorCheckInTokenUsed",
+      NOT_MATCH_PARTICIPANT: "errorNotMatchParticipant",
+      NOT_ON_ROSTER: "errorNotOnRoster",
+      NO_SHOW_REPORT_WINDOW_CLOSED: "errorNoShowWindowClosed",
+      NO_SHOW_PLAYER_CHECKED_IN: "errorNoShowCheckedIn",
+      NO_SHOW_ALREADY_REPORTED: "errorNoShowAlreadyReported",
     };
     for (const locale of LOCALES) {
       const copy = getCopy(locale);
@@ -34,6 +51,23 @@ describe("server error codes", () => {
     }
     expect(getCopy("sq").smsRateLimited).not.toBe(getCopy("mk").smsRateLimited);
     expect(getCopy("mk").smsRateLimited).not.toBe(getCopy("en").smsRateLimited);
+  });
+
+  it("knows every error code the server can send (ErrorCode.java)", () => {
+    const source = fs.readFileSync(
+      path.resolve(__dirname, "../../../../../services/api/src/main/java/app/ekipa/api/error/ErrorCode.java"),
+      "utf8",
+    );
+    const enumStart = source.indexOf("{", source.indexOf("enum ErrorCode"));
+    const body = source.slice(enumStart + 1, source.lastIndexOf("}"));
+    const serverCodes = body
+      .replace(/\/\*[\s\S]*?\*\//g, "")
+      .replace(/\/\/.*$/gm, "")
+      .split(/[,;]/)
+      .map((part) => part.trim())
+      .filter((part) => /^[A-Z][A-Z0-9_]*$/.test(part));
+    expect(serverCodes.length).toBeGreaterThan(4);
+    expect([...serverCodes].sort()).toEqual(Object.keys(MESSAGE_KEYS).sort());
   });
 
   it("falls back to the given translated text and never shows server text", () => {
