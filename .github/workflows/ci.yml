@@ -57,8 +57,9 @@ jobs:
       - name: Smoke-test admin routes
         run: |
           cd apps/admin
-          ../../node_modules/.bin/next start --hostname 127.0.0.1 --port 3100 > /tmp/ekipa-admin.log 2>&1 &
+          # npm installs next inside apps/admin (the admin's React differs from the mobile app's), so resolve it from there
+          npx --no-install next start --hostname 127.0.0.1 --port 3100 > /tmp/ekipa-admin.log 2>&1 &
           server_pid=$!
           trap 'kill "$server_pid" 2>/dev/null || true; wait "$server_pid" 2>/dev/null || true' EXIT
           cd ../..
-          npm run smoke-check --workspace @ekipa/admin
+          npm run smoke-check --workspace @ekipa/admin || { echo "--- admin server log"; cat /tmp/ekipa-admin.log; exit 1; }
