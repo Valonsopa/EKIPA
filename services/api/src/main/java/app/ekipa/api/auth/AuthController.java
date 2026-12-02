@@ -15,9 +15,25 @@ import org.springframework.web.server.ResponseStatusException;
 @RequestMapping("/v1/auth")
 public class AuthController {
     private final AuthService authService;
+    private final PhoneOtpService phoneOtpService;
 
-    public AuthController(AuthService authService) {
+    public AuthController(AuthService authService, PhoneOtpService phoneOtpService) {
         this.authService = authService;
+        this.phoneOtpService = phoneOtpService;
+    }
+
+    @PostMapping("/phone/start")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public void startPhoneOtp(@Valid @RequestBody PhoneOtpRequest request) {
+        phoneOtpService.start(request);
+    }
+
+    @PostMapping("/phone/verify")
+    public VerificationResponse verifyPhoneOtp(@Valid @RequestBody PhoneOtpVerifyRequest request) {
+        if (!phoneOtpService.verify(request)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid or expired phone code");
+        }
+        return new VerificationResponse(true);
     }
 
     @PostMapping("/register")

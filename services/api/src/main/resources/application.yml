@@ -3,6 +3,14 @@ spring:
     default: prod
   application:
     name: ekipa-api
+  mail:
+    host: ${SMTP_HOST:}
+    port: ${SMTP_PORT:587}
+    username: ${SMTP_USERNAME:}
+    password: ${SMTP_PASSWORD:}
+    properties:
+      "[mail.smtp.auth]": ${SMTP_AUTH:true}
+      "[mail.smtp.starttls.enable]": ${SMTP_STARTTLS:true}
   datasource:
     url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/ekipa}
     username: ${DATABASE_USERNAME:ekipa}
@@ -19,3 +27,8 @@ app:
     access-token-minutes: 15
     refresh-token-days: 30
     verification-code-minutes: 15
+  mail:
+    provider: ${APP_MAIL_PROVIDER:disabled}
+    from: ${APP_MAIL_FROM:no-reply@ekipa.local}
+  sms:
+    provider: ${APP_SMS_PROVIDER:disabled}

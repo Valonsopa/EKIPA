@@ -21,6 +21,7 @@
     "react-native": "0.88.1"
   },
   "devDependencies": {
+    "@types/node": "^24.0.0",
     "@types/jest": "30.0.0",
     "@types/react": "~19.3.0",
     "jest": "~30.5.2",

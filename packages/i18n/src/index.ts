@@ -690,3 +690,5 @@ const copy = {
 export function getCopy(locale: Locale) {
   return copy[locale];
 }
+
+export { copy };

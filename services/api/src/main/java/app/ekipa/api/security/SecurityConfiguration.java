@@ -28,6 +28,8 @@ public class SecurityConfiguration {
                                 "/v1/auth/verify-email",
                                 "/v1/auth/forgot-password",
                                 "/v1/auth/reset-password",
+                                "/v1/auth/phone/start",
+                                "/v1/auth/phone/verify",
                                 "/v1/auth/login",
                                 "/v1/auth/refresh").permitAll()
                         .anyRequest().authenticated())

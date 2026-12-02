@@ -105,6 +105,49 @@ paths:
           description: Email or username already in use
         "503":
           description: Email delivery provider is not configured
+  /v1/auth/phone/start:
+    post:
+      summary: Start a disabled-by-default SMS one-time-code challenge
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [phone]
+              properties:
+                phone:
+                  type: string
+                  pattern: "^\\+[1-9][0-9]{7,14}$"
+      responses:
+        "202":
+          description: A challenge was accepted and sent
+        "429":
+          description: The one-minute resend limit was reached
+        "503":
+          description: SMS provider is not configured
+  /v1/auth/phone/verify:
+    post:
+      summary: Verify a six-digit SMS one-time code
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [phone, code]
+              properties:
+                phone:
+                  type: string
+                  pattern: "^\\+[1-9][0-9]{7,14}$"
+                code:
+                  type: string
+                  pattern: "^[0-9]{6}$"
+      responses:
+        "200":
+          description: The challenge was verified
+        "400":
+          description: Invalid, expired, or locked challenge
   /v1/auth/verify-email:
     post:
       summary: Verify an email with its one-time code

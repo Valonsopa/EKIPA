@@ -1,0 +1,5 @@
+app:
+  mail:
+    provider: logging
+  sms:
+    provider: logging
