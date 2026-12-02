@@ -131,16 +131,18 @@ export function ThemedInput(props: TextInputProps) {
 export function Avatar({
   imageUri,
   name,
+  locale,
   size = 44,
 }: {
   imageUri?: string | null;
   name: string;
+  locale: Locale;
   size?: number;
 }) {
   const dimension = { width: size, height: size, borderRadius: size / 2 };
   return (
     <View
-      accessibilityLabel={`${name} profile photo`}
+      accessibilityLabel={getCopy(locale).avatarLabel.replace("{name}", name)}
       accessibilityRole="image"
       style={[styles.avatar, dimension]}
     >
@@ -223,9 +225,11 @@ export function PlayerCard({
   sportLabel,
   subtitle,
   imageUri,
+  locale,
   children,
 }: {
   name: string;
+  locale: Locale;
   username?: string | null;
   sportId?: string | null;
   sportLabel?: string;
@@ -236,7 +240,7 @@ export function PlayerCard({
   return (
     <AppCard style={styles.personCard}>
       <View style={styles.personHeading}>
-        <Avatar name={name} imageUri={imageUri} />
+        <Avatar name={name} imageUri={imageUri} locale={locale} />
         <View style={styles.personInfo}>
           <Text style={styles.personName}>{name}</Text>
           {username ? <Text style={styles.personMeta}>@{username}</Text> : null}

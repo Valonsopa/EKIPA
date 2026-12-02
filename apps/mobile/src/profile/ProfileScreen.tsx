@@ -411,7 +411,7 @@ export function ProfileScreen({
       <Text style={styles.title}>{copy.profileTitle}</Text>
       <AppCard style={styles.profileHero}>
         <View style={styles.profileIdentity}>
-          <Avatar name={profile.displayName} size={58} />
+          <Avatar name={profile.displayName} locale={locale} size={58} />
           <View style={styles.profileDetails}>
             <Text style={styles.profileName}>{profile.displayName}</Text>
             <Text style={styles.username}>@{profile.username}</Text>
@@ -644,7 +644,7 @@ export function ProfileScreen({
                 {copy.availabilityWindow}: {new Date(post.availableFrom).toLocaleString(locale, { timeZone: "Europe/Skopje" })}
                 {" – "}
                 {new Date(post.availableUntil).toLocaleString(locale, { timeZone: "Europe/Skopje" })}
-                {" (Europe/Skopje)"}
+                {" "}{copy.timeZoneNote}
               </Text>
             ) : null}
             {post.platform ? <Text style={styles.socialUsername}>{copy.availabilityPlatform}: {post.platform}</Text> : null}
@@ -703,7 +703,7 @@ export function ProfileScreen({
               {copy.availabilityWindow}: {new Date(match.availableFrom).toLocaleString(locale, { timeZone: "Europe/Skopje" })}
               {" – "}
               {new Date(match.availableUntil).toLocaleString(locale, { timeZone: "Europe/Skopje" })}
-              {" (Europe/Skopje)"}
+              {" "}{copy.timeZoneNote}
             </Text>
           ) : null}
           {match.platform ? <Text style={styles.socialUsername}>{copy.availabilityPlatform}: {match.platform}</Text> : null}

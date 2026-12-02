@@ -12,13 +12,13 @@ import {
 import type { Locale } from "@ekipa/i18n";
 import { getCopy } from "@ekipa/i18n";
 import {
-  ApiError,
   login,
   register,
   requestPasswordReset,
   resetPassword,
   verifyEmail,
 } from "../api";
+import { errorMessage } from "../i18n/errorMessages";
 import { PrimaryButton, ThemedInput as TextInput } from "../theme/components";
 
 type Props = {
@@ -63,11 +63,7 @@ export function AuthScreen({ locale, initialMode = "login", onAuthenticated, onC
       setVerificationCode(result.debugVerificationCode ?? "");
       setMode("verify");
     } catch (reason) {
-      setError(
-        reason instanceof ApiError && reason.status === 503
-          ? copy.emailUnavailable
-          : copy.authError,
-      );
+      setError(errorMessage(reason, copy, copy.authError));
     } finally {
       setBusy(false);
     }
@@ -112,11 +108,7 @@ export function AuthScreen({ locale, initialMode = "login", onAuthenticated, onC
       setVerificationCode(result.debugVerificationCode ?? "");
       setMode("reset");
     } catch (reason) {
-      setError(
-        reason instanceof ApiError && reason.status === 503
-          ? copy.emailUnavailable
-          : copy.authError,
-      );
+      setError(errorMessage(reason, copy, copy.authError));
     } finally {
       setBusy(false);
     }

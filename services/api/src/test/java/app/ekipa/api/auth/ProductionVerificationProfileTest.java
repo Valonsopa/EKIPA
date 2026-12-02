@@ -1,6 +1,7 @@
 package app.ekipa.api.auth;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import org.junit.jupiter.api.Test;
@@ -28,8 +29,12 @@ class ProductionVerificationProfileTest {
     @Autowired
     private JdbcTemplate jdbcTemplate;
 
+    @Autowired
+    private MailSender mailSender;
+
     @Test
     void registrationAndPasswordResetFailClosedWithoutEmailProvider() throws Exception {
+        org.assertj.core.api.Assertions.assertThat(mailSender).isInstanceOf(DisabledMailSender.class);
         mockMvc.perform(post("/v1/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
@@ -42,7 +47,8 @@ class ProductionVerificationProfileTest {
                                   "ageConfirmed":true
                                 }
                                 """))
-                .andExpect(status().isServiceUnavailable());
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.code").value("EMAIL_NOT_CONFIGURED"));
         org.assertj.core.api.Assertions.assertThat(
                 jdbcTemplate.queryForObject("SELECT COUNT(*) FROM users", Integer.class))
                 .isZero();
@@ -50,6 +56,7 @@ class ProductionVerificationProfileTest {
         mockMvc.perform(post("/v1/auth/forgot-password")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"email\":\"unknown@example.test\"}"))
-                .andExpect(status().isServiceUnavailable());
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.code").value("EMAIL_NOT_CONFIGURED"));
     }
 }

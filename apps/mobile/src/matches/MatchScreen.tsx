@@ -456,7 +456,7 @@ export function MatchScreen({
                       hour: "2-digit",
                       minute: "2-digit",
                     })}{" "}
-                    (Europe/Skopje)
+                    {copy.timeZoneNote}
                   </Text>
                   {match.description ? <Text style={styles.details}>{match.description}</Text> : null}
                   {match.viewerStatus === "OWNER" && hasStarted && !hasEnded && match.status !== "CANCELLED" ? (

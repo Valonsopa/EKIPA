@@ -105,6 +105,15 @@ paths:
           description: Email or username already in use
         "503":
           description: Email delivery provider is not configured
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ErrorProblem"
+                  - type: object
+                    properties:
+                      code:
+                        enum: [EMAIL_NOT_CONFIGURED]
   /v1/auth/phone/start:
     post:
       summary: Start a disabled-by-default SMS one-time-code challenge
@@ -121,11 +130,29 @@ paths:
                   pattern: "^\\+[1-9][0-9]{7,14}$"
       responses:
         "202":
-          description: A challenge was accepted and sent
+          description: A challenge was accepted and sent. The code expires after 10 minutes and allows 5 attempts.
         "429":
-          description: The one-minute resend limit was reached
+          description: A code was already sent to this phone less than one minute ago
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ErrorProblem"
+                  - type: object
+                    properties:
+                      code:
+                        enum: [SMS_RATE_LIMITED]
         "503":
-          description: SMS provider is not configured
+          description: SMS provider is not configured (the default)
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ErrorProblem"
+                  - type: object
+                    properties:
+                      code:
+                        enum: [SMS_NOT_CONFIGURED]
   /v1/auth/phone/verify:
     post:
       summary: Verify a six-digit SMS one-time code
@@ -145,9 +172,26 @@ paths:
                   pattern: "^[0-9]{6}$"
       responses:
         "200":
-          description: The challenge was verified
+          description: The challenge was verified and deleted; a code can be used once
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [verified]
+                properties:
+                  verified:
+                    type: boolean
         "400":
-          description: Invalid, expired, or locked challenge
+          description: Invalid, expired, already used, or locked (5 attempts) challenge
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ErrorProblem"
+                  - type: object
+                    properties:
+                      code:
+                        enum: [PHONE_CODE_INVALID]
   /v1/auth/verify-email:
     post:
       summary: Verify an email with its one-time code
@@ -200,6 +244,15 @@ paths:
                     description: Present only with the development/test mock email adapter.
         "503":
           description: Email delivery provider is not configured
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ErrorProblem"
+                  - type: object
+                    properties:
+                      code:
+                        enum: [EMAIL_NOT_CONFIGURED]
   /v1/auth/reset-password:
     post:
       summary: Reset a password using its one-time email code
@@ -1853,6 +1906,24 @@ components:
       type: http
       scheme: bearer
   schemas:
+    ErrorProblem:
+      type: object
+      description: >-
+        RFC 9457 problem response with a stable machine-readable error code. Clients map the
+        code to translated text; the server never sends translated text.
+      required: [status, code]
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+        instance:
+          type: string
+        code:
+          type: string
+          enum: [EMAIL_NOT_CONFIGURED, SMS_NOT_CONFIGURED, SMS_RATE_LIMITED, PHONE_CODE_INVALID]
     CasualSquadCreate:
       type: object
       required: [activitySlug, formatCode, name, maxMembers]

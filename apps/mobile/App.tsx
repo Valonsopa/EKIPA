@@ -12,6 +12,7 @@ import {
 import type { ReactNode } from "react";
 import { getCopy, type Locale } from "@ekipa/i18n";
 import { AuthScreen } from "./src/auth/AuthScreen";
+import { LOCALE_STORAGE_KEY, LOCALES, getDeviceLocale, isLocale } from "./src/i18n/locale";
 import { ExploreScreen, getActiveNavigationTab } from "./src/explore/ExploreScreen";
 import {
   clearSession,
@@ -29,15 +30,6 @@ import { BottomNavigation, type NavigationTab } from "./src/theme/components";
 import { ActivityCard } from "./src/theme/components";
 import { SportThemeBackdrop, SportThemeProvider, useSportTheme } from "./src/theme/sportTheme";
 
-const LOCALES: Locale[] = ["sq", "mk", "en"];
-const LOCALE_STORAGE_KEY = "ekipa.locale";
-
-function getDeviceLocale(): Locale {
-  const language = Intl.DateTimeFormat().resolvedOptions().locale.toLowerCase();
-  if (language.startsWith("mk")) return "mk";
-  if (language.startsWith("en")) return "en";
-  return "sq";
-}
 
 export default function App() {
   return (
@@ -66,16 +58,20 @@ function AppContent() {
 
   async function changeLocale(nextLocale: Locale) {
     setLocale(nextLocale);
-    await SecureStore.setItemAsync(LOCALE_STORAGE_KEY, nextLocale);
+    try {
+      await SecureStore.setItemAsync(LOCALE_STORAGE_KEY, nextLocale);
+    } catch {
+      // The language still changes for this session when the device store is unavailable.
+    }
   }
 
   useEffect(() => {
     let active = true;
     void SecureStore.getItemAsync(LOCALE_STORAGE_KEY).then((saved) => {
-      if (active && (saved === "sq" || saved === "mk" || saved === "en")) {
+      if (active && isLocale(saved)) {
         setLocale(saved);
       }
-    });
+    }).catch(() => undefined);
     return () => {
       active = false;
     };

@@ -200,7 +200,7 @@ export function OfficialTeamScreen({ locale, activities, selectedActivitySlugs, 
           {roster[team.id]?.map((member) => (
             <View key={member.userId} style={styles.activityRow}>
               <View style={styles.memberIdentity}>
-                <Avatar name={member.displayName} size={34} />
+                <Avatar name={member.displayName} locale={locale} size={34} />
                 <View>
                   <Text style={styles.meta}>{member.displayName} · {member.role}</Text>
                   <Text style={styles.subtleMeta}>@{member.username}</Text>

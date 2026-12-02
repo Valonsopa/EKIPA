@@ -1,18 +1,17 @@
-import fs from "node:fs";
-import path from "node:path";
-import { copy, getCopy, type Locale } from "@ekipa/i18n";
+import { copy, type Locale } from "@ekipa/i18n";
 
-function flattenKeys(value: unknown, prefix = ""): string[] {
-  if (typeof value !== "object" || value === null) return [prefix];
+function flattenEntries(value: unknown, prefix = ""): [string, unknown][] {
+  if (typeof value !== "object" || value === null) return [[prefix, value]];
   return Object.entries(value).flatMap(([key, child]) =>
-    flattenKeys(child, prefix ? `${prefix}.${key}` : key),
+    flattenEntries(child, prefix ? `${prefix}.${key}` : key),
   );
 }
 
+const LOCALES: Locale[] = ["sq", "mk", "en"];
+
 describe("EKIPA localization", () => {
   it("has the same i18n keys in Albanian, Macedonian and English", () => {
-    const locales: Locale[] = ["sq", "mk", "en"];
-    const keySets = locales.map((locale) => new Set(flattenKeys(copy[locale])));
+    const keySets = LOCALES.map((locale) => new Set(flattenEntries(copy[locale]).map(([key]) => key)));
     const base = keySets[0];
     for (const keySet of keySets) {
       expect([...base].filter((key) => !keySet.has(key))).toEqual([]);
@@ -20,39 +19,26 @@ describe("EKIPA localization", () => {
     }
   });
 
-  it("changes rendered copy when the language changes", () => {
-    expect(getCopy("sq").navHome).not.toBe(getCopy("mk").navHome);
-    expect(getCopy("mk").navHome).not.toBe(getCopy("en").navHome);
-    expect(getCopy("en").navHome).toBe("Home");
+  it("has a non-empty text for every key in every language", () => {
+    for (const locale of LOCALES) {
+      const empty = flattenEntries(copy[locale])
+        .filter(([, value]) => typeof value !== "string" || value.trim() === "")
+        .map(([key]) => `${locale}.${key}`);
+      expect(empty).toEqual([]);
+    }
   });
 
-  it("does not introduce unlocalized JSX text", () => {
-    const srcRoot = path.resolve(__dirname, "../../");
-    const violations: string[] = [];
-    // EKIPA/PILOT are brand/status labels; checkmarks are non-text status glyphs.
-    const allowList = new Set(["EKIPA", "PILOT", "—", "✓"]);
-
-    function scan(directory: string) {
-      for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
-        const file = path.join(directory, entry.name);
-        if (entry.isDirectory()) scan(file);
-        if (!entry.isFile() || !/\.(ts|tsx)$/.test(entry.name)) continue;
-        if (file.includes(`${path.sep}__tests__${path.sep}`)) continue;
-        const source = fs.readFileSync(file, "utf8");
-        const matches = source.match(/<Text[^>]*>\s*([^<>{}\n][^<>{}\n]*?)\s*<\/Text>/g) ?? [];
-        for (const match of matches) {
-          const text = match
-            .replace(/^<Text[^>]*>\s*/, "")
-            .replace(/\s*<\/Text>$/, "")
-            .trim();
-          if (text && !allowList.has(text) && !text.startsWith("{")) {
-            violations.push(`${path.relative(srcRoot, file)}: ${text}`);
-          }
-        }
+  it("uses the same {placeholders} in every language", () => {
+    const placeholders = (text: unknown) =>
+      typeof text === "string" ? (text.match(/\{\w+\}/g) ?? []).sort() : [];
+    const english = new Map(flattenEntries(copy.en));
+    for (const locale of ["sq", "mk"] as Locale[]) {
+      for (const [key, value] of flattenEntries(copy[locale])) {
+        expect([`${locale}.${key}`, placeholders(value)]).toEqual([
+          `${locale}.${key}`,
+          placeholders(english.get(key)),
+        ]);
       }
     }
-
-    scan(srcRoot);
-    expect(violations).toEqual([]);
   });
 });

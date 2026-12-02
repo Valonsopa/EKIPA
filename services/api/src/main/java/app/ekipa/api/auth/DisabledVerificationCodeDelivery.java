@@ -1,11 +1,12 @@
 package app.ekipa.api.auth;
 
+import app.ekipa.api.error.ApiException;
+import app.ekipa.api.error.ErrorCode;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
-import org.springframework.web.server.ResponseStatusException;
 
 @Component
 @Profile("prod")
@@ -24,8 +25,7 @@ public class DisabledVerificationCodeDelivery implements VerificationCodeDeliver
     @Override
     public void send(UUID userId, String email, String code) {
         if (!mailSender.isAvailable()) {
-            throw new ResponseStatusException(
-                    HttpStatus.SERVICE_UNAVAILABLE, "Email verification provider is not configured");
+            throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, ErrorCode.EMAIL_NOT_CONFIGURED);
         }
         mailSender.sendVerificationCode(email, code);
     }

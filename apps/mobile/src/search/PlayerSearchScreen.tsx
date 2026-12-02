@@ -243,7 +243,7 @@ export function PlayerSearchScreen({
                           .toLocaleString(locale, { timeZone: "Europe/Skopje" })}
                         {" – "}
                         {new Date(result.availableUntil).toLocaleString(locale, { timeZone: "Europe/Skopje" })}
-                        {" (Europe/Skopje)"}
+                        {" "}{copy.timeZoneNote}
                       </Text>
                     ) : null}
                     {result.type === "AVAILABILITY" && result.platform ? (
@@ -259,7 +259,7 @@ export function PlayerSearchScreen({
                           hour: "2-digit",
                           minute: "2-digit",
                         })}{" "}
-                        (Europe/Skopje) · {result.participantCount}/{result.maxPlayers} ·{" "}
+                        {copy.timeZoneNote} · {result.participantCount}/{result.maxPlayers} ·{" "}
                         {result.availableSpots} {copy.matchSpots}
                       </Text>
                     ) : null}
@@ -300,6 +300,7 @@ export function PlayerSearchScreen({
                   <PlayerCard
                     key={`${result.type}-${result.id}`}
                     name={result.title}
+                    locale={locale}
                     username={result.username}
                     sportId={sportId}
                     sportLabel={sportId

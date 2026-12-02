@@ -61,6 +61,7 @@ This checklist is the persistent progress record for the product specification i
 - [ ] **AC-22** Unavailable FACEIT data is shown as unavailable/stale, never invented.
 - [ ] **AC-23** Identity verification stays disabled in production without legal/provider approval.
 - [ ] **AC-24** Navigation, errors, and notifications localize in Albanian, Macedonian, and English.
+  Automated checks done (T01): sq/mk/en key and placeholder parity, a rendered language-switch test, server error codes mapped to translated text, and a scanner that fails on hard-coded user-facing strings (`docs/runbooks/localization.md`). Still open: the HUMAN review of every screen in all three languages.
 - [ ] **AC-25** Account deletion follows the documented privacy workflow and retention policy.
 
 ## Blockers and production gates

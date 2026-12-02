@@ -1,5 +1,7 @@
 package app.ekipa.api.auth;
 
+import app.ekipa.api.error.ApiException;
+import app.ekipa.api.error.ErrorCode;
 import app.ekipa.api.security.AuthPrincipal;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -31,7 +33,7 @@ public class AuthController {
     @PostMapping("/phone/verify")
     public VerificationResponse verifyPhoneOtp(@Valid @RequestBody PhoneOtpVerifyRequest request) {
         if (!phoneOtpService.verify(request)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid or expired phone code");
+            throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.PHONE_CODE_INVALID);
         }
         return new VerificationResponse(true);
     }

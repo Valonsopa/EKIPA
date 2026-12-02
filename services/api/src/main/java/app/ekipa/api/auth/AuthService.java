@@ -1,5 +1,7 @@
 package app.ekipa.api.auth;
 
+import app.ekipa.api.error.ApiException;
+import app.ekipa.api.error.ErrorCode;
 import app.ekipa.api.security.AuthPrincipal;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -158,8 +160,7 @@ public class AuthService {
     @Transactional
     public ForgotPasswordResponse forgotPassword(ForgotPasswordRequest request) {
         if (!verificationCodeDelivery.isAvailable()) {
-            throw new ResponseStatusException(
-                    HttpStatus.SERVICE_UNAVAILABLE, "Email verification provider is not configured");
+            throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, ErrorCode.EMAIL_NOT_CONFIGURED);
         }
 
         String email = normalizeEmail(request.email());

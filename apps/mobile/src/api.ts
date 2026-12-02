@@ -244,6 +244,8 @@ export class ApiError extends Error {
   constructor(
     message: string,
     readonly status: number,
+    /** Stable machine-readable error code from the server, when it sends one. */
+    readonly code?: string,
   ) {
     super(message);
     this.name = "ApiError";
@@ -296,11 +298,14 @@ export async function clearSession(): Promise<void> {
 
 async function errorFrom(response: Response): Promise<ApiError> {
   let detail = `Request failed (${response.status})`;
-  if (response.headers.get("content-type")?.includes("application/json")) {
-    const body = (await response.json()) as { detail?: string; title?: string };
+  let code: string | undefined;
+  // Matches application/json and application/problem+json.
+  if (response.headers.get("content-type")?.includes("json")) {
+    const body = (await response.json()) as { detail?: string; title?: string; code?: unknown };
     detail = body.detail ?? body.title ?? detail;
+    if (typeof body.code === "string") code = body.code;
   }
-  return new ApiError(detail, response.status);
+  return new ApiError(detail, response.status, code);
 }
 
 async function publicRequest<T>(path: string, init?: RequestInit): Promise<T> {
