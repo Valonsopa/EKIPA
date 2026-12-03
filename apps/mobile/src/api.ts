@@ -1289,3 +1289,89 @@ export async function unlinkSteam(): Promise<void> {
 export async function getFaceitStats(): Promise<FaceitStatsState> {
   return authorizedRequest("/v1/me/faceit");
 }
+
+// ---- Reports, moderation decisions and appeals (AC-19) ----
+
+export type ReportTargetType = "USER" | "POST" | "MATCH" | "TEAM";
+export type ReportReason = "SPAM" | "HARASSMENT" | "HATE" | "CHEATING" | "INAPPROPRIATE" | "IMPERSONATION" | "OTHER";
+export type ReportStatus = "OPEN" | "UNDER_REVIEW" | "ACTIONED" | "DISMISSED";
+export type AppealStatus = "OPEN" | "UPHELD" | "OVERTURNED";
+
+export type Report = {
+  id: string;
+  targetType: ReportTargetType;
+  targetId: string;
+  reasonCode: ReportReason;
+  details: string | null;
+  status: ReportStatus;
+  createdAt: string;
+  resolvedAt: string | null;
+};
+
+export type MyAppeal = {
+  id: string;
+  message: string;
+  status: AppealStatus;
+  createdAt: string;
+  decidedAt: string | null;
+  decisionReason: string | null;
+};
+
+export type MyModerationDecision = {
+  actionId: string;
+  action: "WARN" | "MUTE" | "SUSPEND";
+  reason: string;
+  occurredAt: string;
+  sanctionEndsAt: string | null;
+  active: boolean;
+  liftedAt: string | null;
+  appeal: MyAppeal | null;
+};
+
+export type MyModeration = {
+  mutedUntil: string | null;
+  suspendedUntil: string | null;
+  decisions: MyModerationDecision[];
+  reports: Report[];
+};
+
+export async function createReport(input: {
+  targetType: ReportTargetType;
+  targetId: string;
+  reasonCode: ReportReason;
+  details: string | null;
+}): Promise<Report> {
+  return authorizedRequest("/v1/reports", { method: "POST", body: JSON.stringify(input) });
+}
+
+export async function getMyModeration(): Promise<MyModeration> {
+  return authorizedRequest("/v1/me/moderation");
+}
+
+export async function appealModerationDecision(actionId: string, message: string): Promise<MyAppeal> {
+  return authorizedRequest(`/v1/me/moderation/decisions/${encodeURIComponent(actionId)}/appeal`, {
+    method: "POST",
+    body: JSON.stringify({ message }),
+  });
+}
+
+// ---- Account deletion (AC-25) ----
+
+export type AccountDeletion = {
+  status: "NONE" | "PENDING" | "CANCELLED" | "COMPLETED";
+  requestedAt: string | null;
+  scheduledFor: string | null;
+  cancelledAt: string | null;
+};
+
+export async function getAccountDeletion(): Promise<AccountDeletion> {
+  return authorizedRequest("/v1/me/account-deletion");
+}
+
+export async function requestAccountDeletion(password: string): Promise<AccountDeletion> {
+  return authorizedRequest("/v1/me/account-deletion", { method: "POST", body: JSON.stringify({ password }) });
+}
+
+export async function cancelAccountDeletion(): Promise<AccountDeletion> {
+  return authorizedRequest("/v1/me/account-deletion", { method: "DELETE" });
+}

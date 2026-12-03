@@ -66,6 +66,18 @@ public final class TestApi {
                 objectMapper.readValue(login.getResponse().getContentAsString(), TokenResponse.class));
     }
 
+    /** Signs the user in again (a new session), for example after a test clock moved past the token lifetime. */
+    public User login(User user) throws Exception {
+        MvcResult login = mockMvc.perform(post("/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                new LoginRequest(user.username() + "@example.test", PASSWORD))))
+                .andExpect(status().isOk())
+                .andReturn();
+        return new User(user.id(), user.username(),
+                objectMapper.readValue(login.getResponse().getContentAsString(), TokenResponse.class));
+    }
+
     public void selectActivities(User user, String... activitySlugs) throws Exception {
         mockMvc.perform(put("/v1/me/activities")
                         .header("Authorization", user.bearer())
@@ -85,6 +97,28 @@ public final class TestApi {
         UUID low = first.id().compareTo(second.id()) < 0 ? first.id() : second.id();
         UUID high = first.id().compareTo(second.id()) < 0 ? second.id() : first.id();
         jdbcTemplate.update("INSERT INTO friendships (low_user_id, high_user_id) VALUES (?, ?)", low, high);
+    }
+
+    /** Creates the user's public "Looking to Play" post in {@code activitySlug} (the activity must be selected). */
+    public UUID createPost(User user, String activitySlug) throws Exception {
+        return createdId(post("/v1/availability"), user, """
+                {"activitySlug":"%s","mode":"PLAYER_LFG","message":"Looking for a game","visibility":"PUBLIC",
+                 "expiresAt":"%s"}
+                """.formatted(activitySlug, Instant.now().plusSeconds(24 * 3600)));
+    }
+
+    /** Creates a casual match organised by {@code owner} (the activity must be selected). */
+    public UUID createMatch(User owner, String activitySlug, Instant startAt) throws Exception {
+        return createdId(post("/v1/matches"), owner, """
+                {"activitySlug":"%s","title":"Casual game","description":"Looking for players",
+                 "startAt":"%s","endAt":"%s","maxPlayers":4}
+                """.formatted(activitySlug, startAt, startAt.plusSeconds(5400)));
+    }
+
+    /** Gives the user a staff role (SUPER_ADMIN or MODERATOR), as an operator would in the database. */
+    public void grantRole(User user, String roleCode) {
+        jdbcTemplate.update("INSERT INTO user_roles (user_id, role_code, granted_at) VALUES (?, ?, ?)",
+                user.id(), roleCode, java.sql.Timestamp.from(Instant.now()));
     }
 
     /** Parses the response body as JSON, or returns null when it is empty. */

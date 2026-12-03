@@ -8,8 +8,9 @@ import {
   View,
 } from "react-native";
 import { getCopy, type Locale } from "@ekipa/i18n";
-import type { Activity, IndividualAvailabilityMode, SearchResult } from "../api";
+import type { Activity, IndividualAvailabilityMode, ReportTargetType, SearchResult } from "../api";
 import { searchDiscoveries, sendFriendRequest, SessionExpiredError } from "../api";
+import { ReportButton } from "../moderation/ReportButton";
 import { PlayerCard, ThemedInput as TextInput } from "../theme/components";
 import { AppCard, SportSelector, useSportTheme } from "../theme/sportTheme";
 
@@ -19,6 +20,14 @@ type Props = {
   onClose: () => void;
   onSessionExpired: () => void;
   onOpenMatches: (query: string) => void;
+};
+
+/** Search results that can be reported to moderators, and what they are reported as (AC-19). */
+const REPORTABLE: Partial<Record<SearchResult["type"], ReportTargetType>> = {
+  PLAYER: "USER",
+  AVAILABILITY: "POST",
+  MATCH: "MATCH",
+  TEAM: "TEAM",
 };
 
 export function PlayerSearchScreen({
@@ -311,6 +320,14 @@ export function PlayerSearchScreen({
                       >
                         <Text style={styles.friendButtonText}>{copy.openMatches}</Text>
                       </Pressable>
+                    ) : null}
+                    {REPORTABLE[result.type] ? (
+                      <ReportButton
+                        locale={locale}
+                        targetType={REPORTABLE[result.type] ?? "USER"}
+                        targetId={result.id}
+                        onSessionExpired={onSessionExpired}
+                      />
                     ) : null}
                   </>
                 );

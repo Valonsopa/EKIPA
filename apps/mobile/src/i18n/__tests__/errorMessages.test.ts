@@ -65,6 +65,18 @@ describe("server error codes", () => {
       STEAM_VERIFICATION_FAILED: "errorSteamVerificationFailed",
       STEAM_REDIRECT_NOT_ALLOWED: "errorSteamRedirectNotAllowed",
       IDENTITY_VERIFICATION_UNAVAILABLE: "errorIdentityVerificationUnavailable",
+      ACCOUNT_SUSPENDED: "errorAccountSuspended",
+      ACCOUNT_MUTED: "errorAccountMuted",
+      REPORT_SELF_NOT_ALLOWED: "errorReportSelf",
+      REPORT_ALREADY_OPEN: "errorReportAlreadyOpen",
+      REPORT_ALREADY_CLOSED: "errorReportAlreadyClosed",
+      APPEAL_ALREADY_FILED: "errorAppealAlreadyFiled",
+      APPEAL_NOT_ALLOWED: "errorAppealNotAllowed",
+      APPEAL_ALREADY_DECIDED: "errorAppealAlreadyDecided",
+      APPEAL_REVIEWER_CONFLICT: "errorAppealReviewerConflict",
+      ACCOUNT_DELETION_ALREADY_REQUESTED: "errorAccountDeletionAlreadyRequested",
+      ACCOUNT_DELETION_NOT_REQUESTED: "errorAccountDeletionNotRequested",
+      PASSWORD_CONFIRMATION_FAILED: "errorPasswordConfirmationFailed",
     };
     for (const locale of LOCALES) {
       const copy = getCopy(locale);

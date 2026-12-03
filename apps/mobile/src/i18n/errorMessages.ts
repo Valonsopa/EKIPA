@@ -48,7 +48,19 @@ export type ApiErrorCode =
   | "STEAM_LINK_EXPIRED"
   | "STEAM_VERIFICATION_FAILED"
   | "STEAM_REDIRECT_NOT_ALLOWED"
-  | "IDENTITY_VERIFICATION_UNAVAILABLE";
+  | "IDENTITY_VERIFICATION_UNAVAILABLE"
+  | "ACCOUNT_SUSPENDED"
+  | "ACCOUNT_MUTED"
+  | "REPORT_SELF_NOT_ALLOWED"
+  | "REPORT_ALREADY_OPEN"
+  | "REPORT_ALREADY_CLOSED"
+  | "APPEAL_ALREADY_FILED"
+  | "APPEAL_NOT_ALLOWED"
+  | "APPEAL_ALREADY_DECIDED"
+  | "APPEAL_REVIEWER_CONFLICT"
+  | "ACCOUNT_DELETION_ALREADY_REQUESTED"
+  | "ACCOUNT_DELETION_NOT_REQUESTED"
+  | "PASSWORD_CONFIRMATION_FAILED";
 
 export const MESSAGE_KEYS: Record<ApiErrorCode, keyof Copy> = {
   EMAIL_NOT_CONFIGURED: "emailUnavailable",
@@ -95,6 +107,18 @@ export const MESSAGE_KEYS: Record<ApiErrorCode, keyof Copy> = {
   STEAM_VERIFICATION_FAILED: "errorSteamVerificationFailed",
   STEAM_REDIRECT_NOT_ALLOWED: "errorSteamRedirectNotAllowed",
   IDENTITY_VERIFICATION_UNAVAILABLE: "errorIdentityVerificationUnavailable",
+  ACCOUNT_SUSPENDED: "errorAccountSuspended",
+  ACCOUNT_MUTED: "errorAccountMuted",
+  REPORT_SELF_NOT_ALLOWED: "errorReportSelf",
+  REPORT_ALREADY_OPEN: "errorReportAlreadyOpen",
+  REPORT_ALREADY_CLOSED: "errorReportAlreadyClosed",
+  APPEAL_ALREADY_FILED: "errorAppealAlreadyFiled",
+  APPEAL_NOT_ALLOWED: "errorAppealNotAllowed",
+  APPEAL_ALREADY_DECIDED: "errorAppealAlreadyDecided",
+  APPEAL_REVIEWER_CONFLICT: "errorAppealReviewerConflict",
+  ACCOUNT_DELETION_ALREADY_REQUESTED: "errorAccountDeletionAlreadyRequested",
+  ACCOUNT_DELETION_NOT_REQUESTED: "errorAccountDeletionNotRequested",
+  PASSWORD_CONFIRMATION_FAILED: "errorPasswordConfirmationFailed",
 };
 
 function isApiErrorCode(code: string): code is ApiErrorCode {

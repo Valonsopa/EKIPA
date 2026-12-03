@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: EKIPA API
   version: 0.1.0
-  description: Activity catalog, account/profile, player discovery, individual availability, and casual match APIs for EKIPA.
+  description: Activity catalog, account/profile, player discovery, individual availability, casual match, moderation and account-deletion APIs for EKIPA.
 servers:
   - url: http://localhost:8080
 paths:
@@ -3155,8 +3155,368 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ErrorProblem"
+  /v1/reports:
+    post:
+      summary: Report a user, a "Looking to Play" post, a casual match or an official team
+      description: >-
+        Creates an OPEN report for moderators (AC-19). A report never restricts anyone by itself; only a moderator's
+        decision does. The report is filed against the person responsible (the user, the post author, the match
+        organiser or the team owner). PROPOSED limit: 10 reports per user per hour.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReportCreate"
+      responses:
+        "201":
+          description: Report filed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Report"
+        "400":
+          description: Invalid request
+        "401":
+          description: Authentication required
+        "404":
+          description: The user, post, match or team does not exist (or the account was deleted)
+        "409":
+          description: "`REPORT_ALREADY_OPEN`"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorProblem"
+        "422":
+          description: "`REPORT_SELF_NOT_ALLOWED`"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorProblem"
+        "429":
+          description: Too many reports
+  /v1/me/moderation:
+    get:
+      summary: The caller's reports, the moderation decisions about them, and their current restrictions
+      description: >-
+        A reporter sees the state of each report (OPEN, UNDER_REVIEW, ACTIONED, DISMISSED), never the sanction taken
+        against someone else. Decisions lists warnings, mutes and suspensions taken against the caller, newest first,
+        with any appeal.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: The caller's moderation overview
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MyModeration"
+        "401":
+          description: Authentication required
+  /v1/me/moderation/decisions/{actionId}/appeal:
+    post:
+      summary: Appeal a warning, mute or suspension taken against the caller
+      description: >-
+        Each decision can be appealed once. Suspended users can still appeal. Another moderator (or a super admin)
+        decides the appeal.
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: actionId
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AppealCreate"
+      responses:
+        "201":
+          description: Appeal filed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MyAppeal"
+        "400":
+          description: Message missing, shorter than 10 or longer than 1000 characters
+        "401":
+          description: Authentication required
+        "404":
+          description: No such decision about the caller
+        "409":
+          description: "`APPEAL_ALREADY_FILED` or `APPEAL_NOT_ALLOWED` (only WARN, MUTE and SUSPEND can be appealed)"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorProblem"
+  /v1/moderation/reports:
+    get:
+      summary: The moderation queue
+      description: >-
+        Requires the MODERATOR or SUPER_ADMIN role. Without `status`, lists OPEN and UNDER_REVIEW reports, oldest
+        first (at most 200). `openReportsAgainstTarget` counts the open reports about the same person.
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: status
+          schema:
+            $ref: "#/components/schemas/ReportStatus"
+      responses:
+        "200":
+          description: Reports in the queue (history is empty in the list; read one report for its audit history)
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/QueueReport"
+        "401":
+          description: Authentication required
+        "403":
+          description: MODERATOR or SUPER_ADMIN role required
+  /v1/moderation/reports/{id}:
+    get:
+      summary: One report with its audit history
+      description: Requires the MODERATOR or SUPER_ADMIN role.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ReportId"
+      responses:
+        "200":
+          description: The report
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QueueReport"
+        "401":
+          description: Authentication required
+        "403":
+          description: MODERATOR or SUPER_ADMIN role required
+        "404":
+          description: Report not found
+  /v1/moderation/reports/{id}/review:
+    post:
+      summary: Start reviewing a report (OPEN -> UNDER_REVIEW)
+      description: Requires the MODERATOR or SUPER_ADMIN role. Recorded in the audit log as REVIEW_STARTED.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ReportId"
+      responses:
+        "200":
+          description: The report, now UNDER_REVIEW
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QueueReport"
+        "401":
+          description: Authentication required
+        "403":
+          description: MODERATOR or SUPER_ADMIN role required, or the report is about the caller
+        "404":
+          description: Report not found
+        "409":
+          description: "`REPORT_ALREADY_CLOSED`"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorProblem"
+  /v1/moderation/reports/{id}/actions:
+    post:
+      summary: Decide a report - warn, mute, suspend or dismiss
+      description: >-
+        Requires the MODERATOR or SUPER_ADMIN role. WARN, MUTE and SUSPEND close the report as ACTIONED, DISMISS as
+        DISMISSED. MUTE and SUSPEND need durationHours (1 to 8760); the others must not have one. A muted person
+        cannot publish (posts, matches, squads, teams, tournaments, invitations, friend requests, profile text). A
+        suspended person cannot change anything except appeals, blocks, reports, sessions and account deletion
+        (403 `ACCOUNT_MUTED` / `ACCOUNT_SUSPENDED`). Every decision is written to the audit log.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ReportId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ModerationDecision"
+      responses:
+        "200":
+          description: The audit-log entry of the decision
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ModerationAction"
+        "400":
+          description: Missing reason (5 to 500 characters), or a duration missing or not allowed
+        "401":
+          description: Authentication required
+        "403":
+          description: MODERATOR or SUPER_ADMIN role required, or the report is about the caller
+        "404":
+          description: Report not found
+        "409":
+          description: "`REPORT_ALREADY_CLOSED`"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorProblem"
+  /v1/moderation/appeals:
+    get:
+      summary: Appeals waiting for a decision (or every appeal in one state)
+      description: Requires the MODERATOR or SUPER_ADMIN role. Without `status`, lists OPEN appeals, oldest first.
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: status
+          schema:
+            type: string
+            enum: [OPEN, UPHELD, OVERTURNED]
+      responses:
+        "200":
+          description: Appeals with the decision they are about
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Appeal"
+        "401":
+          description: Authentication required
+        "403":
+          description: MODERATOR or SUPER_ADMIN role required
+  /v1/moderation/appeals/{id}/decision:
+    post:
+      summary: Decide an appeal - uphold or overturn
+      description: >-
+        Requires the MODERATOR or SUPER_ADMIN role. The moderator who took the original decision cannot decide its
+        appeal (403 `APPEAL_REVIEWER_CONFLICT`), unless they are a super admin. OVERTURNED lifts a mute or suspension
+        at once. Written to the audit log as APPEAL_UPHELD or APPEAL_OVERTURNED.
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AppealDecision"
+      responses:
+        "200":
+          description: The decided appeal
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Appeal"
+        "400":
+          description: Invalid request
+        "401":
+          description: Authentication required
+        "403":
+          description: MODERATOR or SUPER_ADMIN role required, or `APPEAL_REVIEWER_CONFLICT`
+        "404":
+          description: Appeal not found
+        "409":
+          description: "`APPEAL_ALREADY_DECIDED`"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorProblem"
+  /v1/me/account-deletion:
+    get:
+      summary: The caller's account deletion request
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Deletion status (NONE when nothing was requested)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountDeletion"
+        "401":
+          description: Authentication required
+    post:
+      summary: Request deletion of the caller's account
+      description: >-
+        Needs the current password. The account stays usable during a grace period (PROPOSED: 30 days,
+        APP_ACCOUNT_DELETION_GRACE_PERIOD) and the request can be cancelled. Afterwards a scheduled job removes
+        personal data, anonymises the account and revokes every session; shared match, tournament and rating history
+        is kept with the anonymised account (docs/privacy/account-deletion.md, AC-25).
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AccountDeletionCreate"
+      responses:
+        "202":
+          description: Deletion scheduled
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountDeletion"
+        "400":
+          description: Password missing
+        "401":
+          description: Authentication required
+        "403":
+          description: "`PASSWORD_CONFIRMATION_FAILED`"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorProblem"
+        "409":
+          description: "`ACCOUNT_DELETION_ALREADY_REQUESTED`"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorProblem"
+    delete:
+      summary: Cancel a scheduled account deletion during the grace period
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Deletion cancelled
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountDeletion"
+        "401":
+          description: Authentication required
+        "409":
+          description: "`ACCOUNT_DELETION_NOT_REQUESTED`"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorProblem"
 components:
   parameters:
+    ReportId:
+      in: path
+      name: id
+      required: true
+      schema:
+        type: string
+        format: uuid
     TournamentId:
       in: path
       name: id
@@ -3238,6 +3598,18 @@ components:
             - STEAM_VERIFICATION_FAILED
             - STEAM_REDIRECT_NOT_ALLOWED
             - IDENTITY_VERIFICATION_UNAVAILABLE
+            - ACCOUNT_SUSPENDED
+            - ACCOUNT_MUTED
+            - REPORT_SELF_NOT_ALLOWED
+            - REPORT_ALREADY_OPEN
+            - REPORT_ALREADY_CLOSED
+            - APPEAL_ALREADY_FILED
+            - APPEAL_NOT_ALLOWED
+            - APPEAL_ALREADY_DECIDED
+            - APPEAL_REVIEWER_CONFLICT
+            - ACCOUNT_DELETION_ALREADY_REQUESTED
+            - ACCOUNT_DELETION_NOT_REQUESTED
+            - PASSWORD_CONFIRMATION_FAILED
     TeamMatchCreate:
       type: object
       required: [homeTeamId, awayTeamId, startAt, endAt]
@@ -4636,5 +5008,307 @@ components:
             elo:
               type: [integer, "null"]
         fetchedAt:
+          type: [string, "null"]
+          format: date-time
+    ReportTargetType:
+      type: string
+      enum: [USER, POST, MATCH, TEAM]
+    ReportReason:
+      type: string
+      enum: [SPAM, HARASSMENT, HATE, CHEATING, INAPPROPRIATE, IMPERSONATION, OTHER]
+    ReportStatus:
+      type: string
+      enum: [OPEN, UNDER_REVIEW, ACTIONED, DISMISSED]
+    ModerationActionType:
+      type: string
+      enum: [REVIEW_STARTED, WARN, MUTE, SUSPEND, DISMISS, APPEAL_UPHELD, APPEAL_OVERTURNED]
+    AppealStatus:
+      type: string
+      enum: [OPEN, UPHELD, OVERTURNED]
+    ReportCreate:
+      type: object
+      required: [targetType, targetId, reasonCode]
+      additionalProperties: false
+      properties:
+        targetType:
+          $ref: "#/components/schemas/ReportTargetType"
+        targetId:
+          type: string
+          format: uuid
+        reasonCode:
+          $ref: "#/components/schemas/ReportReason"
+        details:
+          type: [string, "null"]
+          maxLength: 1000
+    Report:
+      type: object
+      required: [id, targetType, targetId, reasonCode, status, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        targetType:
+          $ref: "#/components/schemas/ReportTargetType"
+        targetId:
+          type: string
+          format: uuid
+        reasonCode:
+          $ref: "#/components/schemas/ReportReason"
+        details:
+          type: [string, "null"]
+        status:
+          $ref: "#/components/schemas/ReportStatus"
+        createdAt:
+          type: string
+          format: date-time
+        resolvedAt:
+          type: [string, "null"]
+          format: date-time
+    ModerationDecision:
+      type: object
+      required: [action, reason]
+      additionalProperties: false
+      properties:
+        action:
+          type: string
+          enum: [WARN, MUTE, SUSPEND, DISMISS]
+        reason:
+          type: string
+          minLength: 5
+          maxLength: 500
+        durationHours:
+          type: [integer, "null"]
+          minimum: 1
+          maximum: 8760
+          description: Required for MUTE and SUSPEND, not allowed otherwise.
+    ModerationAction:
+      type: object
+      description: One audit-log entry - who did what, when and why.
+      required: [id, actorUserId, targetUserId, action, reason, occurredAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        reportId:
+          type: [string, "null"]
+          format: uuid
+        appealId:
+          type: [string, "null"]
+          format: uuid
+        actorUserId:
+          type: string
+          format: uuid
+        actorUsername:
+          type: string
+        targetUserId:
+          type: string
+          format: uuid
+        action:
+          $ref: "#/components/schemas/ModerationActionType"
+        reason:
+          type: string
+        sanctionEndsAt:
+          type: [string, "null"]
+          format: date-time
+        occurredAt:
+          type: string
+          format: date-time
+    QueueReport:
+      type: object
+      required: [id, targetType, targetId, targetUserId, reporterUserId, reasonCode, status, createdAt, history]
+      properties:
+        id:
+          type: string
+          format: uuid
+        targetType:
+          $ref: "#/components/schemas/ReportTargetType"
+        targetId:
+          type: string
+          format: uuid
+        targetUserId:
+          type: string
+          format: uuid
+        targetUsername:
+          type: string
+        reporterUserId:
+          type: string
+          format: uuid
+        reporterUsername:
+          type: string
+        reasonCode:
+          $ref: "#/components/schemas/ReportReason"
+        details:
+          type: [string, "null"]
+        status:
+          $ref: "#/components/schemas/ReportStatus"
+        reviewerUserId:
+          type: [string, "null"]
+          format: uuid
+        openReportsAgainstTarget:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+        resolvedAt:
+          type: [string, "null"]
+          format: date-time
+        history:
+          type: array
+          items:
+            $ref: "#/components/schemas/ModerationAction"
+    AppealCreate:
+      type: object
+      required: [message]
+      additionalProperties: false
+      properties:
+        message:
+          type: string
+          minLength: 10
+          maxLength: 1000
+    AppealDecision:
+      type: object
+      required: [outcome, reason]
+      additionalProperties: false
+      properties:
+        outcome:
+          type: string
+          enum: [UPHELD, OVERTURNED]
+        reason:
+          type: string
+          minLength: 5
+          maxLength: 500
+    Appeal:
+      type: object
+      required: [id, actionId, action, actionReason, actionActorUserId, appellantUserId, message, status, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        actionId:
+          type: string
+          format: uuid
+        reportId:
+          type: [string, "null"]
+          format: uuid
+        action:
+          $ref: "#/components/schemas/ModerationActionType"
+        actionReason:
+          type: string
+        actionActorUserId:
+          type: string
+          format: uuid
+        actionActorUsername:
+          type: string
+        sanctionEndsAt:
+          type: [string, "null"]
+          format: date-time
+        appellantUserId:
+          type: string
+          format: uuid
+        appellantUsername:
+          type: string
+        message:
+          type: string
+        status:
+          $ref: "#/components/schemas/AppealStatus"
+        createdAt:
+          type: string
+          format: date-time
+        decidedAt:
+          type: [string, "null"]
+          format: date-time
+        decidedBy:
+          type: [string, "null"]
+          format: uuid
+        decisionReason:
+          type: [string, "null"]
+    MyAppeal:
+      type: object
+      required: [id, message, status, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        message:
+          type: string
+        status:
+          $ref: "#/components/schemas/AppealStatus"
+        createdAt:
+          type: string
+          format: date-time
+        decidedAt:
+          type: [string, "null"]
+          format: date-time
+        decisionReason:
+          type: [string, "null"]
+    MyDecision:
+      type: object
+      required: [actionId, action, reason, occurredAt, active]
+      properties:
+        actionId:
+          type: string
+          format: uuid
+        action:
+          type: string
+          enum: [WARN, MUTE, SUSPEND]
+        reason:
+          type: string
+        occurredAt:
+          type: string
+          format: date-time
+        sanctionEndsAt:
+          type: [string, "null"]
+          format: date-time
+        active:
+          type: boolean
+          description: True while a mute or suspension applies (not ended, not lifted by an appeal).
+        liftedAt:
+          type: [string, "null"]
+          format: date-time
+        appeal:
+          oneOf:
+            - $ref: "#/components/schemas/MyAppeal"
+            - type: "null"
+    MyModeration:
+      type: object
+      required: [decisions, reports]
+      properties:
+        mutedUntil:
+          type: [string, "null"]
+          format: date-time
+        suspendedUntil:
+          type: [string, "null"]
+          format: date-time
+        decisions:
+          type: array
+          items:
+            $ref: "#/components/schemas/MyDecision"
+        reports:
+          type: array
+          items:
+            $ref: "#/components/schemas/Report"
+    AccountDeletionCreate:
+      type: object
+      required: [password]
+      additionalProperties: false
+      properties:
+        password:
+          type: string
+          maxLength: 72
+    AccountDeletion:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [NONE, PENDING, CANCELLED, COMPLETED]
+        requestedAt:
+          type: [string, "null"]
+          format: date-time
+        scheduledFor:
+          type: [string, "null"]
+          format: date-time
+          description: When the grace period ends and the account is deleted.
+        cancelledAt:
           type: [string, "null"]
           format: date-time

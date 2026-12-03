@@ -11,6 +11,7 @@
     "test": "jest --ci"
   },
   "dependencies": {
+    "@ekipa/i18n": "0.1.0",
     "next": "16.4.6",
     "react": "19.3.1",
     "react-dom": "19.3.1"
@@ -21,6 +22,7 @@
     "@types/react": "~19.3.0",
     "@types/react-dom": "^19.2.3",
     "jest": "~30.5.2",
+    "jest-environment-jsdom": "~30.5.2",
     "typescript": "~6.0.3"
   }
 }

@@ -18,6 +18,7 @@ import {
 } from "../api";
 import { Avatar, PrimaryButton, TeamCard, ThemedInput as TextInput } from "../theme/components";
 import { SportSelector, useSportTheme } from "../theme/sportTheme";
+import { ReportButton } from "../moderation/ReportButton";
 import { TeamAvailabilityPanel } from "./TeamAvailabilityPanel";
 
 type Props = {
@@ -216,6 +217,9 @@ export function OfficialTeamScreen({
           {team.viewerStatus === "OWNER" ? <Pressable disabled={busy} onPress={() => void archive(team)}><Text style={styles.action}>{copy.officialTeamArchive}</Text></Pressable> : null}
           {team.viewerStatus === "OWNER" || team.viewerStatus === "CAPTAIN" ? <Pressable disabled={busy} onPress={() => void invite(team)}><Text style={styles.action}>{copy.officialTeamInvite}</Text></Pressable> : null}
           <Pressable onPress={() => void showRoster(team)}><Text style={styles.action}>{copy.officialTeamRoster}</Text></Pressable>
+          {team.viewerStatus !== "OWNER" ? (
+            <ReportButton locale={locale} targetType="TEAM" targetId={team.id} onSessionExpired={onSessionExpired} />
+          ) : null}
           {roster[team.id]?.map((member) => (
             <View key={member.userId} style={styles.activityRow}>
               <View style={styles.memberIdentity}>

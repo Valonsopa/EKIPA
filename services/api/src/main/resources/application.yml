@@ -67,3 +67,7 @@ app:
   identity-verification:
     # Stays false until the legal review is done (AC-23). Even when true, no provider is integrated yet.
     enabled: ${APP_IDENTITY_VERIFICATION_ENABLED:false}
+  account-deletion:
+    # PROPOSED: a deletion request can be cancelled for 30 days; the deletion job checks for due requests hourly.
+    grace-period: ${APP_ACCOUNT_DELETION_GRACE_PERIOD:P30D}
+    check-ms: 3600000

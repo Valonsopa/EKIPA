@@ -43,6 +43,8 @@ import {
   updateMyProfile,
 } from "../api";
 import { EsportsPanel } from "../esports/EsportsPanel";
+import { AccountSafetyPanel } from "../moderation/AccountSafetyPanel";
+import { ReportButton } from "../moderation/ReportButton";
 import { Avatar, PrimaryButton, ThemedInput as TextInput } from "../theme/components";
 import { AppCard, SportBadge } from "../theme/sportTheme";
 
@@ -547,6 +549,7 @@ export function ProfileScreen({
       )}
 
       <EsportsPanel locale={locale} onSessionExpired={onLoggedOut} />
+      <AccountSafetyPanel locale={locale} onSessionExpired={onLoggedOut} />
 
       <Text style={styles.label}>{copy.availabilityTitle}</Text>
       {selectedActivities.length === 0 ? (
@@ -711,6 +714,7 @@ export function ProfileScreen({
           ) : null}
           {match.platform ? <Text style={styles.socialUsername}>{copy.availabilityPlatform}: {match.platform}</Text> : null}
           {match.message ? <Text style={styles.bodyText}>{match.message}</Text> : null}
+          <ReportButton locale={locale} targetType="POST" targetId={match.id} onSessionExpired={onLoggedOut} />
           {friends.some((friend) => friend.id === match.userId)
             && !availabilityInvitations.some((invitation) =>
               invitation.availabilityId === match.sourceAvailabilityId

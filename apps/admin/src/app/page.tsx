@@ -78,6 +78,7 @@ const copy = {
     occurredAt: "Koha (UTC)",
     mandatoryReason: "Arsyeja duhet të ketë të paktën 5 karaktere.",
     adminScope: "Konsola e parë e administrimit · Licencat e ekipeve",
+    moderationLink: "Radha e moderimit",
     securityNote: "Rolet administrative caktohen vetëm nga operatori i autorizuar; kjo konsolë nuk mund të japë privilegje.",
   },
   mk: {
@@ -133,6 +134,7 @@ const copy = {
     occurredAt: "Време (UTC)",
     mandatoryReason: "Причината мора да има најмалку 5 знаци.",
     adminScope: "Прва административна конзола · Лиценци за тимови",
+    moderationLink: "Редица за модерација",
     securityNote: "Администраторските улоги ги доделува само овластен оператор; конзолата не може да доделува привилегии.",
   },
   en: {
@@ -188,6 +190,7 @@ const copy = {
     occurredAt: "Time (UTC)",
     mandatoryReason: "The reason must contain at least five characters.",
     adminScope: "First admin console · Team creator licenses",
+    moderationLink: "Moderation queue",
     securityNote: "Administrator roles are provisioned only by an authorized operator; this console cannot grant privileges.",
   },
 } satisfies Record<Locale, Record<string, string>>;
@@ -429,6 +432,7 @@ export default function AdminPage() {
           <span>EKIPA<span className="brand-admin"> / ADMIN</span></span>
         </a>
         <div className="top-actions">
+          <a className="text-button" href="/moderation">{text.moderationLink}</a>
           <nav className="locale-switch" aria-label={text.language}>
             {(["sq", "mk", "en"] as const).map((option) => (
               <button

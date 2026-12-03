@@ -141,3 +141,28 @@ label small { color: var(--subtle); font-size: 10px; line-height: 1.5; font-weig
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
 }
+
+/* Moderation queue (src/app/moderation) */
+select, textarea { font: inherit; }
+.form-grid select, .form-grid textarea { width: 100%; border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; background: rgba(8, 13, 22, 0.6); color: var(--text); }
+.form-grid textarea { min-height: 90px; resize: vertical; }
+.form-grid small { color: var(--subtle); font-size: 11px; }
+.moderation-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 18px; }
+.moderation-filter { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; }
+.moderation-filter select { border: 1px solid var(--border); border-radius: 8px; padding: 6px 8px; background: var(--surface); color: var(--text); }
+.moderation-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 18px; align-items: start; }
+.moderation-list { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.report-row { display: flex; justify-content: space-between; gap: 12px; padding: 14px 16px; }
+.report-row.selected { border-color: var(--accent); }
+.report-row strong { display: block; margin-bottom: 4px; font-size: 13px; }
+.report-meta { display: block; color: var(--muted); font-size: 12px; line-height: 1.5; }
+.report-detail, .appeal-row { display: grid; gap: 14px; padding: 20px; }
+.report-facts { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; margin: 0; font-size: 12px; }
+.report-facts dt { color: var(--subtle); }
+.report-facts dd { margin: 0; }
+.history-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.history-table th, .history-table td { padding: 7px 6px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+.history-table th { color: var(--subtle); font-weight: 700; }
+.appeal-row p { margin: 0; font-size: 13px; line-height: 1.5; }
+.appeal-actions { display: flex; gap: 10px; }
+@media (max-width: 860px) { .moderation-grid { grid-template-columns: 1fr; } }

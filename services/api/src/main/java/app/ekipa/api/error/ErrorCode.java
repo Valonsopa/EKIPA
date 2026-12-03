@@ -81,5 +81,29 @@ public enum ErrorCode {
     /** The app return address is not on the allowed list. */
     STEAM_REDIRECT_NOT_ALLOWED,
     /** Identity verification is switched off until the legal review is done (AC-23). */
-    IDENTITY_VERIFICATION_UNAVAILABLE
+    IDENTITY_VERIFICATION_UNAVAILABLE,
+    /** The account is suspended: it can read, appeal, manage its sessions and its deletion, but not act (AC-19). */
+    ACCOUNT_SUSPENDED,
+    /** The account is muted: it cannot publish posts, matches, teams, squads, invitations or profile text (AC-19). */
+    ACCOUNT_MUTED,
+    /** Users cannot report themselves or their own posts, matches and teams. */
+    REPORT_SELF_NOT_ALLOWED,
+    /** The caller already has an open report about this user, post, match or team. */
+    REPORT_ALREADY_OPEN,
+    /** The report was already decided (actioned or dismissed). */
+    REPORT_ALREADY_CLOSED,
+    /** This decision was already appealed once. */
+    APPEAL_ALREADY_FILED,
+    /** Only a warning, mute or suspension can be appealed, and only by the person it was taken against. */
+    APPEAL_NOT_ALLOWED,
+    /** The appeal was already decided. */
+    APPEAL_ALREADY_DECIDED,
+    /** The moderator who took the decision cannot decide its appeal (a super admin can). */
+    APPEAL_REVIEWER_CONFLICT,
+    /** Account deletion is already scheduled. */
+    ACCOUNT_DELETION_ALREADY_REQUESTED,
+    /** There is no scheduled account deletion to cancel. */
+    ACCOUNT_DELETION_NOT_REQUESTED,
+    /** The password given to confirm the request is wrong. */
+    PASSWORD_CONFIRMATION_FAILED
 }

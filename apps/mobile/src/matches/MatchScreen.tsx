@@ -28,6 +28,7 @@ import {
   submitCasualMatchResult,
   waitlistForMatch,
 } from "../api";
+import { ReportButton } from "../moderation/ReportButton";
 import { PrimaryButton, ThemedInput as TextInput } from "../theme/components";
 import { SportSelector, useSportTheme } from "../theme/sportTheme";
 
@@ -459,6 +460,14 @@ export function MatchScreen({
                     {copy.timeZoneNote}
                   </Text>
                   {match.description ? <Text style={styles.details}>{match.description}</Text> : null}
+                  {match.viewerStatus !== "OWNER" ? (
+                    <ReportButton
+                      locale={locale}
+                      targetType="MATCH"
+                      targetId={match.id}
+                      onSessionExpired={onSessionExpired}
+                    />
+                  ) : null}
                   {match.viewerStatus === "OWNER" && hasStarted && !hasEnded && match.status !== "CANCELLED" ? (
                     <>
                       <ActionButton
