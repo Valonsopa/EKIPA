@@ -3,6 +3,9 @@ spring:
     default: prod
   application:
     name: ekipa-api
+  main:
+    # The console carries JSON log lines only (see logging.structured below), so no text banner.
+    banner-mode: off
   mail:
     host: ${SMTP_HOST:}
     port: ${SMTP_PORT:587}
@@ -22,7 +25,42 @@ spring:
       fail-on-unknown-properties: true
 server:
   port: ${PORT:8080}
+# Monitoring (T07): see docs/runbooks/monitoring-and-logs.md.
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      # Public callers only see UP or DOWN, never component details (database names, hosts).
+      show-details: never
+      probes:
+        enabled: true
+  health:
+    # spring.mail.host is always set (possibly to an empty string), which would add a mail check that is DOWN
+    # whenever SMTP is not configured. Email delivery has its own provider switch (APP_MAIL_PROVIDER).
+    mail:
+      enabled: false
+  info:
+    env:
+      enabled: true
+  metrics:
+    tags:
+      application: ekipa-api
+info:
+  app:
+    name: ekipa-api
+logging:
+  # One JSON object per line (Logstash layout) with the request id of the HTTP request in "requestId".
+  structured:
+    format:
+      console: logstash
 app:
+  monitoring:
+    # Optional token a Prometheus scraper sends as "Authorization: Bearer <token>" to read /actuator/prometheus and
+    # /actuator/metrics. At least 32 characters; unset means only signed-in staff can read the metrics.
+    metrics-token: ${APP_METRICS_TOKEN:}
   auth:
     access-token-minutes: 15
     refresh-token-days: 30

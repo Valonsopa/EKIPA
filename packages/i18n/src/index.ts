@@ -237,6 +237,7 @@ const copy = {
     tournamentStatusGroupStage: "Faza e grupeve",
     tournamentStatusKnockout: "Faza e eliminimit",
     tournamentStatusCompleted: "Përfundoi",
+    tournamentStatusCancelled: "Anuluar",
     tournamentChampion: "Kampioni: {name}",
     tournamentBack: "Të gjitha turnetë",
     tournamentRegisterTeam: "Regjistro {name}",
@@ -284,6 +285,7 @@ const copy = {
     fixtureReject: "Refuzo kontestimin",
     errorTournamentOrganiserOnly: "Vetëm organizatori i turneut mund ta bëjë këtë.",
     errorTournamentNotOpen: "Regjistrimi për këtë turne është mbyllur.",
+    errorTournamentCancelled: "Ky turne është anuluar nga stafi dhe nuk mund të ndryshohet më.",
     errorTournamentSetupInvalid: "Ekipet e regjistruara nuk i përshtaten këtij formati. Shto ekipe ose ndrysho grupet.",
     errorFixtureNotReady: "Ekipet e kësaj ndeshjeje nuk dihen ende, ose ekipi kalon pa luajtur.",
     errorFixtureOfficialsOnly: "Vetëm gjyqtari i caktuar, organizatori ose kapitenët e dy ekipeve mund ta shkruajnë rezultatin.",
@@ -728,6 +730,7 @@ const copy = {
     tournamentStatusGroupStage: "Групна фаза",
     tournamentStatusKnockout: "Нокаут фаза",
     tournamentStatusCompleted: "Завршен",
+    tournamentStatusCancelled: "Откажан",
     tournamentChampion: "Шампион: {name}",
     tournamentBack: "Сите турнири",
     tournamentRegisterTeam: "Пријави {name}",
@@ -775,6 +778,7 @@ const copy = {
     fixtureReject: "Одбиј оспорување",
     errorTournamentOrganiserOnly: "Само организаторот на турнирот може да го направи ова.",
     errorTournamentNotOpen: "Пријавувањето за овој турнир е затворено.",
+    errorTournamentCancelled: "Овој турнир е откажан од тимот на EKIPA и повеќе не може да се менува.",
     errorTournamentSetupInvalid: "Пријавените тимови не одговараат на овој формат. Додај тимови или промени ги групите.",
     errorFixtureNotReady: "Тимовите на овој натпревар сè уште не се познати или тимот продолжува без натпревар.",
     errorFixtureOfficialsOnly: "Само назначениот судија, организаторот или капитените на двата тима можат да внесат резултат.",
@@ -1219,6 +1223,7 @@ const copy = {
     tournamentStatusGroupStage: "Group stage",
     tournamentStatusKnockout: "Knockout stage",
     tournamentStatusCompleted: "Completed",
+    tournamentStatusCancelled: "Cancelled",
     tournamentChampion: "Champion: {name}",
     tournamentBack: "All tournaments",
     tournamentRegisterTeam: "Register {name}",
@@ -1266,6 +1271,7 @@ const copy = {
     fixtureReject: "Reject dispute",
     errorTournamentOrganiserOnly: "Only the tournament organiser can do this.",
     errorTournamentNotOpen: "Registration for this tournament is closed.",
+    errorTournamentCancelled: "This tournament was cancelled by EKIPA staff and can no longer change.",
     errorTournamentSetupInvalid: "The registered teams do not fit this format. Add teams or change the groups.",
     errorFixtureNotReady: "This game's teams are not known yet, or it is a bye.",
     errorFixtureOfficialsOnly: "Only the assigned referee, the organiser or the two teams' captains can enter this score.",
@@ -1482,3 +1488,4 @@ export function getCopy(locale: Locale) {
 
 export { copy };
 export { adminModerationCopy, getAdminModerationCopy, type AdminModerationCopy } from "./adminModeration";
+export { adminOperationsCopy, getAdminOperationsCopy, type AdminOperationsCopy } from "./adminOperations";

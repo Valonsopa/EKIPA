@@ -1,6 +1,10 @@
 package app.ekipa.api.security;
 
+import app.ekipa.api.observability.MetricsAccess;
 import java.time.Clock;
+import org.springframework.boot.actuate.autoconfigure.security.servlet.EndpointRequest;
+import org.springframework.boot.actuate.health.HealthEndpoint;
+import org.springframework.boot.actuate.info.InfoEndpoint;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -17,11 +21,16 @@ public class SecurityConfiguration {
     @Bean
     SecurityFilterChain securityFilterChain(
             HttpSecurity http,
-            BearerTokenFilter bearerTokenFilter) throws Exception {
+            BearerTokenFilter bearerTokenFilter,
+            MetricsAccess metricsAccess) throws Exception {
         return http
                 .csrf(csrf -> csrf.disable())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(authorize -> authorize
+                        // Monitoring (T07): health and info are public (health shows only UP or DOWN); metrics and
+                        // Prometheus need a staff account or the scraper token (see MetricsAccess).
+                        .requestMatchers(EndpointRequest.to(HealthEndpoint.class, InfoEndpoint.class)).permitAll()
+                        .requestMatchers(EndpointRequest.toAnyEndpoint()).access(metricsAccess)
                         .requestMatchers(HttpMethod.GET, "/v1/activities/**").permitAll()
                         // Steam sends the browser back here; the single-use state identifies the user.
                         .requestMatchers(HttpMethod.GET, "/v1/steam/openid/return").permitAll()

@@ -15,3 +15,8 @@ app:
 spring:
   flyway:
     locations: classpath:db/migration,classpath:db/dev-seed
+logging:
+  # Development: readable text on the console instead of the JSON lines used everywhere else.
+  structured:
+    format:
+      console: ""

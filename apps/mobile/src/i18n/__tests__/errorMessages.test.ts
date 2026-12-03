@@ -43,6 +43,7 @@ describe("server error codes", () => {
       TOURNAMENT_ORGANISER_ONLY: "errorTournamentOrganiserOnly",
       TOURNAMENT_NOT_OPEN: "errorTournamentNotOpen",
       TOURNAMENT_SETUP_INVALID: "errorTournamentSetupInvalid",
+      TOURNAMENT_CANCELLED: "errorTournamentCancelled",
       FIXTURE_NOT_READY: "errorFixtureNotReady",
       FIXTURE_OFFICIALS_ONLY: "errorFixtureOfficialsOnly",
       RESULT_CONFIRM_FORBIDDEN: "errorResultConfirmForbidden",

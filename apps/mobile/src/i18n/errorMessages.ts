@@ -27,6 +27,7 @@ export type ApiErrorCode =
   | "TOURNAMENT_ORGANISER_ONLY"
   | "TOURNAMENT_NOT_OPEN"
   | "TOURNAMENT_SETUP_INVALID"
+  | "TOURNAMENT_CANCELLED"
   | "FIXTURE_NOT_READY"
   | "FIXTURE_OFFICIALS_ONLY"
   | "RESULT_CONFIRM_FORBIDDEN"
@@ -85,6 +86,7 @@ export const MESSAGE_KEYS: Record<ApiErrorCode, keyof Copy> = {
   TOURNAMENT_ORGANISER_ONLY: "errorTournamentOrganiserOnly",
   TOURNAMENT_NOT_OPEN: "errorTournamentNotOpen",
   TOURNAMENT_SETUP_INVALID: "errorTournamentSetupInvalid",
+  TOURNAMENT_CANCELLED: "errorTournamentCancelled",
   FIXTURE_NOT_READY: "errorFixtureNotReady",
   FIXTURE_OFFICIALS_ONLY: "errorFixtureOfficialsOnly",
   RESULT_CONFIRM_FORBIDDEN: "errorResultConfirmForbidden",

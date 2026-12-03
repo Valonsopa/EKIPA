@@ -1,6 +1,8 @@
 package app.ekipa.api.tournament;
 
 import app.ekipa.api.block.BlockService;
+import app.ekipa.api.error.ApiException;
+import app.ekipa.api.error.ErrorCode;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.List;
@@ -71,6 +73,10 @@ class TournamentQueries {
                 .orElseThrow(TournamentQueries::notFound);
         if (blockService.isBlocked(viewerId, tournament.organiserId())) {
             throw notFound();
+        }
+        // Every tournament write takes this lock first, so nothing changes a tournament once staff cancelled it.
+        if (lock && tournament.status() == TournamentStatus.CANCELLED) {
+            throw new ApiException(HttpStatus.CONFLICT, ErrorCode.TOURNAMENT_CANCELLED);
         }
         return tournament;
     }
@@ -147,7 +153,7 @@ class TournamentQueries {
                 TournamentFormat.valueOf(rs.getString("bracket_format")),
                 rs.getInt("group_count"),
                 rs.getInt("advance_per_group"),
-                TournamentStatus.valueOf(rs.getString("status")));
+                TournamentStatus.of(rs));
     }
 
     static FixtureRow mapFixture(ResultSet rs, int row) throws SQLException {

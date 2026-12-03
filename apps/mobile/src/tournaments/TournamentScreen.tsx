@@ -52,6 +52,8 @@ function statusLabel(copy: Copy, status: TournamentStatus): string {
       return copy.tournamentStatusGroupStage;
     case "KNOCKOUT":
       return copy.tournamentStatusKnockout;
+    case "CANCELLED":
+      return copy.tournamentStatusCancelled;
     default:
       return copy.tournamentStatusCompleted;
   }

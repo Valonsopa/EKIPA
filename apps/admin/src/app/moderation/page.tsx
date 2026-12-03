@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useState } from "react";
-import { getAdminModerationCopy, type AdminModerationCopy, type Locale } from "@ekipa/i18n";
+import { getAdminModerationCopy, getAdminOperationsCopy, type AdminModerationCopy, type Locale } from "@ekipa/i18n";
 import {
   type Appeal,
   type AppealOutcome,
@@ -272,6 +272,7 @@ export default function ModerationPage() {
           <span>EKIPA<span className="brand-admin"> / ADMIN</span></span>
         </a>
         <div className="top-actions">
+          <a className="text-button" href="/dashboard">{getAdminOperationsCopy(locale).nav.dashboard}</a>
           <a className="text-button" href="/">{text.licensesLink}</a>
           <nav className="locale-switch" aria-label={text.language}>
             {LOCALES.map((option) => (

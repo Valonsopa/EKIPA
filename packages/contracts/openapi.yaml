@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: EKIPA API
   version: 0.1.0
-  description: Activity catalog, account/profile, player discovery, individual availability, casual match, moderation and account-deletion APIs for EKIPA.
+  description: Activity catalog, account/profile, player discovery, individual availability, casual match, moderation, account-deletion, admin panel and monitoring APIs for EKIPA.
 servers:
   - url: http://localhost:8080
 paths:
@@ -2206,7 +2206,7 @@ paths:
         "404":
           description: Post is not owned by the authenticated user
         "409":
-          description: Expired posts cannot be modified
+          description: Expired posts, and posts removed by staff in the admin panel, cannot be modified
         "422":
           description: Invalid expiry or status
   /v1/availability/{id}/invite:
@@ -3508,8 +3508,506 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ErrorProblem"
+  /v1/admin/dashboard:
+    get:
+      summary: Admin dashboard counts
+      description: >-
+        Requires the MODERATOR or SUPER_ADMIN role. Counts of users (total, new in 7 days, suspended, muted), pending
+        account deletions, open reports and appeals, open posts, upcoming casual matches, active tournaments and open
+        result disputes.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: The counts
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminDashboard"
+        "401":
+          description: Authentication required
+        "403":
+          description: MODERATOR or SUPER_ADMIN role required
+  /v1/admin/users:
+    get:
+      summary: Find users
+      description: >-
+        Newest accounts first. `q` matches the username or display name (case-insensitive), an exact user id, and for super admins also the email address. `email` is only returned to super admins. Requires the MODERATOR or SUPER_ADMIN role.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/AdminQuery"
+        - in: query
+          name: status
+          schema:
+            $ref: "#/components/schemas/AdminUserStatus"
+        - in: query
+          name: role
+          schema:
+            type: string
+            enum: [SUPER_ADMIN, MODERATOR]
+        - $ref: "#/components/parameters/AdminLimit"
+        - $ref: "#/components/parameters/AdminOffset"
+      responses:
+        "200":
+          description: One page of results
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AdminUserSummary"
+        "400":
+          description: Unknown status or role value
+        "401":
+          description: Authentication required
+        "403":
+          description: MODERATOR or SUPER_ADMIN role required
+  /v1/admin/users/{id}:
+    get:
+      summary: One user with their moderation and admin history
+      description: Requires the MODERATOR or SUPER_ADMIN role.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/AdminItemId"
+      responses:
+        "200":
+          description: The user with its audit history (newest first)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminUserDetail"
+        "401":
+          description: Authentication required
+        "403":
+          description: MODERATOR or SUPER_ADMIN role required
+        "404":
+          description: "User not found"
+  /v1/admin/users/{id}/suspend:
+    post:
+      summary: Suspend a user
+      description: >-
+        Requires the MODERATOR or SUPER_ADMIN role. Written to the moderation audit log as a SUSPEND action without a report, with a sanction that is enforced (403 `ACCOUNT_SUSPENDED` on changes) and can be appealed like any suspension. Staff cannot suspend themselves; only a super admin can suspend a staff account.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/AdminItemId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminSuspendRequest"
+      responses:
+        "200":
+          description: The user after the change, with its audit history
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminUserDetail"
+        "400":
+          description: Reason missing or not 5 to 500 characters (or, for a suspension, durationHours not 1 to 8760)
+        "401":
+          description: Authentication required
+        "403":
+          description: MODERATOR or SUPER_ADMIN role required, the account is the caller's own, or it is a staff account and the caller is not a super admin
+        "404":
+          description: "User not found"
+        "409":
+          description: The account is already suspended or is deleted
+  /v1/admin/users/{id}/restore:
+    post:
+      summary: Restore a user
+      description: >-
+        Requires the MODERATOR or SUPER_ADMIN role. Lifts every active mute and suspension at once and writes USER_RESTORED to the admin audit log. The same rules about own and staff accounts as for suspending apply.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/AdminItemId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminReasonRequest"
+      responses:
+        "200":
+          description: The user after the change, with its audit history
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminUserDetail"
+        "400":
+          description: Reason missing or not 5 to 500 characters (or, for a suspension, durationHours not 1 to 8760)
+        "401":
+          description: Authentication required
+        "403":
+          description: MODERATOR or SUPER_ADMIN role required, the account is the caller's own, or it is a staff account and the caller is not a super admin
+        "404":
+          description: "User not found"
+        "409":
+          description: The account has no active mute or suspension
+  /v1/admin/content/posts:
+    get:
+      summary: Find "Looking to Play" posts
+      description: >-
+        Newest first. `q` matches the message or the author's username. Requires the MODERATOR or SUPER_ADMIN role.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/AdminQuery"
+        - in: query
+          name: status
+          schema:
+            type: string
+            enum: [OPEN, CLOSED, EXPIRED, REMOVED]
+        - $ref: "#/components/parameters/AdminActivity"
+        - $ref: "#/components/parameters/AdminLimit"
+        - $ref: "#/components/parameters/AdminOffset"
+      responses:
+        "200":
+          description: One page of results
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AdminPost"
+        "400":
+          description: Unknown status or role value
+        "401":
+          description: Authentication required
+        "403":
+          description: MODERATOR or SUPER_ADMIN role required
+  /v1/admin/content/posts/{id}:
+    get:
+      summary: One post with its admin history
+      description: Requires the MODERATOR or SUPER_ADMIN role.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/AdminItemId"
+      responses:
+        "200":
+          description: The post with its audit history (newest first)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminPostDetail"
+        "401":
+          description: Authentication required
+        "403":
+          description: MODERATOR or SUPER_ADMIN role required
+        "404":
+          description: "Post not found"
+  /v1/admin/content/posts/{id}/remove:
+    post:
+      summary: Remove a post
+      description: >-
+        Requires the MODERATOR or SUPER_ADMIN role. The post is closed, its pending invitations are cancelled, and its author cannot reopen or edit it (409). Written to the admin audit log as POST_REMOVED.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/AdminItemId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminReasonRequest"
+      responses:
+        "200":
+          description: The post after the change, with its audit history
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminPostDetail"
+        "400":
+          description: Reason missing or not 5 to 500 characters (or, for a suspension, durationHours not 1 to 8760)
+        "401":
+          description: Authentication required
+        "403":
+          description: MODERATOR or SUPER_ADMIN role required
+        "404":
+          description: "Post not found"
+        "409":
+          description: The post was already removed
+  /v1/admin/matches:
+    get:
+      summary: Find casual matches
+      description: >-
+        Latest start first. `q` matches the title or the organiser's username. Requires the MODERATOR or SUPER_ADMIN role.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/AdminQuery"
+        - in: query
+          name: status
+          schema:
+            type: string
+            enum: [OPEN, FULL, CANCELLED]
+        - $ref: "#/components/parameters/AdminActivity"
+        - $ref: "#/components/parameters/AdminLimit"
+        - $ref: "#/components/parameters/AdminOffset"
+      responses:
+        "200":
+          description: One page of results
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AdminMatch"
+        "400":
+          description: Unknown status or role value
+        "401":
+          description: Authentication required
+        "403":
+          description: MODERATOR or SUPER_ADMIN role required
+  /v1/admin/matches/{id}:
+    get:
+      summary: One casual match with participants and admin history
+      description: Requires the MODERATOR or SUPER_ADMIN role.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/AdminItemId"
+      responses:
+        "200":
+          description: The match with its audit history (newest first)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminMatchDetail"
+        "401":
+          description: Authentication required
+        "403":
+          description: MODERATOR or SUPER_ADMIN role required
+        "404":
+          description: "Match not found"
+  /v1/admin/matches/{id}/cancel:
+    post:
+      summary: Cancel a casual match
+      description: >-
+        Requires the MODERATOR or SUPER_ADMIN role. Does what the organiser's own cancel does (status CANCELLED, waitlist cleared) and writes MATCH_CANCELLED to the admin audit log. A match that has already ended cannot be cancelled.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/AdminItemId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminReasonRequest"
+      responses:
+        "200":
+          description: The match after the change, with its audit history
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminMatchDetail"
+        "400":
+          description: Reason missing or not 5 to 500 characters (or, for a suspension, durationHours not 1 to 8760)
+        "401":
+          description: Authentication required
+        "403":
+          description: MODERATOR or SUPER_ADMIN role required
+        "404":
+          description: "Match not found"
+        "409":
+          description: The match is already cancelled or has ended
+  /v1/admin/tournaments:
+    get:
+      summary: Find tournaments
+      description: >-
+        Newest first. `q` matches the name or the organiser's username. Requires the MODERATOR or SUPER_ADMIN role.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/AdminQuery"
+        - in: query
+          name: status
+          schema:
+            $ref: "#/components/schemas/TournamentStatus"
+        - $ref: "#/components/parameters/AdminActivity"
+        - $ref: "#/components/parameters/AdminLimit"
+        - $ref: "#/components/parameters/AdminOffset"
+      responses:
+        "200":
+          description: One page of results
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AdminTournament"
+        "400":
+          description: Unknown status or role value
+        "401":
+          description: Authentication required
+        "403":
+          description: MODERATOR or SUPER_ADMIN role required
+  /v1/admin/tournaments/{id}:
+    get:
+      summary: One tournament with teams, progress and admin history
+      description: Requires the MODERATOR or SUPER_ADMIN role.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/AdminItemId"
+      responses:
+        "200":
+          description: The tournament with its audit history (newest first)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminTournamentDetail"
+        "401":
+          description: Authentication required
+        "403":
+          description: MODERATOR or SUPER_ADMIN role required
+        "404":
+          description: "Tournament not found"
+  /v1/admin/tournaments/{id}/cancel:
+    post:
+      summary: Cancel a tournament
+      description: >-
+        Requires the MODERATOR or SUPER_ADMIN role. The tournament becomes CANCELLED; teams, fixtures and verified results stay, and every later write on it answers 409 `TOURNAMENT_CANCELLED`. Written to the admin audit log as TOURNAMENT_CANCELLED. A completed tournament cannot be cancelled.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/AdminItemId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminReasonRequest"
+      responses:
+        "200":
+          description: The tournament after the change, with its audit history
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminTournamentDetail"
+        "400":
+          description: Reason missing or not 5 to 500 characters (or, for a suspension, durationHours not 1 to 8760)
+        "401":
+          description: Authentication required
+        "403":
+          description: MODERATOR or SUPER_ADMIN role required
+        "404":
+          description: "Tournament not found"
+        "409":
+          description: The tournament is already cancelled or is completed
+  /actuator/health:
+    get:
+      summary: Health of the API (public)
+      description: >-
+        UP with 200, or DOWN with 503 when a check (for example the database) fails. Never shows component details.
+        `/actuator/health/liveness` and `/actuator/health/readiness` are the probes for a container platform.
+      responses:
+        "200":
+          description: UP
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthStatus"
+        "503":
+          description: DOWN
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthStatus"
+  /actuator/info:
+    get:
+      summary: Application name (public)
+      responses:
+        "200":
+          description: Build and application information
+          content:
+            application/json:
+              schema:
+                type: object
+  /actuator/prometheus:
+    get:
+      summary: Metrics in the Prometheus text format
+      description: >-
+        For signed-in moderators and super admins, or a scraper sending `Authorization: Bearer <APP_METRICS_TOKEN>`.
+        See docs/runbooks/monitoring-and-logs.md.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Prometheus text exposition
+          content:
+            text/plain:
+              schema:
+                type: string
+        "401":
+          description: No staff session and no valid scraper token
+        "403":
+          description: Signed in without the MODERATOR or SUPER_ADMIN role
+  /actuator/metrics:
+    get:
+      summary: Names of the available metrics (and /actuator/metrics/{name} for one metric)
+      description: Same access rules as /actuator/prometheus.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Metric names
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  names:
+                    type: array
+                    items:
+                      type: string
+        "401":
+          description: No staff session and no valid scraper token
+        "403":
+          description: Signed in without the MODERATOR or SUPER_ADMIN role
 components:
   parameters:
+    AdminItemId:
+      in: path
+      name: id
+      required: true
+      schema:
+        type: string
+        format: uuid
+    AdminQuery:
+      in: query
+      name: q
+      description: Case-insensitive text search (see each list)
+      schema:
+        type: string
+        maxLength: 100
+    AdminActivity:
+      in: query
+      name: activity
+      description: Activity slug, for example football
+      schema:
+        type: string
+    AdminLimit:
+      in: query
+      name: limit
+      description: Page size, 1 to 100 (default 50)
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+    AdminOffset:
+      in: query
+      name: offset
+      schema:
+        type: integer
+        minimum: 0
     ReportId:
       in: path
       name: id
@@ -3536,6 +4034,336 @@ components:
       type: http
       scheme: bearer
   schemas:
+    HealthStatus:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [UP, DOWN, OUT_OF_SERVICE, UNKNOWN]
+    AdminReasonRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          minLength: 5
+          maxLength: 500
+    AdminSuspendRequest:
+      type: object
+      required: [reason, durationHours]
+      properties:
+        reason:
+          type: string
+          minLength: 5
+          maxLength: 500
+        durationHours:
+          type: integer
+          minimum: 1
+          maximum: 8760
+    AdminUserStatus:
+      type: string
+      description: ACTIVE, or the strongest restriction right now
+      enum: [ACTIVE, MUTED, SUSPENDED, DELETED]
+    AdminAuditEntry:
+      type: object
+      description: >-
+        One audit entry. source MODERATION entries come from the moderation audit log (warnings, mutes, suspensions,
+        appeals); source ADMIN entries from the admin action log (USER_RESTORED, POST_REMOVED, MATCH_CANCELLED,
+        TOURNAMENT_CANCELLED).
+      required: [id, source, action, actorUserId, subjectType, subjectId, reason, occurredAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        source:
+          type: string
+          enum: [MODERATION, ADMIN]
+        action:
+          type: string
+          enum: [REVIEW_STARTED, WARN, MUTE, SUSPEND, DISMISS, APPEAL_UPHELD, APPEAL_OVERTURNED, USER_RESTORED,
+            POST_REMOVED, MATCH_CANCELLED, TOURNAMENT_CANCELLED]
+        actorUserId:
+          type: string
+          format: uuid
+        actorUsername:
+          type: [string, "null"]
+        subjectType:
+          type: string
+          enum: [USER, POST, MATCH, TOURNAMENT]
+        subjectId:
+          type: string
+          format: uuid
+        targetUserId:
+          type: [string, "null"]
+          format: uuid
+        reason:
+          type: string
+        sanctionEndsAt:
+          type: [string, "null"]
+          format: date-time
+        occurredAt:
+          type: string
+          format: date-time
+    AdminUserSummary:
+      type: object
+      required: [id, emailVerified, roles, status, openReports, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        username:
+          type: [string, "null"]
+        displayName:
+          type: [string, "null"]
+        email:
+          type: [string, "null"]
+          description: Only filled in for super admins
+        emailVerified:
+          type: boolean
+        roles:
+          type: array
+          items:
+            type: string
+            enum: [SUPER_ADMIN, MODERATOR]
+        status:
+          $ref: "#/components/schemas/AdminUserStatus"
+        mutedUntil:
+          type: [string, "null"]
+          format: date-time
+        suspendedUntil:
+          type: [string, "null"]
+          format: date-time
+        openReports:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+        deletedAt:
+          type: [string, "null"]
+          format: date-time
+    AdminUserDetail:
+      type: object
+      required: [user, activities, matchesOrganised, teamsOwned, reportsFiled, history]
+      properties:
+        user:
+          $ref: "#/components/schemas/AdminUserSummary"
+        city:
+          type: [string, "null"]
+        locale:
+          type: [string, "null"]
+        activities:
+          type: array
+          items:
+            type: string
+        deletionScheduledFor:
+          type: [string, "null"]
+          format: date-time
+        matchesOrganised:
+          type: integer
+        teamsOwned:
+          type: integer
+        reportsFiled:
+          type: integer
+        history:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminAuditEntry"
+    AdminPost:
+      type: object
+      required: [id, authorUserId, activitySlug, mode, visibility, status, expiresAt, createdAt, openReports]
+      properties:
+        id:
+          type: string
+          format: uuid
+        authorUserId:
+          type: string
+          format: uuid
+        authorUsername:
+          type: [string, "null"]
+        activitySlug:
+          type: string
+        mode:
+          type: string
+        message:
+          type: [string, "null"]
+        visibility:
+          type: string
+        status:
+          type: string
+          enum: [OPEN, CLOSED, EXPIRED, REMOVED]
+        expiresAt:
+          type: string
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+        removedAt:
+          type: [string, "null"]
+          format: date-time
+        openReports:
+          type: integer
+    AdminPostDetail:
+      type: object
+      required: [post, history]
+      properties:
+        post:
+          $ref: "#/components/schemas/AdminPost"
+        history:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminAuditEntry"
+    AdminMatch:
+      type: object
+      required: [id, title, activitySlug, ownerUserId, startAt, endAt, maxPlayers, participantCount, status,
+        openReports, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        activitySlug:
+          type: string
+        ownerUserId:
+          type: string
+          format: uuid
+        ownerUsername:
+          type: [string, "null"]
+        startAt:
+          type: string
+          format: date-time
+        endAt:
+          type: string
+          format: date-time
+        maxPlayers:
+          type: integer
+        participantCount:
+          type: integer
+        status:
+          type: string
+          enum: [OPEN, FULL, CANCELLED]
+        openReports:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+    AdminMatchDetail:
+      type: object
+      required: [match, participants, waitlistCount, history]
+      properties:
+        match:
+          $ref: "#/components/schemas/AdminMatch"
+        description:
+          type: [string, "null"]
+        participants:
+          type: array
+          items:
+            type: object
+            required: [userId, joinedAt]
+            properties:
+              userId:
+                type: string
+                format: uuid
+              username:
+                type: [string, "null"]
+              joinedAt:
+                type: string
+                format: date-time
+        waitlistCount:
+          type: integer
+        history:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminAuditEntry"
+    AdminTournament:
+      type: object
+      required: [id, name, activitySlug, organiserUserId, format, status, teamCount, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        activitySlug:
+          type: string
+        organiserUserId:
+          type: string
+          format: uuid
+        organiserUsername:
+          type: [string, "null"]
+        format:
+          type: string
+          enum: [KNOCKOUT, GROUPS_KNOCKOUT]
+        status:
+          $ref: "#/components/schemas/TournamentStatus"
+        teamCount:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+        cancelledAt:
+          type: [string, "null"]
+          format: date-time
+    AdminTournamentDetail:
+      type: object
+      required: [tournament, teams, fixtureCount, completedFixtureCount, openDisputes, history]
+      properties:
+        tournament:
+          $ref: "#/components/schemas/AdminTournament"
+        cancelReason:
+          type: [string, "null"]
+        teams:
+          type: array
+          items:
+            type: object
+            required: [teamId, name]
+            properties:
+              teamId:
+                type: string
+                format: uuid
+              name:
+                type: string
+        fixtureCount:
+          type: integer
+        completedFixtureCount:
+          type: integer
+        openDisputes:
+          type: integer
+        history:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminAuditEntry"
+    AdminDashboard:
+      type: object
+      required: [usersTotal, usersNewLast7Days, usersSuspended, usersMuted, pendingAccountDeletions, openReports,
+        openAppeals, openPosts, upcomingMatches, activeTournaments, openDisputes, generatedAt]
+      properties:
+        usersTotal:
+          type: integer
+        usersNewLast7Days:
+          type: integer
+        usersSuspended:
+          type: integer
+        usersMuted:
+          type: integer
+        pendingAccountDeletions:
+          type: integer
+        openReports:
+          type: integer
+        openAppeals:
+          type: integer
+        openPosts:
+          type: integer
+        upcomingMatches:
+          type: integer
+        activeTournaments:
+          type: integer
+        openDisputes:
+          type: integer
+        generatedAt:
+          type: string
+          format: date-time
     ErrorProblem:
       type: object
       description: >-
@@ -3576,6 +4404,7 @@ components:
             - TOURNAMENT_ORGANISER_ONLY
             - TOURNAMENT_NOT_OPEN
             - TOURNAMENT_SETUP_INVALID
+            - TOURNAMENT_CANCELLED
             - FIXTURE_NOT_READY
             - FIXTURE_OFFICIALS_ONLY
             - RESULT_CONFIRM_FORBIDDEN
@@ -4670,7 +5499,10 @@ components:
           format: date-time
     TournamentStatus:
       type: string
-      enum: [REGISTRATION, GROUP_STAGE, KNOCKOUT, COMPLETED]
+      description: >-
+        CANCELLED (T07): staff cancelled the tournament in the admin panel. Teams, fixtures and verified results stay,
+        but every write on it (registration, start, referees, results, disputes) answers 409 `TOURNAMENT_CANCELLED`.
+      enum: [REGISTRATION, GROUP_STAGE, KNOCKOUT, COMPLETED, CANCELLED]
     Tournament:
       type: object
       required: [id, activitySlug, name, format, groupCount, advancePerGroup, status, organiserUserId,

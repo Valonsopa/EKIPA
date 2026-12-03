@@ -89,7 +89,7 @@ public class TournamentService {
             arguments.add(activitySlug);
         }
         return jdbcTemplate.query(BlockService.sql("""
-                SELECT t.id, t.activity_slug, t.name, t.bracket_format, t.status, t.organiser_user_id,
+                SELECT t.id, t.activity_slug, t.name, t.bracket_format, t.status, t.cancelled_at, t.organiser_user_id,
                        p.username AS organiser_username, champion.name AS champion_name, t.created_at,
                        (SELECT COUNT(*) FROM tournament_teams tt WHERE tt.tournament_id = t.id) AS team_count
                 FROM tournaments t
@@ -97,14 +97,14 @@ public class TournamentService {
                 LEFT JOIN official_teams champion ON champion.id = t.champion_team_id
                 WHERE NOT_BLOCKED(?, t.organiser_user_id)""" + filter + """
 
-                ORDER BY CASE WHEN t.status = 'COMPLETED' THEN 1 ELSE 0 END, t.created_at DESC, t.id
+                ORDER BY CASE WHEN t.status = 'COMPLETED' OR t.cancelled_at IS NOT NULL THEN 1 ELSE 0 END, t.created_at DESC, t.id
                 LIMIT 50
                 """), (rs, row) -> new TournamentSummaryResponse(
                 rs.getObject("id", UUID.class),
                 rs.getString("activity_slug"),
                 rs.getString("name"),
                 TournamentFormat.valueOf(rs.getString("bracket_format")),
-                TournamentStatus.valueOf(rs.getString("status")),
+                TournamentStatus.of(rs),
                 rs.getInt("team_count"),
                 rs.getObject("organiser_user_id", UUID.class),
                 rs.getString("organiser_username"),
@@ -279,7 +279,7 @@ public class TournamentService {
                         TournamentFormat.valueOf(rs.getString("bracket_format")),
                         rs.getInt("group_count"),
                         rs.getInt("advance_per_group"),
-                        TournamentStatus.valueOf(rs.getString("status"))),
+                        TournamentStatus.of(rs)),
                 rs.getString("organiser_username"),
                 rs.getObject("champion_team_id", UUID.class),
                 rs.getString("champion_name"),

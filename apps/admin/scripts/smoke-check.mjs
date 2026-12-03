@@ -49,10 +49,47 @@ const checks = [
   },
   {
     name: "unsupported admin endpoint is unavailable",
-    path: "/api/admin/users",
+    path: "/api/admin/not-an-endpoint",
     init: { method: "GET" },
     status: 404,
   },
+  // T07 admin panel: every data route needs a session, and writes must come from the admin site itself.
+  ...[
+    "/api/admin/dashboard",
+    "/api/admin/health",
+    "/api/admin/users",
+    "/api/admin/users/6f1c2b9e-1d2a-4c3b-8e4f-5a6b7c8d9e0f",
+    "/api/admin/content/posts",
+    "/api/admin/matches",
+    "/api/admin/tournaments",
+  ].map((path) => ({
+    name: `unauthenticated ${path} is rejected`,
+    path,
+    init: { method: "GET" },
+    status: 401,
+  })),
+  ...[
+    "/api/admin/users/6f1c2b9e-1d2a-4c3b-8e4f-5a6b7c8d9e0f/suspend",
+    "/api/admin/users/6f1c2b9e-1d2a-4c3b-8e4f-5a6b7c8d9e0f/restore",
+    "/api/admin/content/posts/6f1c2b9e-1d2a-4c3b-8e4f-5a6b7c8d9e0f/remove",
+    "/api/admin/matches/6f1c2b9e-1d2a-4c3b-8e4f-5a6b7c8d9e0f/cancel",
+    "/api/admin/tournaments/6f1c2b9e-1d2a-4c3b-8e4f-5a6b7c8d9e0f/cancel",
+  ].map((path) => ({
+    name: `cross-origin ${path} is rejected`,
+    path,
+    init: {
+      method: "POST",
+      headers: { Origin: "https://attacker.example", "Content-Type": "application/json" },
+      body: JSON.stringify({ reason: "Smoke check", durationHours: 1 }),
+    },
+    status: 403,
+  })),
+  ...["/dashboard", "/users", "/content", "/matches", "/tournaments", "/moderation"].map((path) => ({
+    name: `admin page ${path} is served`,
+    path,
+    init: { method: "GET" },
+    status: 200,
+  })),
 ];
 
 for (const check of checks) {

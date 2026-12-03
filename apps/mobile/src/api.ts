@@ -1041,7 +1041,7 @@ export async function logout(): Promise<void> {
 /* Tournaments, ranked results, disputes and ratings (T04, AC-14 to AC-17). */
 
 export type TournamentFormat = "KNOCKOUT" | "GROUPS_KNOCKOUT";
-export type TournamentStatus = "REGISTRATION" | "GROUP_STAGE" | "KNOCKOUT" | "COMPLETED";
+export type TournamentStatus = "REGISTRATION" | "GROUP_STAGE" | "KNOCKOUT" | "COMPLETED" | "CANCELLED";
 export type FixtureStage = "GROUP" | "KNOCKOUT";
 export type FixtureStatus = "WAITING" | "READY" | "COMPLETED" | "BYE";
 export type ResultStatus = "SUBMITTED" | "DISPUTED" | "VERIFIED";

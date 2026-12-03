@@ -22,13 +22,18 @@ public class AdminAuthorizationService {
 
     /** Moderation (AC-19) is open to moderators and super admins, and to nobody else. */
     public void requireModerator(UUID userId) {
+        if (!isStaff(userId)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Moderator role required");
+        }
+    }
+
+    /** True for moderators and super admins: the people who may use the admin panel and read the metrics. */
+    public boolean isStaff(UUID userId) {
         Integer roleCount = jdbcTemplate.queryForObject("""
                 SELECT COUNT(*) FROM user_roles
                 WHERE user_id = ? AND role_code IN ('MODERATOR', 'SUPER_ADMIN')
                 """, Integer.class, userId);
-        if (roleCount == null || roleCount == 0) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Moderator role required");
-        }
+        return roleCount != null && roleCount > 0;
     }
 
     public boolean isSuperAdmin(UUID userId) {

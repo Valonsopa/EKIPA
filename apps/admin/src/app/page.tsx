@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { getAdminOperationsCopy } from "@ekipa/i18n";
 
 type Locale = "sq" | "mk" | "en";
 type License = {
@@ -432,6 +433,7 @@ export default function AdminPage() {
           <span>EKIPA<span className="brand-admin"> / ADMIN</span></span>
         </a>
         <div className="top-actions">
+          <a className="text-button" href="/dashboard">{getAdminOperationsCopy(locale).nav.dashboard}</a>
           <a className="text-button" href="/moderation">{text.moderationLink}</a>
           <nav className="locale-switch" aria-label={text.language}>
             {(["sq", "mk", "en"] as const).map((option) => (

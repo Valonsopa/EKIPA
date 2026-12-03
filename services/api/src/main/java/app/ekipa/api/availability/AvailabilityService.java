@@ -153,6 +153,11 @@ public class AvailabilityService {
         if (locked.isEmpty()) {
             throw notFound();
         }
+        // A post removed by staff (admin panel, T07) stays closed: its author cannot reopen or edit it.
+        if (jdbcTemplate.queryForObject("SELECT removed_at FROM availability_posts WHERE id = ?",
+                java.sql.Timestamp.class, id) != null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "The post was removed by a moderator");
+        }
         AvailabilityResponse current = findOwned(id, userId);
         Instant now = clock.instant();
         if (current.status() == AvailabilityStatus.EXPIRED) {

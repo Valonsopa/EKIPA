@@ -39,6 +39,8 @@ public enum ErrorCode {
     TOURNAMENT_NOT_OPEN,
     /** The registered teams do not fit the chosen format (too few teams for the groups or the bracket). */
     TOURNAMENT_SETUP_INVALID,
+    /** Staff cancelled the tournament: nothing about it can change any more. */
+    TOURNAMENT_CANCELLED,
     /** The fixture's teams are not known yet, or it is a bye. */
     FIXTURE_NOT_READY,
     /** Only the assigned referee, the organiser or an owner/captain of the two teams can submit a score (AC-17). */
