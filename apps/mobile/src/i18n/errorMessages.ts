@@ -23,7 +23,24 @@ export type ApiErrorCode =
   | "NOT_ON_ROSTER"
   | "NO_SHOW_REPORT_WINDOW_CLOSED"
   | "NO_SHOW_PLAYER_CHECKED_IN"
-  | "NO_SHOW_ALREADY_REPORTED";
+  | "NO_SHOW_ALREADY_REPORTED"
+  | "TOURNAMENT_ORGANISER_ONLY"
+  | "TOURNAMENT_NOT_OPEN"
+  | "TOURNAMENT_SETUP_INVALID"
+  | "FIXTURE_NOT_READY"
+  | "FIXTURE_OFFICIALS_ONLY"
+  | "RESULT_CONFIRM_FORBIDDEN"
+  | "OFFICIAL_PLAYS_IN_FIXTURE"
+  | "DISPUTE_TEAMS_ONLY"
+  | "RESULT_ALREADY_SUBMITTED"
+  | "RESULT_NOT_SUBMITTED"
+  | "RESULT_DISPUTED"
+  | "RESULT_ALREADY_VERIFIED"
+  | "KNOCKOUT_DRAW_NOT_ALLOWED"
+  | "DISPUTE_ALREADY_OPENED"
+  | "DISPUTE_INVALID_TRANSITION"
+  | "NO_ACTIVE_SEASON"
+  | "SEASON_ALREADY_ENDED";
 
 export const MESSAGE_KEYS: Record<ApiErrorCode, keyof Copy> = {
   EMAIL_NOT_CONFIGURED: "emailUnavailable",
@@ -45,6 +62,23 @@ export const MESSAGE_KEYS: Record<ApiErrorCode, keyof Copy> = {
   NO_SHOW_REPORT_WINDOW_CLOSED: "errorNoShowWindowClosed",
   NO_SHOW_PLAYER_CHECKED_IN: "errorNoShowCheckedIn",
   NO_SHOW_ALREADY_REPORTED: "errorNoShowAlreadyReported",
+  TOURNAMENT_ORGANISER_ONLY: "errorTournamentOrganiserOnly",
+  TOURNAMENT_NOT_OPEN: "errorTournamentNotOpen",
+  TOURNAMENT_SETUP_INVALID: "errorTournamentSetupInvalid",
+  FIXTURE_NOT_READY: "errorFixtureNotReady",
+  FIXTURE_OFFICIALS_ONLY: "errorFixtureOfficialsOnly",
+  RESULT_CONFIRM_FORBIDDEN: "errorResultConfirmForbidden",
+  OFFICIAL_PLAYS_IN_FIXTURE: "errorOfficialPlaysInFixture",
+  DISPUTE_TEAMS_ONLY: "errorDisputeTeamsOnly",
+  RESULT_ALREADY_SUBMITTED: "errorResultAlreadySubmitted",
+  RESULT_NOT_SUBMITTED: "errorResultNotSubmitted",
+  RESULT_DISPUTED: "errorResultDisputed",
+  RESULT_ALREADY_VERIFIED: "errorResultAlreadyVerified",
+  KNOCKOUT_DRAW_NOT_ALLOWED: "errorKnockoutDrawNotAllowed",
+  DISPUTE_ALREADY_OPENED: "errorDisputeAlreadyOpened",
+  DISPUTE_INVALID_TRANSITION: "errorDisputeInvalidTransition",
+  NO_ACTIVE_SEASON: "errorNoActiveSeason",
+  SEASON_ALREADY_ENDED: "errorSeasonAlreadyEnded",
 };
 
 function isApiErrorCode(code: string): code is ApiErrorCode {

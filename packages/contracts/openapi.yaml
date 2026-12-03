@@ -2495,7 +2495,515 @@ paths:
       responses:
         "204":
           description: User unblocked
+  /v1/tournaments:
+    get:
+      summary: List tournaments
+      description: >-
+        Any signed-in user can see tournaments, except those organised by someone they have blocked or who blocked
+        them. Open tournaments come first, newest first; at most 50.
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: activitySlug
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Tournaments
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/TournamentSummary"
+    post:
+      summary: Create a tournament
+      description: >-
+        The caller becomes the organiser. KNOCKOUT ignores the group fields. GROUPS_KNOCKOUT needs groupCount (1-8)
+        and advancePerGroup (1-4), with at least two teams reaching the knockout bracket. Registration opens at once.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TournamentCreate"
+      responses:
+        "201":
+          description: Tournament created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Tournament"
+        "404":
+          description: Activity not found
+        "422":
+          description: "`TOURNAMENT_SETUP_INVALID`: the group setup sends fewer than two teams to the knockout"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorProblem"
+  /v1/tournaments/{id}:
+    get:
+      summary: Read a tournament with its teams, group tables and every fixture
+      description: >-
+        Group tables are ordered by points, then head-to-head points and goal difference among the tied teams,
+        overall goal difference, goals scored and finally the better seed. Team ratings are those of the activity's
+        active season.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/TournamentId"
+      responses:
+        "200":
+          description: Tournament
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Tournament"
+        "404":
+          description: Tournament not found, or a block separates the caller and the organiser
+  /v1/tournaments/{id}/teams:
+    post:
+      summary: Register a team
+      description: >-
+        An owner or captain registers their own team while registration is open. The team must play the
+        tournament's activity. Registering the same team again changes nothing. At most 64 teams.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/TournamentId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [teamId]
+              additionalProperties: false
+              properties:
+                teamId:
+                  type: string
+                  format: uuid
+      responses:
+        "200":
+          description: Team registered
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Tournament"
+        "403":
+          description: Caller is not an owner or captain of the team
+        "404":
+          description: Tournament or team not found, or a block separates the team owner and the organiser
+        "409":
+          description: "`TOURNAMENT_NOT_OPEN`: registration is closed"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorProblem"
+        "422":
+          description: The team plays another activity, or `TOURNAMENT_SETUP_INVALID` when the tournament is full
+  /v1/tournaments/{id}/start:
+    post:
+      summary: Close registration and make the draw
+      description: >-
+        Organiser only. Seeds follow the teams' current season ratings (highest first), then registration order.
+        GROUPS_KNOCKOUT snake-seeds the groups (8 teams in 2 groups: A = 1, 4, 5, 8; B = 2, 3, 6, 7) and writes a
+        round robin per group; the knockout bracket is built when the last group game is verified (group winners
+        first, then runners-up, so A1 meets B2). KNOCKOUT writes the whole bracket at once; the best seeds get byes
+        when the number of teams is not a power of two.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/TournamentId"
+      responses:
+        "200":
+          description: Draw made
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Tournament"
+        "403":
+          description: "`TOURNAMENT_ORGANISER_ONLY`"
+        "409":
+          description: "`TOURNAMENT_NOT_OPEN`: already started"
+        "422":
+          description: >-
+            `TOURNAMENT_SETUP_INVALID`: fewer than two teams, fewer than two teams per group, or every team of a
+            group would advance
+  /v1/tournaments/{id}/fixtures/{fixtureId}/referee:
+    put:
+      summary: Assign the referee of a fixture
+      description: Organiser only. The referee must be a verified user who plays for neither team of the fixture (AC-17).
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/TournamentId"
+        - $ref: "#/components/parameters/FixtureId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [userId]
+              additionalProperties: false
+              properties:
+                userId:
+                  type: string
+                  format: uuid
+      responses:
+        "200":
+          description: Referee assigned
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TournamentFixture"
+        "403":
+          description: "`TOURNAMENT_ORGANISER_ONLY`"
+        "404":
+          description: Tournament, fixture or user not found
+        "409":
+          description: "`FIXTURE_NOT_READY`: the fixture is completed or a bye"
+        "422":
+          description: "`REFEREE_CONFLICT`: the referee is a member of one of the teams"
+  /v1/tournaments/{id}/fixtures/{fixtureId}/result:
+    post:
+      summary: Submit the score of a fixture
+      description: >-
+        The assigned referee, the organiser or an owner/captain of either team. Anybody else, including a referee
+        assigned to another fixture, gets 403 `FIXTURE_OFFICIALS_ONLY` and nothing is stored (AC-17). A fixture has
+        one result: submitting the same score again returns it unchanged (also in parallel); a different score is
+        refused. A submitted score changes no rating until it is confirmed.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/TournamentId"
+        - $ref: "#/components/parameters/FixtureId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FixtureScore"
+      responses:
+        "200":
+          description: Score stored (or the same score was already stored)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TournamentFixture"
+        "403":
+          description: "`FIXTURE_OFFICIALS_ONLY`"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorProblem"
+        "409":
+          description: >-
+            `FIXTURE_NOT_READY`, `RESULT_ALREADY_SUBMITTED` (another score), `RESULT_DISPUTED` or
+            `RESULT_ALREADY_VERIFIED`
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorProblem"
+        "422":
+          description: "`KNOCKOUT_DRAW_NOT_ALLOWED`"
+  /v1/tournaments/{id}/fixtures/{fixtureId}/result/confirm:
+    post:
+      summary: Confirm (verify) the submitted score
+      description: >-
+        Only the assigned referee or the organiser (AC-17). Verifying changes the team and player ratings of the
+        activity's active season exactly once (AC-14): confirming again, or in parallel, returns the verified result
+        and changes nothing. Then the fixture is completed and the bracket moves on (winner advances; the last
+        group game builds the knockout; the final crowns the champion).
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/TournamentId"
+        - $ref: "#/components/parameters/FixtureId"
+      responses:
+        "200":
+          description: Result verified
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TournamentFixture"
+        "403":
+          description: >-
+            `RESULT_CONFIRM_FORBIDDEN`, or `OFFICIAL_PLAYS_IN_FIXTURE` when the referee or organiser plays for one of
+            the two teams (checked when confirming, so a referee who joined a team later is caught too)
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorProblem"
+        "409":
+          description: >-
+            `RESULT_NOT_SUBMITTED`, `RESULT_DISPUTED` (ratings are frozen while a dispute is open, AC-15) or
+            `NO_ACTIVE_SEASON`
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorProblem"
+  /v1/tournaments/{id}/fixtures/{fixtureId}/result/dispute:
+    post:
+      summary: Dispute the submitted score
+      description: >-
+        An owner or captain of either team, while the score waits for confirmation. A result can be disputed once.
+        While the dispute is OPEN or UNDER_REVIEW the result cannot be confirmed and changes no rating (AC-15).
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/TournamentId"
+        - $ref: "#/components/parameters/FixtureId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              additionalProperties: false
+              properties:
+                reason:
+                  type: string
+                  minLength: 1
+                  maxLength: 500
+      responses:
+        "201":
+          description: Dispute opened
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TournamentFixture"
+        "403":
+          description: "`DISPUTE_TEAMS_ONLY`"
+        "409":
+          description: "`RESULT_NOT_SUBMITTED`, `RESULT_ALREADY_VERIFIED` or `DISPUTE_ALREADY_OPENED`"
+  /v1/tournaments/{id}/fixtures/{fixtureId}/result/dispute/review:
+    post:
+      summary: Take the dispute into review (OPEN -> UNDER_REVIEW)
+      description: >-
+        The organiser or a super admin who plays for neither team (`OFFICIAL_PLAYS_IN_FIXTURE` otherwise; the same
+        rule applies to resolve and reject).
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/TournamentId"
+        - $ref: "#/components/parameters/FixtureId"
+      responses:
+        "200":
+          description: Dispute under review
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TournamentFixture"
+        "403":
+          description: "`TOURNAMENT_ORGANISER_ONLY`"
+        "409":
+          description: "`DISPUTE_INVALID_TRANSITION`"
+  /v1/tournaments/{id}/fixtures/{fixtureId}/result/dispute/resolve:
+    post:
+      summary: Resolve the dispute with the final score (UNDER_REVIEW -> RESOLVED)
+      description: >-
+        The organiser or a super admin sets the final score. This verifies the result and changes ratings once —
+        the only way a disputed result reaches the ratings.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/TournamentId"
+        - $ref: "#/components/parameters/FixtureId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/FixtureScore"
+                - type: object
+                  properties:
+                    note:
+                      type: string
+                      maxLength: 500
+      responses:
+        "200":
+          description: Dispute resolved and result verified
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TournamentFixture"
+        "403":
+          description: "`TOURNAMENT_ORGANISER_ONLY`"
+        "409":
+          description: "`DISPUTE_INVALID_TRANSITION` or `NO_ACTIVE_SEASON`"
+        "422":
+          description: "`KNOCKOUT_DRAW_NOT_ALLOWED`"
+  /v1/tournaments/{id}/fixtures/{fixtureId}/result/dispute/reject:
+    post:
+      summary: Reject the dispute (UNDER_REVIEW -> REJECTED)
+      description: >-
+        The organiser or a super admin dismisses the dispute. No rating changes; the result goes back to waiting
+        for the referee's or organiser's confirmation and cannot be disputed again.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/TournamentId"
+        - $ref: "#/components/parameters/FixtureId"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                note:
+                  type: string
+                  maxLength: 500
+      responses:
+        "200":
+          description: Dispute rejected
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TournamentFixture"
+        "403":
+          description: "`TOURNAMENT_ORGANISER_ONLY`"
+        "409":
+          description: "`DISPUTE_INVALID_TRANSITION`"
+  /v1/ratings/leaderboard:
+    get:
+      summary: Highest ratings of the activity's active season
+      description: >-
+        Teams or players, at most 50, highest first. Teams and players the caller is blocked with are left out.
+        Without an active season the season fields are null and the list is empty.
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: activitySlug
+          required: true
+          schema:
+            type: string
+        - in: query
+          name: subjectType
+          required: false
+          schema:
+            type: string
+            enum: [TEAM, PLAYER]
+            default: TEAM
+      responses:
+        "200":
+          description: Leaderboard
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Leaderboard"
+  /v1/seasons:
+    get:
+      summary: Rating seasons of an activity, newest first
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: activitySlug
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Seasons
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Season"
+  /v1/admin/seasons:
+    post:
+      summary: Start a new rating season (super admin)
+      description: >-
+        Ends the activity's active season (if any) and starts a new one. Every rating of the previous season is
+        carried over as base + round((previous - base) x carryOverPercent / 100) and recorded in the rating history;
+        the previous season's ratings and history stay unchanged. 0 % is a full reset, 100 % keeps ratings as they are.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [activitySlug, name]
+              additionalProperties: false
+              properties:
+                activitySlug:
+                  type: string
+                name:
+                  type: string
+                  maxLength: 80
+                carryOverPercent:
+                  type: integer
+                  minimum: 0
+                  maximum: 100
+                  default: 50
+      responses:
+        "201":
+          description: Season started
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Season"
+        "403":
+          description: Super-admin role required
+        "404":
+          description: Activity not found
+  /v1/admin/seasons/{id}/end:
+    post:
+      summary: End a season without starting a new one (super admin)
+      description: Until a new season starts, results of the activity cannot be verified (`NO_ACTIVE_SEASON`).
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Season ended
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Season"
+        "403":
+          description: Super-admin role required
+        "404":
+          description: Season not found
+        "409":
+          description: "`SEASON_ALREADY_ENDED`"
 components:
+  parameters:
+    TournamentId:
+      in: path
+      name: id
+      required: true
+      schema:
+        type: string
+        format: uuid
+    FixtureId:
+      in: path
+      name: fixtureId
+      required: true
+      schema:
+        type: string
+        format: uuid
   securitySchemes:
     bearerAuth:
       type: http
@@ -2538,6 +3046,23 @@ components:
             - NO_SHOW_REPORT_WINDOW_CLOSED
             - NO_SHOW_PLAYER_CHECKED_IN
             - NO_SHOW_ALREADY_REPORTED
+            - TOURNAMENT_ORGANISER_ONLY
+            - TOURNAMENT_NOT_OPEN
+            - TOURNAMENT_SETUP_INVALID
+            - FIXTURE_NOT_READY
+            - FIXTURE_OFFICIALS_ONLY
+            - RESULT_CONFIRM_FORBIDDEN
+            - OFFICIAL_PLAYS_IN_FIXTURE
+            - DISPUTE_TEAMS_ONLY
+            - RESULT_ALREADY_SUBMITTED
+            - RESULT_NOT_SUBMITTED
+            - RESULT_DISPUTED
+            - RESULT_ALREADY_VERIFIED
+            - KNOCKOUT_DRAW_NOT_ALLOWED
+            - DISPUTE_ALREADY_OPENED
+            - DISPUTE_INVALID_TRANSITION
+            - NO_ACTIVE_SEASON
+            - SEASON_ALREADY_ENDED
     TeamMatchCreate:
       type: object
       required: [homeTeamId, awayTeamId, startAt, endAt]
@@ -3547,3 +4072,350 @@ components:
           type: [integer, "null"]
         availableSpots:
           type: [integer, "null"]
+    TournamentCreate:
+      type: object
+      required: [activitySlug, name, format]
+      additionalProperties: false
+      properties:
+        activitySlug:
+          type: string
+        name:
+          type: string
+          maxLength: 120
+        format:
+          type: string
+          enum: [KNOCKOUT, GROUPS_KNOCKOUT]
+        groupCount:
+          type: integer
+          minimum: 1
+          maximum: 8
+        advancePerGroup:
+          type: integer
+          minimum: 1
+          maximum: 4
+    TournamentSummary:
+      type: object
+      required: [id, activitySlug, name, format, status, teamCount, organiserUserId, organiserUsername, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        activitySlug:
+          type: string
+        name:
+          type: string
+        format:
+          type: string
+          enum: [KNOCKOUT, GROUPS_KNOCKOUT]
+        status:
+          $ref: "#/components/schemas/TournamentStatus"
+        teamCount:
+          type: integer
+        organiserUserId:
+          type: string
+          format: uuid
+        organiserUsername:
+          type: string
+        championTeamName:
+          type: [string, "null"]
+        createdAt:
+          type: string
+          format: date-time
+    TournamentStatus:
+      type: string
+      enum: [REGISTRATION, GROUP_STAGE, KNOCKOUT, COMPLETED]
+    Tournament:
+      type: object
+      required: [id, activitySlug, name, format, groupCount, advancePerGroup, status, organiserUserId,
+        organiserUsername, viewerRoles, teams, groups, fixtures, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        activitySlug:
+          type: string
+        name:
+          type: string
+        format:
+          type: string
+          enum: [KNOCKOUT, GROUPS_KNOCKOUT]
+        groupCount:
+          type: integer
+        advancePerGroup:
+          type: integer
+        status:
+          $ref: "#/components/schemas/TournamentStatus"
+        organiserUserId:
+          type: string
+          format: uuid
+        organiserUsername:
+          type: string
+        championTeamId:
+          type: [string, "null"]
+          format: uuid
+        championTeamName:
+          type: [string, "null"]
+        viewerRoles:
+          type: array
+          items:
+            type: string
+            enum: [ORGANISER]
+        teams:
+          type: array
+          items:
+            $ref: "#/components/schemas/TournamentTeam"
+        groups:
+          type: array
+          items:
+            $ref: "#/components/schemas/GroupStandings"
+        fixtures:
+          type: array
+          description: Group games first (by group, round, slot), then the knockout bracket (by round, slot).
+          items:
+            $ref: "#/components/schemas/TournamentFixture"
+        createdAt:
+          type: string
+          format: date-time
+    TournamentTeam:
+      type: object
+      required: [teamId, name, rating]
+      properties:
+        teamId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        seed:
+          type: [integer, "null"]
+          description: Set when the tournament starts; 1 is the best seed.
+        groupLabel:
+          type: [string, "null"]
+        rating:
+          type: integer
+          description: Current rating in the activity's active season (1000 when the team has none yet).
+    GroupStandings:
+      type: object
+      required: [label, rows]
+      properties:
+        label:
+          type: string
+        rows:
+          type: array
+          items:
+            $ref: "#/components/schemas/StandingRow"
+    StandingRow:
+      type: object
+      required: [position, teamId, teamName, seed, played, won, drawn, lost, goalsFor, goalsAgainst, goalDifference,
+        points, qualifies]
+      properties:
+        position:
+          type: integer
+        teamId:
+          type: string
+          format: uuid
+        teamName:
+          type: string
+        seed:
+          type: integer
+        played:
+          type: integer
+        won:
+          type: integer
+        drawn:
+          type: integer
+        lost:
+          type: integer
+        goalsFor:
+          type: integer
+        goalsAgainst:
+          type: integer
+        goalDifference:
+          type: integer
+        points:
+          type: integer
+          description: 3 for a win, 1 for a draw.
+        qualifies:
+          type: boolean
+          description: The place reaches the knockout bracket.
+    FixtureScore:
+      type: object
+      required: [homeScore, awayScore]
+      properties:
+        homeScore:
+          type: integer
+          minimum: 0
+          maximum: 999
+        awayScore:
+          type: integer
+          minimum: 0
+          maximum: 999
+    TournamentFixture:
+      type: object
+      required: [id, stage, round, slot, status, viewerRoles]
+      properties:
+        id:
+          type: string
+          format: uuid
+        stage:
+          type: string
+          enum: [GROUP, KNOCKOUT]
+        groupLabel:
+          type: [string, "null"]
+        round:
+          type: integer
+        slot:
+          type: integer
+          description: Position in the round; the winner of slot s moves to slot ceil(s / 2) of the next round.
+        homeTeamId:
+          type: [string, "null"]
+          format: uuid
+        homeTeamName:
+          type: [string, "null"]
+        awayTeamId:
+          type: [string, "null"]
+          format: uuid
+          description: Null while the fixture waits for the round before, and for a bye.
+        awayTeamName:
+          type: [string, "null"]
+        status:
+          type: string
+          enum: [WAITING, READY, COMPLETED, BYE]
+        homeScore:
+          type: [integer, "null"]
+        awayScore:
+          type: [integer, "null"]
+        winnerTeamId:
+          type: [string, "null"]
+          format: uuid
+          description: Null for a group draw. A bye's team is its winner.
+        refereeUserId:
+          type: [string, "null"]
+          format: uuid
+        refereeUsername:
+          type: [string, "null"]
+        result:
+          oneOf:
+            - $ref: "#/components/schemas/FixtureResult"
+            - type: "null"
+        viewerRoles:
+          type: array
+          items:
+            type: string
+            enum: [REFEREE, HOME_MANAGER, AWAY_MANAGER]
+    FixtureResult:
+      type: object
+      required: [id, status, homeScore, awayScore, submittedByUserId]
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [SUBMITTED, DISPUTED, VERIFIED]
+          description: Only a VERIFIED result has changed ratings.
+        homeScore:
+          type: integer
+        awayScore:
+          type: integer
+        submittedByUserId:
+          type: string
+          format: uuid
+        verifiedByUserId:
+          type: [string, "null"]
+          format: uuid
+        verifiedAt:
+          type: [string, "null"]
+          format: date-time
+        dispute:
+          oneOf:
+            - $ref: "#/components/schemas/ResultDispute"
+            - type: "null"
+    ResultDispute:
+      type: object
+      required: [id, status, reason, openedByUserId, openedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [OPEN, UNDER_REVIEW, RESOLVED, REJECTED]
+        reason:
+          type: string
+        openedByUserId:
+          type: string
+          format: uuid
+        reviewerUserId:
+          type: [string, "null"]
+          format: uuid
+        resolutionNote:
+          type: [string, "null"]
+        openedAt:
+          type: string
+          format: date-time
+        closedAt:
+          type: [string, "null"]
+          format: date-time
+    Season:
+      type: object
+      required: [id, activitySlug, name, status, baseRating, carryOverPercent, startedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        activitySlug:
+          type: string
+        name:
+          type: string
+        status:
+          type: string
+          enum: [ACTIVE, ENDED]
+        baseRating:
+          type: integer
+        carryOverPercent:
+          type: integer
+          description: Share of the previous season's distance from the base rating kept at this season's start.
+        startedAt:
+          type: string
+          format: date-time
+        endedAt:
+          type: [string, "null"]
+          format: date-time
+    Leaderboard:
+      type: object
+      required: [activitySlug, subjectType, entries]
+      properties:
+        activitySlug:
+          type: string
+        seasonId:
+          type: [string, "null"]
+          format: uuid
+        seasonName:
+          type: [string, "null"]
+        subjectType:
+          type: string
+          enum: [TEAM, PLAYER]
+        entries:
+          type: array
+          items:
+            type: object
+            required: [position, subjectId, name, rating, gamesPlayed, wins, draws, losses]
+            properties:
+              position:
+                type: integer
+              subjectId:
+                type: string
+                format: uuid
+              name:
+                type: string
+                description: Team name or player username.
+              rating:
+                type: integer
+              gamesPlayed:
+                type: integer
+              wins:
+                type: integer
+              draws:
+                type: integer
+              losses:
+                type: integer

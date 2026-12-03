@@ -32,5 +32,38 @@ public enum ErrorCode {
     NO_SHOW_REPORT_WINDOW_CLOSED,
     /** The reported player checked in, so they were not a no-show. */
     NO_SHOW_PLAYER_CHECKED_IN,
-    NO_SHOW_ALREADY_REPORTED
+    NO_SHOW_ALREADY_REPORTED,
+    /** Only the tournament organiser (or a super admin, for disputes) can do this. */
+    TOURNAMENT_ORGANISER_ONLY,
+    /** Teams can only register, and the organiser can only start, while registration is open. */
+    TOURNAMENT_NOT_OPEN,
+    /** The registered teams do not fit the chosen format (too few teams for the groups or the bracket). */
+    TOURNAMENT_SETUP_INVALID,
+    /** The fixture's teams are not known yet, or it is a bye. */
+    FIXTURE_NOT_READY,
+    /** Only the assigned referee, the organiser or an owner/captain of the two teams can submit a score (AC-17). */
+    FIXTURE_OFFICIALS_ONLY,
+    /** Only the assigned referee or the organiser can confirm a result (AC-17). */
+    RESULT_CONFIRM_FORBIDDEN,
+    /** The caller plays for one of the two teams, so they cannot confirm the result or decide its dispute. */
+    OFFICIAL_PLAYS_IN_FIXTURE,
+    /** Only an owner or captain of one of the two teams can dispute a result. */
+    DISPUTE_TEAMS_ONLY,
+    /** A different score was already submitted for this fixture. */
+    RESULT_ALREADY_SUBMITTED,
+    /** No score has been submitted for this fixture yet. */
+    RESULT_NOT_SUBMITTED,
+    /** The result is disputed: it cannot be confirmed and changes no rating until the dispute is resolved (AC-15). */
+    RESULT_DISPUTED,
+    /** The result is already verified and final. */
+    RESULT_ALREADY_VERIFIED,
+    /** A knockout game needs a winner. */
+    KNOCKOUT_DRAW_NOT_ALLOWED,
+    /** This result was already disputed once. */
+    DISPUTE_ALREADY_OPENED,
+    /** The dispute cannot move to that state (OPEN -> UNDER_REVIEW -> RESOLVED or REJECTED). */
+    DISPUTE_INVALID_TRANSITION,
+    /** The activity has no active rating season, so no result can be verified. */
+    NO_ACTIVE_SEASON,
+    SEASON_ALREADY_ENDED
 }

@@ -40,6 +40,23 @@ describe("server error codes", () => {
       NO_SHOW_REPORT_WINDOW_CLOSED: "errorNoShowWindowClosed",
       NO_SHOW_PLAYER_CHECKED_IN: "errorNoShowCheckedIn",
       NO_SHOW_ALREADY_REPORTED: "errorNoShowAlreadyReported",
+      TOURNAMENT_ORGANISER_ONLY: "errorTournamentOrganiserOnly",
+      TOURNAMENT_NOT_OPEN: "errorTournamentNotOpen",
+      TOURNAMENT_SETUP_INVALID: "errorTournamentSetupInvalid",
+      FIXTURE_NOT_READY: "errorFixtureNotReady",
+      FIXTURE_OFFICIALS_ONLY: "errorFixtureOfficialsOnly",
+      RESULT_CONFIRM_FORBIDDEN: "errorResultConfirmForbidden",
+      OFFICIAL_PLAYS_IN_FIXTURE: "errorOfficialPlaysInFixture",
+      DISPUTE_TEAMS_ONLY: "errorDisputeTeamsOnly",
+      RESULT_ALREADY_SUBMITTED: "errorResultAlreadySubmitted",
+      RESULT_NOT_SUBMITTED: "errorResultNotSubmitted",
+      RESULT_DISPUTED: "errorResultDisputed",
+      RESULT_ALREADY_VERIFIED: "errorResultAlreadyVerified",
+      KNOCKOUT_DRAW_NOT_ALLOWED: "errorKnockoutDrawNotAllowed",
+      DISPUTE_ALREADY_OPENED: "errorDisputeAlreadyOpened",
+      DISPUTE_INVALID_TRANSITION: "errorDisputeInvalidTransition",
+      NO_ACTIVE_SEASON: "errorNoActiveSeason",
+      SEASON_ALREADY_ENDED: "errorSeasonAlreadyEnded",
     };
     for (const locale of LOCALES) {
       const copy = getCopy(locale);

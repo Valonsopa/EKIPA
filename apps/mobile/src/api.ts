@@ -1037,3 +1037,214 @@ export async function logout(): Promise<void> {
   await authorizedRequest<void>("/v1/auth/logout", { method: "POST" });
   await clearSession();
 }
+
+/* Tournaments, ranked results, disputes and ratings (T04, AC-14 to AC-17). */
+
+export type TournamentFormat = "KNOCKOUT" | "GROUPS_KNOCKOUT";
+export type TournamentStatus = "REGISTRATION" | "GROUP_STAGE" | "KNOCKOUT" | "COMPLETED";
+export type FixtureStage = "GROUP" | "KNOCKOUT";
+export type FixtureStatus = "WAITING" | "READY" | "COMPLETED" | "BYE";
+export type ResultStatus = "SUBMITTED" | "DISPUTED" | "VERIFIED";
+export type DisputeStatus = "OPEN" | "UNDER_REVIEW" | "RESOLVED" | "REJECTED";
+export type FixtureViewerRole = "REFEREE" | "HOME_MANAGER" | "AWAY_MANAGER";
+
+export type TournamentSummary = {
+  id: string;
+  activitySlug: string;
+  name: string;
+  format: TournamentFormat;
+  status: TournamentStatus;
+  teamCount: number;
+  organiserUserId: string;
+  organiserUsername: string;
+  championTeamName: string | null;
+  createdAt: string;
+};
+
+export type TournamentTeam = {
+  teamId: string;
+  name: string;
+  seed: number | null;
+  groupLabel: string | null;
+  rating: number;
+};
+
+export type StandingRow = {
+  position: number;
+  teamId: string;
+  teamName: string;
+  seed: number;
+  played: number;
+  won: number;
+  drawn: number;
+  lost: number;
+  goalsFor: number;
+  goalsAgainst: number;
+  goalDifference: number;
+  points: number;
+  qualifies: boolean;
+};
+
+export type GroupStandings = { label: string; rows: StandingRow[] };
+
+export type ResultDispute = {
+  id: string;
+  status: DisputeStatus;
+  reason: string;
+  openedByUserId: string;
+  reviewerUserId: string | null;
+  resolutionNote: string | null;
+  openedAt: string;
+  closedAt: string | null;
+};
+
+export type FixtureResult = {
+  id: string;
+  status: ResultStatus;
+  homeScore: number;
+  awayScore: number;
+  submittedByUserId: string;
+  verifiedByUserId: string | null;
+  verifiedAt: string | null;
+  dispute: ResultDispute | null;
+};
+
+export type TournamentFixture = {
+  id: string;
+  stage: FixtureStage;
+  groupLabel: string | null;
+  round: number;
+  slot: number;
+  homeTeamId: string | null;
+  homeTeamName: string | null;
+  awayTeamId: string | null;
+  awayTeamName: string | null;
+  status: FixtureStatus;
+  homeScore: number | null;
+  awayScore: number | null;
+  winnerTeamId: string | null;
+  refereeUserId: string | null;
+  refereeUsername: string | null;
+  result: FixtureResult | null;
+  viewerRoles: FixtureViewerRole[];
+};
+
+export type Tournament = {
+  id: string;
+  activitySlug: string;
+  name: string;
+  format: TournamentFormat;
+  groupCount: number;
+  advancePerGroup: number;
+  status: TournamentStatus;
+  organiserUserId: string;
+  organiserUsername: string;
+  championTeamId: string | null;
+  championTeamName: string | null;
+  viewerRoles: "ORGANISER"[];
+  teams: TournamentTeam[];
+  groups: GroupStandings[];
+  fixtures: TournamentFixture[];
+  createdAt: string;
+};
+
+export async function listTournaments(activitySlug?: string): Promise<TournamentSummary[]> {
+  const query = activitySlug ? `?activitySlug=${encodeURIComponent(activitySlug)}` : "";
+  return authorizedRequest<TournamentSummary[]>(`/v1/tournaments${query}`);
+}
+
+export async function getTournament(tournamentId: string): Promise<Tournament> {
+  return authorizedRequest<Tournament>(`/v1/tournaments/${encodeURIComponent(tournamentId)}`);
+}
+
+export async function createTournament(input: {
+  activitySlug: string;
+  name: string;
+  format: TournamentFormat;
+  groupCount?: number;
+  advancePerGroup?: number;
+}): Promise<Tournament> {
+  return authorizedRequest<Tournament>("/v1/tournaments", { method: "POST", body: JSON.stringify(input) });
+}
+
+export async function registerTournamentTeam(tournamentId: string, teamId: string): Promise<Tournament> {
+  return authorizedRequest<Tournament>(`/v1/tournaments/${encodeURIComponent(tournamentId)}/teams`, {
+    method: "POST",
+    body: JSON.stringify({ teamId }),
+  });
+}
+
+export async function startTournament(tournamentId: string): Promise<Tournament> {
+  return authorizedRequest<Tournament>(`/v1/tournaments/${encodeURIComponent(tournamentId)}/start`, {
+    method: "POST",
+  });
+}
+
+function fixturePath(tournamentId: string, fixtureId: string, suffix: string): string {
+  return `/v1/tournaments/${encodeURIComponent(tournamentId)}/fixtures/${encodeURIComponent(fixtureId)}${suffix}`;
+}
+
+export async function assignFixtureReferee(
+  tournamentId: string,
+  fixtureId: string,
+  userId: string,
+): Promise<TournamentFixture> {
+  return authorizedRequest<TournamentFixture>(fixturePath(tournamentId, fixtureId, "/referee"), {
+    method: "PUT",
+    body: JSON.stringify({ userId }),
+  });
+}
+
+export async function submitFixtureResult(
+  tournamentId: string,
+  fixtureId: string,
+  homeScore: number,
+  awayScore: number,
+): Promise<TournamentFixture> {
+  return authorizedRequest<TournamentFixture>(fixturePath(tournamentId, fixtureId, "/result"), {
+    method: "POST",
+    body: JSON.stringify({ homeScore, awayScore }),
+  });
+}
+
+export async function confirmFixtureResult(tournamentId: string, fixtureId: string): Promise<TournamentFixture> {
+  return authorizedRequest<TournamentFixture>(fixturePath(tournamentId, fixtureId, "/result/confirm"), {
+    method: "POST",
+  });
+}
+
+export async function disputeFixtureResult(
+  tournamentId: string,
+  fixtureId: string,
+  reason: string,
+): Promise<TournamentFixture> {
+  return authorizedRequest<TournamentFixture>(fixturePath(tournamentId, fixtureId, "/result/dispute"), {
+    method: "POST",
+    body: JSON.stringify({ reason }),
+  });
+}
+
+export async function reviewFixtureDispute(tournamentId: string, fixtureId: string): Promise<TournamentFixture> {
+  return authorizedRequest<TournamentFixture>(fixturePath(tournamentId, fixtureId, "/result/dispute/review"), {
+    method: "POST",
+  });
+}
+
+export async function resolveFixtureDispute(
+  tournamentId: string,
+  fixtureId: string,
+  homeScore: number,
+  awayScore: number,
+): Promise<TournamentFixture> {
+  return authorizedRequest<TournamentFixture>(fixturePath(tournamentId, fixtureId, "/result/dispute/resolve"), {
+    method: "POST",
+    body: JSON.stringify({ homeScore, awayScore }),
+  });
+}
+
+export async function rejectFixtureDispute(tournamentId: string, fixtureId: string): Promise<TournamentFixture> {
+  return authorizedRequest<TournamentFixture>(fixturePath(tournamentId, fixtureId, "/result/dispute/reject"), {
+    method: "POST",
+    body: JSON.stringify({}),
+  });
+}
