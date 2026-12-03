@@ -42,6 +42,7 @@ import {
   updateMyActivities,
   updateMyProfile,
 } from "../api";
+import { EsportsPanel } from "../esports/EsportsPanel";
 import { Avatar, PrimaryButton, ThemedInput as TextInput } from "../theme/components";
 import { AppCard, SportBadge } from "../theme/sportTheme";
 
@@ -544,6 +545,8 @@ export function ProfileScreen({
           ))}
         </View>
       )}
+
+      <EsportsPanel locale={locale} onSessionExpired={onLoggedOut} />
 
       <Text style={styles.label}>{copy.availabilityTitle}</Text>
       {selectedActivities.length === 0 ? (

@@ -2988,6 +2988,173 @@ paths:
           description: Season not found
         "409":
           description: "`SEASON_ALREADY_ENDED`"
+  /v1/me/steam:
+    get:
+      summary: Whether Steam linking is available, and the caller's linked Steam account
+      description: >-
+        Only the SteamID64 that Steam confirmed is stored. EKIPA never asks for a Steam password: the user signs in
+        on Steam's own page (AC-21).
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Steam link status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SteamLinkStatus"
+        "401":
+          description: Authentication required
+    delete:
+      summary: Unlink the caller's Steam account
+      security:
+        - bearerAuth: []
+      responses:
+        "204":
+          description: Unlinked (also when nothing was linked)
+        "401":
+          description: Authentication required
+  /v1/me/steam/link:
+    post:
+      summary: Start linking a Steam account through Steam's official OpenID 2.0 sign-in
+      description: >-
+        Returns Steam's sign-in URL (checkid_setup with identifier_select). Its openid.return_to points at
+        /v1/steam/openid/return with a single-use random state; only the state's SHA-256 is stored. Open the URL in a
+        browser auth session and wait for the browser to return to appRedirectUri.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                appRedirectUri:
+                  type: string
+                  maxLength: 300
+                  description: >-
+                    Where the browser returns to the app, e.g. ekipa://steam-link. Must start with a prefix from
+                    app.steam.allowed-app-redirect-prefixes and contain no query or fragment. Empty means the default
+                    (app.steam.app-redirect-uri).
+      responses:
+        "201":
+          description: Link started
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [authUrl, expiresAt]
+                properties:
+                  authUrl:
+                    type: string
+                    description: Steam's sign-in page (https://steamcommunity.com/openid/login?...).
+                  expiresAt:
+                    type: string
+                    format: date-time
+        "400":
+          description: "`STEAM_REDIRECT_NOT_ALLOWED`"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorProblem"
+        "401":
+          description: Authentication required
+        "409":
+          description: "`STEAM_ALREADY_LINKED`: unlink the current Steam account first"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorProblem"
+        "503":
+          description: "`STEAM_UNAVAILABLE`: APP_PUBLIC_BASE_URL is not configured"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorProblem"
+  /v1/steam/openid/return:
+    get:
+      summary: Steam's OpenID 2.0 redirect back to EKIPA (browser only, no bearer token)
+      description: >-
+        Public: the single-use state identifies the link attempt. The response is checked locally (mode, namespace,
+        exact return_to, Steam's op_endpoint, claimed_id format and identity, signed field list, response_nonce at
+        most app.steam.nonce-max-age old and never seen before), then confirmed with Steam through
+        check_authentication. Only then is the SteamID64 stored. The browser is always redirected to the app address
+        of the attempt with `status=linked`, `status=cancelled` or `status=error&code=<code>`, where code is
+        `STEAM_LINK_INVALID` (tampered, replayed, unknown state), `STEAM_LINK_EXPIRED`, `STEAM_VERIFICATION_FAILED`
+        (Steam said no, failed or timed out), `STEAM_ALREADY_LINKED`, `STEAM_ACCOUNT_IN_USE` or `STEAM_UNAVAILABLE`.
+      parameters:
+        - in: query
+          name: state
+          required: true
+          schema:
+            type: string
+        - in: query
+          name: params
+          description: The openid.* fields Steam appended (openid.mode, openid.claimed_id, openid.sig, ...).
+          schema:
+            type: object
+            additionalProperties:
+              type: string
+          style: form
+          explode: true
+      responses:
+        "302":
+          description: Back to the app, e.g. ekipa://steam-link?status=linked
+          headers:
+            Location:
+              schema:
+                type: string
+  /v1/me/faceit:
+    get:
+      summary: The caller's FACEIT CS2 stats, or an explicit unavailable state
+      description: >-
+        Looked up by the linked SteamID64. Values come only from FACEIT and are never invented (AC-22). FACEIT answers
+        are cached briefly (app.faceit.cache-ttl). If FACEIT fails, the last real answer is returned as STALE with its
+        fetchedAt for up to app.faceit.stale-max-age; otherwise the state is UNAVAILABLE with a reason.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: FACEIT stats state
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FaceitStats"
+        "401":
+          description: Authentication required
+  /v1/me/identity-verification:
+    get:
+      summary: Identity verification status (switched off)
+      description: >-
+        Identity verification stays switched off until the legal review is done (AC-23). It needs both
+        APP_IDENTITY_VERIFICATION_ENABLED=true and an approved provider, and no provider is integrated, so every call
+        answers 503 `IDENTITY_VERIFICATION_UNAVAILABLE`. No identity documents are stored.
+      security:
+        - bearerAuth: []
+      responses:
+        "401":
+          description: Authentication required
+        "503":
+          description: "`IDENTITY_VERIFICATION_UNAVAILABLE`"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorProblem"
+    post:
+      summary: Start identity verification (switched off)
+      security:
+        - bearerAuth: []
+      responses:
+        "401":
+          description: Authentication required
+        "503":
+          description: "`IDENTITY_VERIFICATION_UNAVAILABLE`"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorProblem"
 components:
   parameters:
     TournamentId:
@@ -3063,6 +3230,14 @@ components:
             - DISPUTE_INVALID_TRANSITION
             - NO_ACTIVE_SEASON
             - SEASON_ALREADY_ENDED
+            - STEAM_UNAVAILABLE
+            - STEAM_ALREADY_LINKED
+            - STEAM_ACCOUNT_IN_USE
+            - STEAM_LINK_INVALID
+            - STEAM_LINK_EXPIRED
+            - STEAM_VERIFICATION_FAILED
+            - STEAM_REDIRECT_NOT_ALLOWED
+            - IDENTITY_VERIFICATION_UNAVAILABLE
     TeamMatchCreate:
       type: object
       required: [homeTeamId, awayTeamId, startAt, endAt]
@@ -4419,3 +4594,47 @@ components:
                 type: integer
               losses:
                 type: integer
+    SteamLinkStatus:
+      type: object
+      required: [available, linked]
+      properties:
+        available:
+          type: boolean
+          description: False when Steam linking is switched off on this server (APP_PUBLIC_BASE_URL not set).
+        linked:
+          type: boolean
+        steamId:
+          type: [string, "null"]
+          description: SteamID64 confirmed by Steam.
+        profileUrl:
+          type: [string, "null"]
+        linkedAt:
+          type: [string, "null"]
+          format: date-time
+    FaceitStats:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [AVAILABLE, STALE, UNAVAILABLE]
+          description: STALE means FACEIT could not be reached and stats are the last real answer, from fetchedAt.
+        reason:
+          type: [string, "null"]
+          enum: [NOT_CONFIGURED, STEAM_NOT_LINKED, NO_DATA, PROVIDER_ERROR, null]
+          description: Why stats are UNAVAILABLE or STALE; null when AVAILABLE.
+        stats:
+          type: [object, "null"]
+          description: Present only for AVAILABLE and STALE. A field FACEIT did not send is null, never filled in.
+          properties:
+            faceitPlayerId:
+              type: [string, "null"]
+            nickname:
+              type: [string, "null"]
+            skillLevel:
+              type: [integer, "null"]
+            elo:
+              type: [integer, "null"]
+        fetchedAt:
+          type: [string, "null"]
+          format: date-time

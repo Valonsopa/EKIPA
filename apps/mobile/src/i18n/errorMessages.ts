@@ -40,7 +40,15 @@ export type ApiErrorCode =
   | "DISPUTE_ALREADY_OPENED"
   | "DISPUTE_INVALID_TRANSITION"
   | "NO_ACTIVE_SEASON"
-  | "SEASON_ALREADY_ENDED";
+  | "SEASON_ALREADY_ENDED"
+  | "STEAM_UNAVAILABLE"
+  | "STEAM_ALREADY_LINKED"
+  | "STEAM_ACCOUNT_IN_USE"
+  | "STEAM_LINK_INVALID"
+  | "STEAM_LINK_EXPIRED"
+  | "STEAM_VERIFICATION_FAILED"
+  | "STEAM_REDIRECT_NOT_ALLOWED"
+  | "IDENTITY_VERIFICATION_UNAVAILABLE";
 
 export const MESSAGE_KEYS: Record<ApiErrorCode, keyof Copy> = {
   EMAIL_NOT_CONFIGURED: "emailUnavailable",
@@ -79,6 +87,14 @@ export const MESSAGE_KEYS: Record<ApiErrorCode, keyof Copy> = {
   DISPUTE_INVALID_TRANSITION: "errorDisputeInvalidTransition",
   NO_ACTIVE_SEASON: "errorNoActiveSeason",
   SEASON_ALREADY_ENDED: "errorSeasonAlreadyEnded",
+  STEAM_UNAVAILABLE: "errorSteamUnavailable",
+  STEAM_ALREADY_LINKED: "errorSteamAlreadyLinked",
+  STEAM_ACCOUNT_IN_USE: "errorSteamAccountInUse",
+  STEAM_LINK_INVALID: "errorSteamLinkInvalid",
+  STEAM_LINK_EXPIRED: "errorSteamLinkExpired",
+  STEAM_VERIFICATION_FAILED: "errorSteamVerificationFailed",
+  STEAM_REDIRECT_NOT_ALLOWED: "errorSteamRedirectNotAllowed",
+  IDENTITY_VERIFICATION_UNAVAILABLE: "errorIdentityVerificationUnavailable",
 };
 
 function isApiErrorCode(code: string): code is ApiErrorCode {

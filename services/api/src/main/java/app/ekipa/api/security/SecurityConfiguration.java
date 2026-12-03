@@ -23,6 +23,8 @@ public class SecurityConfiguration {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(authorize -> authorize
                         .requestMatchers(HttpMethod.GET, "/v1/activities/**").permitAll()
+                        // Steam sends the browser back here; the single-use state identifies the user.
+                        .requestMatchers(HttpMethod.GET, "/v1/steam/openid/return").permitAll()
                         .requestMatchers(HttpMethod.POST,
                                 "/v1/auth/register",
                                 "/v1/auth/verify-email",

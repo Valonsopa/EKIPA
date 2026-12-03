@@ -57,6 +57,14 @@ describe("server error codes", () => {
       DISPUTE_INVALID_TRANSITION: "errorDisputeInvalidTransition",
       NO_ACTIVE_SEASON: "errorNoActiveSeason",
       SEASON_ALREADY_ENDED: "errorSeasonAlreadyEnded",
+      STEAM_UNAVAILABLE: "errorSteamUnavailable",
+      STEAM_ALREADY_LINKED: "errorSteamAlreadyLinked",
+      STEAM_ACCOUNT_IN_USE: "errorSteamAccountInUse",
+      STEAM_LINK_INVALID: "errorSteamLinkInvalid",
+      STEAM_LINK_EXPIRED: "errorSteamLinkExpired",
+      STEAM_VERIFICATION_FAILED: "errorSteamVerificationFailed",
+      STEAM_REDIRECT_NOT_ALLOWED: "errorSteamRedirectNotAllowed",
+      IDENTITY_VERIFICATION_UNAVAILABLE: "errorIdentityVerificationUnavailable",
     };
     for (const locale of LOCALES) {
       const copy = getCopy(locale);

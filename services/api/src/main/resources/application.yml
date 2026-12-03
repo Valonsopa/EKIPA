@@ -42,3 +42,28 @@ app:
     check-in-opens-before: PT60M
     check-in-token-ttl: PT2M
     no-show-report-window: PT48H
+  # Public https address of this API, e.g. https://api.ekipa.example. Steam sends the browser back to it after
+  # sign-in. Unset: Steam linking answers 503 STEAM_UNAVAILABLE.
+  public-base-url: ${APP_PUBLIC_BASE_URL:}
+  steam:
+    # Steam's official OpenID 2.0 endpoint. Only tests point this elsewhere (at a local fake Steam).
+    openid-endpoint: https://steamcommunity.com/openid/login
+    # Where the browser returns to the app after Steam, and which app addresses the app may ask for.
+    app-redirect-uri: ekipa://steam-link
+    allowed-app-redirect-prefixes: ekipa://
+    # PROPOSED: a started link works for 10 minutes; Steam's response_nonce may be at most 5 minutes old;
+    # Steam must answer check_authentication within 5 seconds.
+    link-attempt-ttl: PT10M
+    nonce-max-age: PT5M
+    http-timeout: PT5S
+  faceit:
+    # FACEIT Data API server key. Unset: FACEIT stats are reported as unavailable (NOT_CONFIGURED).
+    api-key: ${APP_FACEIT_API_KEY:}
+    base-url: https://open.faceit.com/data/v4
+    # PROPOSED: 3 second timeout, answers cached 5 minutes, last real answer shown as stale for up to 24 hours.
+    timeout: PT3S
+    cache-ttl: PT5M
+    stale-max-age: PT24H
+  identity-verification:
+    # Stays false until the legal review is done (AC-23). Even when true, no provider is integrated yet.
+    enabled: ${APP_IDENTITY_VERIFICATION_ENABLED:false}

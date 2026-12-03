@@ -3,6 +3,12 @@ app:
     provider: logging
   sms:
     provider: logging
+  # Development: Steam returns to this API on your machine. On a phone use your computer's LAN address or a
+  # tunnel instead (APP_PUBLIC_BASE_URL=http://192.168.1.20:8080); see docs/runbooks/esports-steam-faceit.md.
+  public-base-url: ${APP_PUBLIC_BASE_URL:http://localhost:8080}
+  steam:
+    # Expo Go uses exp:// addresses; development builds use ekipa://.
+    allowed-app-redirect-prefixes: ekipa://,exp://
   check-in:
     # Development only: without APP_CHECKIN_TOKEN_SECRET a random per-process secret is used.
     allow-ephemeral-secret: true

@@ -1248,3 +1248,44 @@ export async function rejectFixtureDispute(tournamentId: string, fixtureId: stri
     body: JSON.stringify({}),
   });
 }
+
+/** Steam link status (AC-21). Only the SteamID64 Steam confirmed is stored; no Steam password is ever asked. */
+export type SteamLinkStatus = {
+  available: boolean;
+  linked: boolean;
+  steamId: string | null;
+  profileUrl: string | null;
+  linkedAt: string | null;
+};
+
+export type FaceitStatsState = {
+  status: "AVAILABLE" | "STALE" | "UNAVAILABLE";
+  reason: "NOT_CONFIGURED" | "STEAM_NOT_LINKED" | "NO_DATA" | "PROVIDER_ERROR" | null;
+  stats: {
+    faceitPlayerId: string | null;
+    nickname: string | null;
+    skillLevel: number | null;
+    elo: number | null;
+  } | null;
+  fetchedAt: string | null;
+};
+
+export async function getSteamLink(): Promise<SteamLinkStatus> {
+  return authorizedRequest("/v1/me/steam");
+}
+
+/** Starts Steam's official sign-in; open authUrl in a browser auth session that returns to appRedirectUri. */
+export async function startSteamLink(appRedirectUri: string): Promise<{ authUrl: string; expiresAt: string }> {
+  return authorizedRequest("/v1/me/steam/link", {
+    method: "POST",
+    body: JSON.stringify({ appRedirectUri }),
+  });
+}
+
+export async function unlinkSteam(): Promise<void> {
+  return authorizedRequest("/v1/me/steam", { method: "DELETE" });
+}
+
+export async function getFaceitStats(): Promise<FaceitStatsState> {
+  return authorizedRequest("/v1/me/faceit");
+}

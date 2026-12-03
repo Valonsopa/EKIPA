@@ -65,5 +65,21 @@ public enum ErrorCode {
     DISPUTE_INVALID_TRANSITION,
     /** The activity has no active rating season, so no result can be verified. */
     NO_ACTIVE_SEASON,
-    SEASON_ALREADY_ENDED
+    SEASON_ALREADY_ENDED,
+    /** Steam linking is switched off because APP_PUBLIC_BASE_URL is not configured (AC-21). */
+    STEAM_UNAVAILABLE,
+    /** The user already has a Steam account linked; unlink it first (one Steam account per user). */
+    STEAM_ALREADY_LINKED,
+    /** This Steam account is already linked to another EKIPA user. */
+    STEAM_ACCOUNT_IN_USE,
+    /** The Steam sign-in response was incomplete, tampered with, replayed or for another link. */
+    STEAM_LINK_INVALID,
+    /** The Steam link was started too long ago; start again. */
+    STEAM_LINK_EXPIRED,
+    /** Steam did not confirm the sign-in (check_authentication failed or Steam could not be reached). */
+    STEAM_VERIFICATION_FAILED,
+    /** The app return address is not on the allowed list. */
+    STEAM_REDIRECT_NOT_ALLOWED,
+    /** Identity verification is switched off until the legal review is done (AC-23). */
+    IDENTITY_VERIFICATION_UNAVAILABLE
 }
