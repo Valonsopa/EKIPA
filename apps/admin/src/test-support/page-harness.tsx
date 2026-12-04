@@ -24,6 +24,11 @@ export type Harness = {
   click: (element: HTMLElement) => Promise<void>;
   field: (label: string) => HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
   type: (label: string, value: string) => Promise<void>;
+  /** The open confirmation dialog, if any. */
+  dialog: () => HTMLElement | null;
+  /** Text of every role="alert" element. */
+  alerts: () => string[];
+  key: (element: HTMLElement, key: string) => Promise<void>;
   submit: (label: string) => Promise<void>;
   lastCall: (method: string, prefix: string) => Call | undefined;
   cleanup: () => Promise<void>;
@@ -79,11 +84,19 @@ export function createHarness(): Harness {
       await flush();
     },
     field(label) {
-      const match = Array.from(container.querySelectorAll("label"))
-        .find((node) => node.querySelector("span")?.textContent === label);
-      const control = match?.querySelector("input, textarea, select");
+      // A visible <label for> tied to its control: the way a screen reader finds the field.
+      const match = Array.from(container.querySelectorAll("label")).find((node) => node.textContent === label);
+      const control = match?.htmlFor ? document.getElementById(match.htmlFor) : match?.querySelector("input, textarea, select");
       if (!control) throw new Error(`No field "${label}" in: ${container.textContent}`);
       return control as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
+    },
+    dialog: () => container.querySelector<HTMLElement>('[role="dialog"]'),
+    alerts: () => Array.from(container.querySelectorAll('[role="alert"]')).map((node) => node.textContent ?? ""),
+    async key(element, key) {
+      await act(async () => {
+        element.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+      });
+      await flush();
     },
     async type(label, value) {
       const element = harness.field(label);

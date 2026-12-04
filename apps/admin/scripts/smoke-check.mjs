@@ -57,6 +57,7 @@ const checks = [
   ...[
     "/api/admin/dashboard",
     "/api/admin/health",
+    "/api/admin/me",
     "/api/admin/users",
     "/api/admin/users/6f1c2b9e-1d2a-4c3b-8e4f-5a6b7c8d9e0f",
     "/api/admin/content/posts",

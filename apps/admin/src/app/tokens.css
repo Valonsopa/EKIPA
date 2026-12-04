@@ -4,8 +4,7 @@
  * by src/lib/__tests__/design-tokens.test.ts). Font families come from next/font in src/app/layout.tsx,
  * which sets --ek-font-text, --ek-font-display and --ek-font-mono on <html>.
  *
- * Page styles still use the older variables in globals.css; they move onto these tokens when the admin
- * pages are restyled.
+ * globals.css uses only these tokens; it has no colours or spacing values of its own.
  */
 :root {
   /* Surfaces and ink */
@@ -62,6 +61,19 @@
   --ek-size-selected-bar: 2px;
   --ek-size-nav-active-bar: 3px;
 
+  /* Spacing: the 4-px scale (brand-and-ui.md section 4.1) */
+  --ek-space-1: 4px;
+  --ek-space-2: 8px;
+  --ek-space-3: 12px;
+  --ek-space-4: 16px;
+  --ek-space-5: 20px;
+  --ek-space-6: 24px;
+  --ek-space-8: 32px;
+  --ek-space-12: 48px;
+
+  /* Elevation: overlays (dialogs) only */
+  --ek-shadow-overlay: 0 4px 16px rgba(23, 21, 15, 0.16);
+
   /* Type (families are set by next/font; these fall back to system fonts) */
   --ek-font-text-stack: var(--ek-font-text, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif);
   --ek-font-display-stack: var(--ek-font-display, var(--ek-font-text-stack));
@@ -71,6 +83,10 @@
   --ek-text-kpi: 700 28px/32px var(--ek-font-display-stack);
   --ek-text-mono: 400 13px/18px var(--ek-font-mono-stack);
   --ek-text-badge: 600 12px/16px var(--ek-font-display-stack);
+  --ek-text-section: 600 18px/24px var(--ek-font-display-stack);
+  --ek-text-dialog-title: 600 20px/26px var(--ek-font-display-stack);
+  --ek-text-caption: 400 13px/18px var(--ek-font-text-stack);
+  --ek-text-wordmark: 700 22px/32px var(--ek-font-display-stack);
 
   /* Focus: outline: var(--ek-focus-outline); outline-offset: 2px */
   --ek-focus-outline: 2px solid var(--ek-color-focus);

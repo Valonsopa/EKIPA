@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { forwardToApi } from "@/lib/admin-api";
 import { GET as dashboard } from "../dashboard/route";
 import { GET as health } from "../health/route";
+import { GET as me } from "../me/route";
 import { GET as listUsers } from "../users/route";
 import { GET as getUser } from "../users/[id]/route";
 import { POST as suspendUser } from "../users/[id]/suspend/route";
@@ -48,6 +49,16 @@ describe("admin operations route handlers", () => {
   beforeEach(() => {
     forward.mockReset();
     forward.mockImplementation(async () => apiAnswer({ ok: true }));
+  });
+
+  it("gives the top bar only the signed-in username and display name", async () => {
+    forward.mockImplementationOnce(async () => apiAnswer({ id: ID, username: "admin_ana", displayName: "Ana", city: "Shkup" }));
+    const answer = await me();
+    expect(forward).toHaveBeenLastCalledWith("/v1/me/profile");
+    expect(await answer.json()).toEqual({ username: "admin_ana", displayName: "Ana" });
+
+    forward.mockImplementationOnce(async () => apiAnswer({ status: 401 }, 401));
+    expect((await me()).status).toBe(401);
   });
 
   it("passes the dashboard through, and the health check including a 503 DOWN answer", async () => {
