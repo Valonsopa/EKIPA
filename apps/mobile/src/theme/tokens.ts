@@ -85,6 +85,8 @@ export const color = {
   shadow: neutral[900],
   /** Fully transparent (edge fades, pressed reset). */
   transparent: "transparent",
+  /** QR codes must be pure black modules on white for every scanner. */
+  qr: { dark: "#000000", light: "#FFFFFF" },
 } as const;
 
 /** Dark scheme (spec 2.6). Defined for v1.1 so it becomes a token swap; NOT shipped and NOT wired up. */

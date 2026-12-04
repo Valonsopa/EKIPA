@@ -57,7 +57,8 @@ export type ChipOption<V extends string> = { value: V; label: string; icon?: Ico
 export type ChipRowProps<V extends string> = {
   options: ReadonlyArray<ChipOption<V>>;
   /** One value for single-select, an array for multi-select. */
-  selected: V | ReadonlyArray<V>;
+  /** One value (radio), an array (checkboxes), or null for a single choice with nothing chosen yet. */
+  selected: V | ReadonlyArray<V> | null;
   onToggle: (value: V) => void;
   /** Spoken name of the group. */
   accessibilityLabel: string;
@@ -92,8 +93,7 @@ export function ChipRow<V extends string>({
   const scrolledToSelected = useRef(false);
   const [atEnd, setAtEnd] = useState(false);
   const multiple = Array.isArray(selected);
-  const isSelected = (value: V) =>
-    multiple ? (selected as ReadonlyArray<V>).includes(value) : selected === value;
+  const isSelected = (value: V) => (multiple ? (selected as ReadonlyArray<V>).includes(value) : selected === value);
   const scroll = !largeText && (mode === "scroll" || (mode === "auto" && options.length > 6));
   const role = multiple ? "checkbox" : "radio";
 

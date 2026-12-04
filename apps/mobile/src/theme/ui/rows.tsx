@@ -66,7 +66,13 @@ export function ListRow({
         ) : (
           subtitle ?? null
         )}
-        {meta ?? null}
+        {typeof meta === "string" ? (
+          <AppText variant="caption" color="textSecondary">
+            {meta}
+          </AppText>
+        ) : (
+          meta ?? null
+        )}
       </View>
       {trailing ? <View style={styles.trailing}>{trailing}</View> : null}
     </>
