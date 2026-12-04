@@ -1,6 +1,9 @@
-import { MaterialCommunityIcons } from "@expo/vector-icons";
+/**
+ * @deprecated Legacy components kept as thin adapters so the not-yet-rebuilt screens compile. New code imports
+ * from `src/theme` (Button, TextField, TabBar, PlayerRow, TeamRow, Avatar, ...). The screen rebuild removes
+ * this file. The dark card/input look here uses `legacyDark` because those screens still hard-code white text.
+ */
 import {
-  ActivityIndicator,
   Image,
   ImageBackground,
   Pressable,
@@ -8,20 +11,21 @@ import {
   Text,
   TextInput,
   View,
-  type TextInputProps,
   type ImageSourcePropType,
+  type StyleProp,
+  type TextInputProps,
   type ViewStyle,
 } from "react-native";
 import type { Activity, OfficialTeam } from "../api";
 import type { Locale } from "@ekipa/i18n";
 import { getCopy } from "@ekipa/i18n";
-import {
-  AppCard,
-  SportBadge,
-  SportIcon,
-  getSportTheme,
-  useSportTheme,
-} from "./sportTheme";
+import { ICONS, type IconName } from "./icons";
+import { AppCard, SportBadge, SportIcon } from "./sportTheme";
+import { initialsOf } from "./ui/rows";
+import { AppText } from "./ui/AppText";
+import { Button } from "./ui/Button";
+import { TabBar, type TabItem } from "./ui/TabBar";
+import { color, legacyDark, radius, space, textColor } from "./tokens";
 
 export type NavigationTab = "home" | "explore" | "events" | "teams" | "profile";
 
@@ -39,22 +43,21 @@ const SPORT_IMAGES: Record<string, ImageSourcePropType> = {
   cycling: require("../../assets/sports/cycling.jpg"),
 };
 
-const TAB_ICONS: Record<NavigationTab, React.ComponentProps<typeof MaterialCommunityIcons>["name"]> = {
-  home: "home-variant-outline",
-  explore: "compass-outline",
-  events: "calendar-month-outline",
-  teams: "account-group-outline",
-  profile: "account-circle-outline",
+/** Legacy MaterialCommunityIcons glyph names that are not on the allowlist, mapped to the closest concept. */
+const LEGACY_GLYPHS: Readonly<Record<string, IconName>> = {
+  "calendar-month-outline": "matches",
+  "account-group-outline": "people",
+  "shield-star-outline": "teams",
+  "sword-cross": "teams",
 };
 
-const TAB_COPY: Record<NavigationTab, "navHome" | "navExplore" | "navEvents" | "navTeams" | "navProfile"> = {
-  home: "navHome",
-  explore: "navExplore",
-  events: "navEvents",
-  teams: "navTeams",
-  profile: "navProfile",
-};
+function legacyIconName(glyph: string | undefined): IconName | undefined {
+  if (!glyph) return undefined;
+  const direct = (Object.keys(ICONS) as IconName[]).find((name) => ICONS[name] === glyph);
+  return direct ?? LEGACY_GLYPHS[glyph];
+}
 
+/** @deprecated Use `Button` with `variant`. `accentOverride` is ignored (one brand accent). */
 export function PrimaryButton({
   label,
   onPress,
@@ -62,7 +65,6 @@ export function PrimaryButton({
   secondary = false,
   destructive = false,
   loading = false,
-  accentOverride,
   icon,
   style,
 }: {
@@ -73,61 +75,36 @@ export function PrimaryButton({
   destructive?: boolean;
   loading?: boolean;
   accentOverride?: string;
-  icon?: React.ComponentProps<typeof MaterialCommunityIcons>["name"];
-  style?: ViewStyle;
+  /** A legacy MaterialCommunityIcons glyph name; mapped onto the allowlist. */
+  icon?: string;
+  style?: StyleProp<ViewStyle>;
 }) {
-  const { activeTheme } = useSportTheme();
-  const accent = accentOverride ?? activeTheme.accent;
-  const blocked = disabled || loading;
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ disabled: blocked, busy: loading }}
-      disabled={blocked}
+    <Button
+      label={label}
       onPress={onPress}
-      style={[
-        styles.button,
-        destructive
-          ? styles.destructiveButton
-          : secondary
-            ? styles.secondaryButton
-            : { backgroundColor: accent, borderColor: accent },
-        blocked && styles.disabled,
-        style,
-      ]}
-    >
-      {loading ? (
-        <ActivityIndicator color={destructive ? "#FFFFFF" : secondary ? accent : "#080D16"} />
-      ) : icon ? (
-        <MaterialCommunityIcons
-          name={icon}
-          size={18}
-          color={destructive || secondary ? accent : "#080D16"}
-        />
-      ) : null}
-      <Text
-        style={[
-          styles.buttonText,
-          (secondary || destructive) && { color: accent },
-          destructive && styles.destructiveText,
-        ]}
-      >
-        {label}
-      </Text>
-    </Pressable>
+      variant={destructive ? "destructive" : secondary ? "secondary" : "primary"}
+      disabled={disabled}
+      loading={loading}
+      icon={legacyIconName(icon)}
+      style={style}
+    />
   );
 }
 
+/** @deprecated Use `TextField` (always-visible label, helper, error). */
 export function ThemedInput(props: TextInputProps) {
   return (
     <TextInput
-      placeholderTextColor="#9CA3AF"
+      placeholderTextColor={legacyDark.textMuted}
+      selectionColor={color.focus}
       {...props}
       style={[styles.input, props.style]}
     />
   );
 }
 
+/** @deprecated Use `Avatar` from `src/theme` inside `PlayerRow`. */
 export function Avatar({
   imageUri,
   name,
@@ -139,7 +116,7 @@ export function Avatar({
   locale: Locale;
   size?: number;
 }) {
-  const dimension = { width: size, height: size, borderRadius: size / 2 };
+  const dimension = { width: size, height: size, borderRadius: radius.full };
   return (
     <View
       accessibilityLabel={getCopy(locale).avatarLabel.replace("{name}", name)}
@@ -149,12 +126,13 @@ export function Avatar({
       {imageUri ? (
         <Image source={{ uri: imageUri }} resizeMode="cover" style={dimension} />
       ) : (
-        <MaterialCommunityIcons name="account-outline" size={size * 0.56} color="#9CA3AF" />
+        <AppText variant="avatarInitials">{initialsOf(name)}</AppText>
       )}
     </View>
   );
 }
 
+/** @deprecated Home no longer shows sport cards (spec 12). Sport colour borders are removed. */
 export function ActivityCard({
   activity,
   onPress,
@@ -164,9 +142,8 @@ export function ActivityCard({
   activity: Activity;
   onPress?: () => void;
   pilotLabel?: string;
-  style?: ViewStyle;
+  style?: StyleProp<ViewStyle>;
 }) {
-  const theme = getSportTheme(activity.slug);
   const contents = (
     <>
       <View style={styles.activityPhoto}>
@@ -177,18 +154,12 @@ export function ActivityCard({
             resizeMode="cover"
             style={StyleSheet.absoluteFill}
             imageStyle={styles.activityImage}
-          >
-            <View style={styles.photoShade} />
-          </ImageBackground>
+          />
         ) : null}
-        <View style={[styles.activityIcon, { backgroundColor: theme.tint }]}>
-          <SportIcon sportId={activity.slug} size={23} color={theme.accent} />
+        <View style={styles.activityIcon}>
+          <SportIcon sportId={activity.slug} size={20} color={textColor.text} />
         </View>
-        {pilotLabel && activity.pilot ? (
-          <Text style={[styles.pilotTag, { color: theme.accent, backgroundColor: theme.tint }]}>
-            {pilotLabel}
-          </Text>
-        ) : null}
+        {pilotLabel && activity.pilot ? <Text style={styles.pilotTag}>{pilotLabel}</Text> : null}
       </View>
       <Text style={styles.activityName}>{activity.name}</Text>
       <Text style={styles.activityDescription} numberOfLines={2}>
@@ -203,7 +174,7 @@ export function ActivityCard({
       </View>
     </>
   );
-  const cardStyle = [styles.activityCard, { borderLeftColor: theme.accent }, style];
+  const cardStyle = [styles.activityCard, style];
   return onPress ? (
     <Pressable
       accessibilityRole="button"
@@ -218,6 +189,7 @@ export function ActivityCard({
   );
 }
 
+/** @deprecated Use `PlayerRow`. */
 export function PlayerCard({
   name,
   username,
@@ -253,6 +225,7 @@ export function PlayerCard({
   );
 }
 
+/** @deprecated Use `TeamRow` (roles and statuses as words, never enums). */
 export function TeamCard({
   team,
   children,
@@ -263,8 +236,8 @@ export function TeamCard({
   return (
     <AppCard style={styles.teamCard}>
       <View style={styles.teamHeading}>
-        <View style={[styles.crest, { backgroundColor: getSportTheme(team.activitySlug).tint }]}>
-          <SportIcon sportId={team.activitySlug} size={24} color={getSportTheme(team.activitySlug).accent} />
+        <View style={styles.crest}>
+          <SportIcon sportId={team.activitySlug} size={24} color={textColor.text} />
         </View>
         <View style={styles.personInfo}>
           <Text style={styles.personName}>{team.name}</Text>
@@ -279,6 +252,23 @@ export function TeamCard({
   );
 }
 
+const LEGACY_TABS: ReadonlyArray<{
+  key: NavigationTab;
+  copyKey: "navHome" | "navExplore" | "navEvents" | "navTeams" | "navProfile";
+  icon: IconName;
+  iconSelected: IconName;
+}> = [
+  { key: "home", copyKey: "navHome", icon: "home", iconSelected: "homeSelected" },
+  { key: "events", copyKey: "navEvents", icon: "matches", iconSelected: "matchesSelected" },
+  { key: "teams", copyKey: "navTeams", icon: "teams", iconSelected: "teamsSelected" },
+  { key: "explore", copyKey: "navExplore", icon: "search", iconSelected: "search" },
+  { key: "profile", copyKey: "navProfile", icon: "profile", iconSelected: "profileSelected" },
+];
+
+/**
+ * @deprecated Use `TabBar` with `mainTabs(locale)` (spec 6.11 names: Home, Matches, Teams, Search, Profile).
+ * This adapter keeps the legacy tab keys and labels for the current App routes, in the spec's order.
+ */
 export function BottomNavigation({
   active,
   locale,
@@ -288,150 +278,102 @@ export function BottomNavigation({
   locale: Locale;
   onSelect: (tab: NavigationTab) => void;
 }) {
-  const { activeTheme } = useSportTheme();
   const copy = getCopy(locale);
-  const tabs: NavigationTab[] = ["home", "explore", "events", "teams", "profile"];
-  return (
-    <View accessibilityRole="tablist" style={styles.navigation}>
-      {tabs.map((tab) => {
-        const selected = active === tab;
-        return (
-          <Pressable
-            key={tab}
-            accessibilityRole="tab"
-            accessibilityState={{ selected }}
-            onPress={() => onSelect(tab)}
-            style={styles.navigationItem}
-          >
-            <View
-              style={[
-                styles.navigationIcon,
-                selected && { backgroundColor: `${activeTheme.accent}24` },
-              ]}
-            >
-              <MaterialCommunityIcons
-                name={TAB_ICONS[tab]}
-                size={21}
-                color={selected ? activeTheme.accent : "#9CA3AF"}
-              />
-            </View>
-            <Text
-              style={[
-                styles.navigationLabel,
-                selected && { color: activeTheme.accent },
-              ]}
-            >
-              {copy[TAB_COPY[tab]]}
-            </Text>
-          </Pressable>
-        );
-      })}
-    </View>
-  );
+  const tabs: TabItem<NavigationTab>[] = LEGACY_TABS.map((tab) => ({
+    key: tab.key,
+    label: copy[tab.copyKey],
+    icon: tab.icon,
+    iconSelected: tab.iconSelected,
+  }));
+  return <TabBar tabs={tabs} activeKey={active} onSelect={onSelect} />;
 }
 
 const styles = StyleSheet.create({
-  button: {
-    minHeight: 48,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    borderWidth: 1,
-    borderRadius: 13,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-  },
-  buttonText: { color: "#080D16", fontSize: 14, fontWeight: "800" },
-  secondaryButton: { backgroundColor: "#141D29", borderColor: "#344153" },
-  destructiveButton: { backgroundColor: "#7F1D1D", borderColor: "#7F1D1D" },
-  destructiveText: { color: "#FFFFFF" },
-  disabled: { opacity: 0.52 },
   input: {
     minHeight: 48,
-    color: "#FFFFFF",
-    backgroundColor: "#141D29",
-    borderColor: "#344153",
+    color: legacyDark.text,
+    backgroundColor: legacyDark.surface,
+    borderColor: legacyDark.borderStrong,
     borderWidth: 1,
-    borderRadius: 13,
-    fontSize: 15,
-    paddingHorizontal: 15,
-    paddingVertical: 12,
+    borderRadius: radius.sm,
+    fontSize: 16,
+    paddingHorizontal: space[4],
+    paddingVertical: space[3],
   },
   avatar: {
     alignItems: "center",
     justifyContent: "center",
     overflow: "hidden",
-    backgroundColor: "#263346",
-    borderWidth: 1,
-    borderColor: "#3A4B61",
+    backgroundColor: color.sunken,
   },
   activityCard: {
     flexBasis: "47%",
     flexGrow: 1,
     minWidth: 145,
     minHeight: 164,
-    backgroundColor: "#141D29",
-    borderColor: "#283445",
+    backgroundColor: legacyDark.surface,
+    borderColor: legacyDark.border,
     borderWidth: 1,
-    borderLeftWidth: 3,
-    borderRadius: 17,
-    padding: 14,
+    borderRadius: radius.md,
+    padding: space[3],
     overflow: "hidden",
   },
   activityPhoto: {
     height: 82,
     overflow: "hidden",
-    borderRadius: 13,
-    backgroundColor: "#202C3A",
+    borderRadius: radius.sm,
+    backgroundColor: legacyDark.raised,
     alignItems: "flex-start",
     justifyContent: "flex-end",
   },
-  activityImage: { borderRadius: 13 },
-  photoShade: { ...StyleSheet.absoluteFill, backgroundColor: "#080D16", opacity: 0.13 },
+  activityImage: { borderRadius: radius.sm },
   activityIcon: {
-    width: 34,
-    height: 34,
+    width: 32,
+    height: 32,
     alignItems: "center",
     justifyContent: "center",
-    borderRadius: 11,
-    margin: 8,
+    borderRadius: radius.sm,
+    backgroundColor: color.sunken,
+    margin: space[2],
   },
-  pilotTag: { position: "absolute", top: 8, right: 8, overflow: "hidden", borderRadius: 999, paddingHorizontal: 8, paddingVertical: 4, fontSize: 9, fontWeight: "900" },
-  activityName: { color: "#FFFFFF", fontSize: 15, fontWeight: "800", marginTop: 11 },
-  activityDescription: { color: "#9CA3AF", fontSize: 12, lineHeight: 17, marginTop: 5 },
-  formats: { flexDirection: "row", flexWrap: "wrap", gap: 5, marginTop: 9 },
+  pilotTag: {
+    position: "absolute",
+    top: space[2],
+    right: space[2],
+    overflow: "hidden",
+    borderRadius: radius.sm,
+    paddingHorizontal: space[2],
+    paddingVertical: space[1],
+    fontSize: 12,
+    color: color.text,
+    backgroundColor: color.sunken,
+  },
+  activityName: { color: legacyDark.text, fontSize: 16, fontWeight: "700", marginTop: space[3] },
+  activityDescription: { color: legacyDark.textMuted, fontSize: 13, lineHeight: 18, marginTop: space[1] },
+  formats: { flexDirection: "row", flexWrap: "wrap", gap: space[1], marginTop: space[2] },
   format: {
     overflow: "hidden",
-    color: "#D1D5DB",
-    backgroundColor: "#202C3A",
-    borderRadius: 6,
-    paddingHorizontal: 7,
-    paddingVertical: 4,
-    fontSize: 10,
-    fontWeight: "700",
+    color: legacyDark.textSoft,
+    backgroundColor: legacyDark.raised,
+    borderRadius: radius.sm,
+    paddingHorizontal: space[2],
+    paddingVertical: space[1],
+    fontSize: 12,
   },
-  personCard: { gap: 12 },
-  personHeading: { flexDirection: "row", alignItems: "center", gap: 11 },
+  personCard: { gap: space[3] },
+  personHeading: { flexDirection: "row", alignItems: "center", gap: space[3] },
   personInfo: { flex: 1 },
-  personName: { color: "#FFFFFF", fontSize: 16, fontWeight: "800" },
-  personMeta: { color: "#9CA3AF", fontSize: 12, marginTop: 3 },
-  personSubtitle: { color: "#D1D5DB", fontSize: 13, lineHeight: 19 },
-  teamCard: { gap: 11 },
-  teamHeading: { flexDirection: "row", alignItems: "center", gap: 12 },
-  crest: { width: 46, height: 46, alignItems: "center", justifyContent: "center", borderRadius: 14 },
-  navigation: {
-    flexDirection: "row",
-    justifyContent: "space-around",
+  personName: { color: legacyDark.text, fontSize: 16, fontWeight: "700" },
+  personMeta: { color: legacyDark.textMuted, fontSize: 13, marginTop: space[1] },
+  personSubtitle: { color: legacyDark.textSoft, fontSize: 13, lineHeight: 18 },
+  teamCard: { gap: space[3] },
+  teamHeading: { flexDirection: "row", alignItems: "center", gap: space[3] },
+  crest: {
+    width: 40,
+    height: 40,
     alignItems: "center",
-    minHeight: 69,
-    paddingTop: 7,
-    paddingBottom: 9,
-    backgroundColor: "#0D1420",
-    borderTopColor: "#253244",
-    borderTopWidth: StyleSheet.hairlineWidth,
+    justifyContent: "center",
+    borderRadius: radius.sm,
+    backgroundColor: color.sunken,
   },
-  navigationItem: { flex: 1, alignItems: "center", justifyContent: "center", gap: 3, minHeight: 48 },
-  navigationIcon: { width: 34, height: 29, alignItems: "center", justifyContent: "center", borderRadius: 12 },
-  navigationLabel: { color: "#9CA3AF", fontSize: 10, fontWeight: "700" },
 });
