@@ -97,16 +97,21 @@ describe("AccountSafetyPanel", () => {
     const renderer = await render();
 
     expect(texts(renderer)).toContain(copy.moderationNoDecisions);
-    expect(pressable(renderer, copy.deleteAccountButton).props.disabled).toBe(true);
+    // Without the password, tapping delete says what is missing and asks nothing yet.
+    await press(renderer, copy.deleteAccountButton);
+    expect(texts(renderer)).toContain(copy.moderationUi.passwordRequired);
+    expect(requestDeletion).not.toHaveBeenCalled();
 
     requestDeletion.mockRejectedValueOnce(new ApiError("wrong", 403, "PASSWORD_CONFIRMATION_FAILED"));
     await act(async () => input(renderer, copy.deleteAccountPassword).props.onChangeText("wrong-password"));
     await press(renderer, copy.deleteAccountButton);
+    await press(renderer, copy.moderationUi.deleteConfirm);
     expect(texts(renderer)).toContain(copy.errorPasswordConfirmationFailed);
 
     requestDeletion.mockResolvedValueOnce(pending);
     await act(async () => input(renderer, copy.deleteAccountPassword).props.onChangeText("Secure-test-password-2026"));
     await press(renderer, copy.deleteAccountButton);
+    await press(renderer, copy.moderationUi.deleteConfirm);
     expect(requestDeletion).toHaveBeenLastCalledWith("Secure-test-password-2026");
     expect(texts(renderer).some((text) => text.startsWith(copy.deleteAccountScheduled.split("{time}")[0]))).toBe(true);
     expect(texts(renderer).join(" ")).toContain("2027");

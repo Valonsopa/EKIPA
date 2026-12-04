@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { ActivityIndicator, Linking as NativeLinking, Pressable, StyleSheet, Text, View } from "react-native";
+import { Linking as NativeLinking, StyleSheet, View } from "react-native";
 import * as ExpoLinking from "expo-linking";
 import * as WebBrowser from "expo-web-browser";
 import { getCopy, type Locale } from "@ekipa/i18n";
@@ -14,7 +14,8 @@ import {
   type SteamLinkStatus,
 } from "../api";
 import { errorMessage } from "../i18n/errorMessages";
-import { AppCard } from "../theme/sportTheme";
+import { formatDateTime } from "../lib/time";
+import { AppText, Button, InlineMessage, LoadingState, SectionHeader, color, fill, layout, space } from "../theme";
 
 /** Result of the browser auth session: the app address the server sent the browser back to, if any. */
 export type AuthSessionResult = { type: "success"; url: string } | { type: "cancel" | "dismiss" | "locked" };
@@ -112,13 +113,7 @@ export function EsportsPanel({ locale, onSessionExpired, openAuthSession = openW
   }
 
   function time(value: string) {
-    return new Date(value).toLocaleString(locale, {
-      timeZone: "Europe/Skopje",
-      day: "numeric",
-      month: "short",
-      hour: "2-digit",
-      minute: "2-digit",
-    });
+    return formatDateTime(locale, value);
   }
 
   function faceitUnavailableText(state: FaceitStatsState): string {
@@ -139,92 +134,67 @@ export function EsportsPanel({ locale, onSessionExpired, openAuthSession = openW
   }
 
   return (
-    <AppCard style={styles.card}>
-      <Text style={styles.heading}>{copy.esportsTitle}</Text>
-      {notice ? <Text accessibilityLiveRegion="polite" style={styles.notice}>{notice}</Text> : null}
-      {error ? <Text accessibilityLiveRegion="polite" style={styles.error}>{error}</Text> : null}
+    <View style={styles.card}>
+      {notice ? <InlineMessage tone="success" message={notice} /> : null}
+      {error ? <InlineMessage tone="error" message={error} /> : null}
 
+      <SectionHeader title={copy.esportsUi.steamTitle} />
       {steam === null ? (
-        <ActivityIndicator />
+        <LoadingState locale={locale} rows={1} />
       ) : !steam.available ? (
-        <Text style={styles.body}>{copy.steamUnavailable}</Text>
+        <AppText color="textSecondary">{copy.steamUnavailable}</AppText>
       ) : steam.linked && steam.steamId ? (
         <>
-          <Text
-            style={styles.link}
+          <AppText
+            color="textLink"
             accessibilityRole="link"
             onPress={() => (steam.profileUrl ? void NativeLinking.openURL(steam.profileUrl) : undefined)}
           >
-            {copy.steamLinkedAs.replace("{steamId}", steam.steamId)}
-          </Text>
-          <PanelButton label={copy.steamUnlink} onPress={() => void unlink()} disabled={busy} />
+            {fill(copy.steamLinkedAs, { steamId: steam.steamId })}
+          </AppText>
+          <Button variant="secondary" fullWidth={false} label={copy.steamUnlink} onPress={() => void unlink()} loading={busy} />
         </>
       ) : (
         <>
-          <Text style={styles.body}>{copy.steamNotLinked}</Text>
-          <PanelButton label={copy.steamLink} onPress={() => void link()} disabled={busy} />
+          <AppText>{copy.steamNotLinked}</AppText>
+          <Button fullWidth={false} label={copy.steamLink} onPress={() => void link()} loading={busy} />
         </>
       )}
 
-      <Text style={styles.subheading}>{copy.faceitTitle}</Text>
+      <SectionHeader title={copy.faceitTitle} />
       {faceit === null ? null : faceit.status === "UNAVAILABLE" || faceit.stats === null ? (
-        <Text style={styles.body}>{faceitUnavailableText(faceit)}</Text>
+        <AppText color="textSecondary">{faceitUnavailableText(faceit)}</AppText>
       ) : (
         <View>
           {faceit.status === "STALE" && faceit.fetchedAt ? (
-            <Text style={styles.stale}>{copy.faceitStale.replace("{time}", time(faceit.fetchedAt))}</Text>
+            <InlineMessage tone="warning" message={fill(copy.faceitStale, { time: time(faceit.fetchedAt) })} />
           ) : null}
           <StatRow label={copy.faceitNickname} value={shown(faceit.stats.nickname)} />
           <StatRow label={copy.faceitLevel} value={shown(faceit.stats.skillLevel)} />
           <StatRow label={copy.faceitElo} value={shown(faceit.stats.elo)} />
         </View>
       )}
-    </AppCard>
+    </View>
   );
 }
 
 function StatRow({ label, value }: { label: string; value: string }) {
   return (
     <View style={styles.statRow}>
-      <Text style={styles.statLabel}>{label}</Text>
-      <Text style={styles.statValue}>{value}</Text>
+      <AppText color="textSecondary">{label}</AppText>
+      <AppText variant="bodyStrong">{value}</AppText>
     </View>
   );
 }
 
-function PanelButton({ label, onPress, disabled }: { label: string; onPress: () => void; disabled: boolean }) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ disabled }}
-      disabled={disabled}
-      onPress={onPress}
-      style={[styles.button, disabled && styles.buttonDisabled]}
-    >
-      <Text style={styles.buttonText}>{label}</Text>
-    </Pressable>
-  );
-}
-
 const styles = StyleSheet.create({
-  card: { gap: 8, marginTop: 16 },
-  heading: { fontSize: 18, fontWeight: "700" },
-  subheading: { fontSize: 15, fontWeight: "700", marginTop: 8 },
-  body: { fontSize: 14, lineHeight: 20 },
-  link: { fontSize: 14, textDecorationLine: "underline" },
-  notice: { color: "#166534", fontSize: 14 },
-  error: { color: "#b91c1c", fontSize: 14 },
-  stale: { color: "#92400e", fontSize: 13 },
-  statRow: { flexDirection: "row", justifyContent: "space-between", paddingVertical: 2 },
-  statLabel: { fontSize: 14 },
-  statValue: { fontSize: 14, fontWeight: "700" },
-  button: {
-    alignSelf: "flex-start",
-    backgroundColor: "#171a21",
-    borderRadius: 8,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
+  card: { gap: space[3] },
+  statRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    minHeight: layout.rowMinHeightSingle,
+    alignItems: "center",
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: color.divider,
   },
-  buttonDisabled: { opacity: 0.5 },
-  buttonText: { color: "#ffffff", fontWeight: "700" },
 });

@@ -43,8 +43,10 @@ describe("ReportButton", () => {
 
     await press(renderer, copy.report);
     expect(texts(renderer)).toEqual(expect.arrayContaining([copy.reportTitle, copy.reportReasons.HATE]));
-    // Nothing can be sent before a reason is chosen.
-    expect(pressable(renderer, copy.reportSend).props.disabled).toBe(true);
+    // Nothing is sent before a reason is chosen; tapping send says what is missing.
+    await press(renderer, copy.reportSend);
+    expect(createReport).not.toHaveBeenCalled();
+    expect(texts(renderer)).toContain(copy.moderationUi.reasonRequired);
 
     await press(renderer, copy.reportReasons.HARASSMENT, "radio");
     await act(async () => input(renderer, copy.reportDetails).props.onChangeText("  Insults  "));

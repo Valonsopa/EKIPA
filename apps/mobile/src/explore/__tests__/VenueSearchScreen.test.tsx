@@ -3,7 +3,6 @@ import { Text, TextInput } from "react-native";
 import { getCopy } from "@ekipa/i18n";
 import * as api from "../../api";
 import type { Activity, Venue, VenuePage } from "../../api";
-import { SportThemeProvider } from "../../theme/sportTheme";
 import { VENUE_PAGE_SIZE, VenueSearchScreen } from "../VenueSearchScreen";
 
 jest.mock("expo-secure-store", () => ({
@@ -50,10 +49,10 @@ function texts(renderer: ReactTestRenderer): string[] {
   return renderer.root.findAllByType(Text).map(flatten);
 }
 
-function button(renderer: ReactTestRenderer, label: string): ReactTestInstance {
+function button(renderer: ReactTestRenderer, label: string, role = "button"): ReactTestInstance {
   const found = renderer.root.findAll(
     (node) =>
-      node.props.accessibilityRole === "button" &&
+      node.props.accessibilityRole === role &&
       typeof node.props.onPress === "function" &&
       node.findAllByType(Text).some((text) => flatten(text) === label),
   );
@@ -65,9 +64,12 @@ async function render(): Promise<ReactTestRenderer> {
   let renderer: ReactTestRenderer | undefined;
   await act(async () => {
     renderer = create(
-      <SportThemeProvider>
-        <VenueSearchScreen locale="en" activities={activities} onClose={jest.fn()} onSessionExpired={jest.fn()} />
-      </SportThemeProvider>,
+      <VenueSearchScreen
+        locale="en"
+        activities={activities}
+        back={{ onPress: jest.fn(), accessibilityLabel: "Back to Home" }}
+        onSessionExpired={jest.fn()}
+      />,
     );
   });
   if (!renderer) throw new Error("Screen did not render");
@@ -95,11 +97,10 @@ describe("VenueSearchScreen", () => {
         copy.venueSearchTitle,
         copy.venueResultCount.replace("{count}", "2"),
         "Arena Karposh",
-        "Main street 1",
-        "Skopje",
+        "Main street 1 · Skopje",
         "Football",
         "Sports Hall Center",
-        "Tetovo",
+        "Hall road 2 · Tetovo",
         "Basketball · Football",
       ]),
     );
@@ -116,10 +117,12 @@ describe("VenueSearchScreen", () => {
   it("searches with the typed name and city and loads the next page", async () => {
     searchVenues.mockResolvedValue(page([]));
     const renderer = await render();
-    const [nameInput, cityInput] = renderer.root.findAllByType(TextInput);
+    const [nameInput] = renderer.root.findAllByType(TextInput);
     await act(async () => {
       nameInput.props.onChangeText("arena");
-      cityInput.props.onChangeText("Skopje");
+    });
+    await act(async () => {
+      button(renderer, "Skopje", "radio").props.onPress();
     });
 
     searchVenues.mockResolvedValueOnce(page([venue({})], { hasNext: true, totalItems: 2 }));

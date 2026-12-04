@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { getCopy, type Locale } from "@ekipa/i18n";
 import {
   appealModerationDecision,
@@ -13,7 +13,8 @@ import {
   type MyModerationDecision,
 } from "../api";
 import { errorMessage } from "../i18n/errorMessages";
-import { AppCard } from "../theme/sportTheme";
+import { formatFullDateTime } from "../lib/time";
+import { AppText, Banner, Button, ConfirmDialog, InlineMessage, LoadingState, SectionHeader, TextField, color, fill, space } from "../theme";
 
 type Props = {
   locale: Locale;
@@ -36,6 +37,8 @@ export function AccountSafetyPanel({ locale, onSessionExpired }: Props) {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
+  const [passwordError, setPasswordError] = useState<string | undefined>();
+  const [confirmDelete, setConfirmDelete] = useState(false);
 
   const fail = useCallback((caught: unknown, fallback: string) => {
     if (caught instanceof SessionExpiredError) onSessionExpired();
@@ -57,14 +60,7 @@ export function AccountSafetyPanel({ locale, onSessionExpired }: Props) {
   }, [load]);
 
   function time(value: string) {
-    return new Date(value).toLocaleString(locale, {
-      timeZone: "Europe/Skopje",
-      year: "numeric",
-      month: "short",
-      day: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-    });
+    return formatFullDateTime(locale, value);
   }
 
   async function run(action: () => Promise<void>, fallback: string) {
@@ -95,10 +91,23 @@ export function AccountSafetyPanel({ locale, onSessionExpired }: Props) {
     }, copy.moderationLoadError);
   }
 
+  function askDeletion() {
+    if (password.length === 0) {
+      setPasswordError(copy.moderationUi.passwordRequired);
+      return;
+    }
+    setPasswordError(undefined);
+    setConfirmDelete(true);
+  }
+
   function requestDeletion() {
     void run(async () => {
-      setDeletion(await requestAccountDeletion(password));
-      setPassword("");
+      try {
+        setDeletion(await requestAccountDeletion(password));
+        setPassword("");
+      } finally {
+        setConfirmDelete(false);
+      }
     }, copy.deleteAccountError);
   }
 
@@ -110,56 +119,55 @@ export function AccountSafetyPanel({ locale, onSessionExpired }: Props) {
   }
 
   return (
-    <AppCard style={styles.card}>
-      <Text style={styles.heading}>{copy.safetyTitle}</Text>
-      {notice ? <Text accessibilityLiveRegion="polite" style={styles.notice}>{notice}</Text> : null}
-      {error ? <Text accessibilityLiveRegion="polite" style={styles.error}>{error}</Text> : null}
-      {moderation === null || deletion === null ? <ActivityIndicator /> : (
+    <View style={styles.card}>
+      {notice ? <InlineMessage tone="success" message={notice} /> : null}
+      {error ? <InlineMessage tone="error" message={error} /> : null}
+      {moderation === null || deletion === null ? (
+        <LoadingState locale={locale} rows={2} />
+      ) : (
         <>
           {moderation.suspendedUntil ? (
-            <Text style={styles.warning}>{copy.suspendedBanner.replace("{time}", time(moderation.suspendedUntil))}</Text>
+            <Banner tone="warning" locale={locale} message={fill(copy.suspendedBanner, { time: time(moderation.suspendedUntil) })} />
           ) : moderation.mutedUntil ? (
-            <Text style={styles.warning}>{copy.mutedBanner.replace("{time}", time(moderation.mutedUntil))}</Text>
+            <Banner tone="warning" locale={locale} message={fill(copy.mutedBanner, { time: time(moderation.mutedUntil) })} />
           ) : null}
 
-          <Text style={styles.subheading}>{copy.moderationDecisionsTitle}</Text>
-          {moderation.decisions.length === 0 ? <Text style={styles.body}>{copy.moderationNoDecisions}</Text> : null}
+          <SectionHeader title={copy.moderationDecisionsTitle} />
+          {moderation.decisions.length === 0 ? <AppText color="textSecondary">{copy.moderationNoDecisions}</AppText> : null}
           {moderation.decisions.map((decision) => (
             <View key={decision.actionId} style={styles.decision}>
-              <Text style={styles.decisionTitle}>
-                {copy.moderationActions[decision.action]} · {time(decision.occurredAt)}
-              </Text>
-              <Text style={styles.body}>{copy.moderationReason.replace("{reason}", decision.reason)}</Text>
+              <AppText variant="bodyStrong">
+                {`${copy.moderationActions[decision.action]} · ${time(decision.occurredAt)}`}
+              </AppText>
+              <AppText>{fill(copy.moderationReason, { reason: decision.reason })}</AppText>
               {decision.sanctionEndsAt && decision.active ? (
-                <Text style={styles.body}>{copy.moderationUntil.replace("{time}", time(decision.sanctionEndsAt))}</Text>
+                <AppText color="textSecondary">{fill(copy.moderationUntil, { time: time(decision.sanctionEndsAt) })}</AppText>
               ) : null}
-              {decision.liftedAt ? <Text style={styles.body}>{copy.moderationLifted}</Text> : null}
+              {decision.liftedAt ? <AppText color="textSecondary">{copy.moderationLifted}</AppText> : null}
               {decision.appeal ? (
-                <Text style={styles.body}>
-                  {copy.appealStatuses[decision.appeal.status].replace("{reason}", decision.appeal.decisionReason ?? "")}
-                </Text>
+                <AppText>{fill(copy.appealStatuses[decision.appeal.status], { reason: decision.appeal.decisionReason ?? "" })}</AppText>
               ) : appealing === decision.actionId ? (
                 <View style={styles.form}>
-                  <TextInput
-                    accessibilityLabel={copy.appealPlaceholder}
-                    placeholder={copy.appealPlaceholder}
-                    placeholderTextColor="#72796b"
+                  <TextField
+                    label={copy.appealPlaceholder}
+                    locale={locale}
                     value={appealText}
                     onChangeText={setAppealText}
+                    helper={copy.moderationUi.appealHelper}
                     maxLength={1000}
                     multiline
-                    style={styles.input}
                   />
-                  <PanelButton label={copy.appealSend} onPress={() => sendAppeal(decision)} disabled={busy} />
+                  <Button label={copy.appealSend} onPress={() => sendAppeal(decision)} loading={busy} loadingLabel={copy.moderationUi.sending} />
                 </View>
               ) : (
-                <PanelButton
+                <Button
+                  variant="secondary"
+                  fullWidth={false}
                   label={copy.appeal}
                   onPress={() => {
                     setAppealing(decision.actionId);
                     setAppealText("");
                   }}
-                  disabled={busy}
                 />
               )}
             </View>
@@ -167,89 +175,57 @@ export function AccountSafetyPanel({ locale, onSessionExpired }: Props) {
 
           {moderation.reports.length > 0 ? (
             <>
-              <Text style={styles.subheading}>{copy.myReportsTitle}</Text>
+              <SectionHeader title={copy.myReportsTitle} />
               {moderation.reports.map((report) => (
-                <Text key={report.id} style={styles.body}>
-                  {copy.reportReasons[report.reasonCode]} · {time(report.createdAt)} · {copy.myReportStatuses[report.status]}
-                </Text>
+                <AppText key={report.id}>
+                  {`${copy.reportReasons[report.reasonCode]} · ${time(report.createdAt)} · ${copy.myReportStatuses[report.status]}`}
+                </AppText>
               ))}
             </>
           ) : null}
 
-          <Text style={styles.subheading}>{copy.deleteAccountTitle}</Text>
+          <SectionHeader title={copy.deleteAccountTitle} />
           {deletion.status === "PENDING" && deletion.scheduledFor ? (
             <>
-              <Text style={styles.warning}>
-                {copy.deleteAccountScheduled.replace("{time}", time(deletion.scheduledFor))}
-              </Text>
-              <PanelButton label={copy.deleteAccountCancel} onPress={cancelDeletion} disabled={busy} />
+              <Banner tone="warning" locale={locale} message={fill(copy.deleteAccountScheduled, { time: time(deletion.scheduledFor) })} />
+              <Button variant="secondary" label={copy.deleteAccountCancel} onPress={cancelDeletion} loading={busy} />
             </>
           ) : (
             <>
-              <Text style={styles.body}>{copy.deleteAccountBody}</Text>
-              <TextInput
-                accessibilityLabel={copy.deleteAccountPassword}
-                placeholder={copy.deleteAccountPassword}
-                placeholderTextColor="#72796b"
+              <AppText>{copy.deleteAccountBody}</AppText>
+              <TextField
+                label={copy.deleteAccountPassword}
+                locale={locale}
                 value={password}
                 onChangeText={setPassword}
                 secureTextEntry
                 autoCapitalize="none"
-                style={styles.input}
+                error={passwordError}
               />
-              <PanelButton
-                label={copy.deleteAccountButton}
-                onPress={requestDeletion}
-                disabled={busy || password.length === 0}
-                destructive
-              />
+              <Button variant="destructive" label={copy.deleteAccountButton} onPress={askDeletion} />
             </>
           )}
         </>
       )}
-    </AppCard>
-  );
-}
-
-function PanelButton({ label, onPress, disabled, destructive = false }: {
-  label: string;
-  onPress: () => void;
-  disabled: boolean;
-  destructive?: boolean;
-}) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ disabled }}
-      disabled={disabled}
-      onPress={onPress}
-      style={[styles.button, destructive && styles.destructive, disabled && styles.buttonDisabled]}
-    >
-      <Text style={styles.buttonText}>{label}</Text>
-    </Pressable>
+      <ConfirmDialog
+        visible={confirmDelete}
+        title={copy.moderationUi.deleteConfirmTitle}
+        body={copy.moderationUi.deleteConfirmBody}
+        confirmLabel={copy.moderationUi.deleteConfirm}
+        cancelLabel={copy.moderationUi.keep}
+        destructive
+        loading={busy}
+        loadingLabel={copy.moderationUi.deleting}
+        onConfirm={requestDeletion}
+        onCancel={() => setConfirmDelete(false)}
+        testID="delete-account-confirm"
+      />
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  card: { gap: 8, marginTop: 16 },
-  heading: { fontSize: 18, fontWeight: "700" },
-  subheading: { fontSize: 15, fontWeight: "700", marginTop: 8 },
-  body: { fontSize: 14, lineHeight: 20 },
-  warning: { color: "#92400e", fontSize: 14, lineHeight: 20 },
-  notice: { color: "#166534", fontSize: 14 },
-  error: { color: "#b91c1c", fontSize: 14 },
-  decision: { gap: 4, paddingVertical: 6, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: "#9aa8bb" },
-  decisionTitle: { fontSize: 14, fontWeight: "700" },
-  form: { gap: 6 },
-  input: { minHeight: 44, borderWidth: 1, borderColor: "#9aa8bb", borderRadius: 8, padding: 10 },
-  button: {
-    alignSelf: "flex-start",
-    backgroundColor: "#171a21",
-    borderRadius: 8,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-  },
-  destructive: { backgroundColor: "#b91c1c" },
-  buttonDisabled: { opacity: 0.5 },
-  buttonText: { color: "#ffffff", fontWeight: "700" },
+  card: { gap: space[3] },
+  decision: { gap: space[1], paddingVertical: space[2], borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.divider },
+  form: { gap: space[2] },
 });

@@ -1,29 +1,46 @@
 import { useCallback, useEffect, useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { getCopy, type Locale } from "@ekipa/i18n";
 import { searchVenues, SessionExpiredError, type Activity, type Venue } from "../api";
-import { PrimaryButton, ThemedInput as TextInput } from "../theme/components";
-import { AppCard, SportSelector, useSportTheme } from "../theme/sportTheme";
+import { describeError } from "../i18n/errorMessages";
+import { CITY_IDS, CITY_SERVER_NAMES, cityName, displayCity, type CityId } from "../lib/cities";
+import {
+  AppText,
+  Button,
+  ChipRow,
+  EmptyState,
+  ErrorState,
+  LoadingState,
+  Screen,
+  TextField,
+  VenueRow,
+  fill,
+  space,
+} from "../theme";
 
 /** Venues shown per page. PROPOSED value; the server allows up to 50. */
 export const VENUE_PAGE_SIZE = 20;
+const ALL = "";
 
 type Props = {
   locale: Locale;
-  activities: Activity[];
-  onClose: () => void;
+  activities: readonly Activity[];
+  /** Header back button to the real parent. */
+  back: { onPress: () => void; accessibilityLabel: string };
   onSessionExpired: () => void;
+  /** Starts with the Home city selected (the user can switch to "Any city"). */
+  initialCity?: CityId | null;
+  /** Opens "create a match" with this venue as the place. */
+  onCreateMatch?: (venue: Venue) => void;
 };
 
-type Filters = { query: string; city: string; activitySlug?: string };
+type Filters = { query: string; city: CityId | null; activitySlug: string | null };
 
-export function VenueSearchScreen({ locale, activities, onClose, onSessionExpired }: Props) {
+/** Venue search: name, city and sport filters; each venue offers "Create a match here". */
+export function VenueSearchScreen({ locale, activities, back, onSessionExpired, initialCity = null, onCreateMatch }: Props) {
   const copy = getCopy(locale);
-  const { activeSportId, activeTheme, setActiveSport } = useSportTheme();
-  const initialActivity = activities.some((item) => item.slug === activeSportId) ? activeSportId : undefined;
   const [query, setQuery] = useState("");
-  const [city, setCity] = useState("");
-  const [activitySlug, setActivitySlug] = useState<string | undefined>(initialActivity);
+  const [filters, setFilters] = useState<Filters>({ query: "", city: initialCity, activitySlug: null });
   const [venues, setVenues] = useState<Venue[] | null>(null);
   const [totalItems, setTotalItems] = useState(0);
   const [page, setPage] = useState(0);
@@ -32,131 +49,119 @@ export function VenueSearchScreen({ locale, activities, onClose, onSessionExpire
   const [error, setError] = useState("");
 
   const load = useCallback(
-    async (filters: Filters, nextPage: number) => {
+    async (current: Filters, nextPage: number) => {
       setLoading(true);
       try {
         const result = await searchVenues({
-          query: filters.query.trim().length >= 2 ? filters.query : undefined,
-          city: filters.city,
-          activitySlug: filters.activitySlug,
+          query: current.query.trim().length >= 2 ? current.query.trim() : undefined,
+          city: current.city ? CITY_SERVER_NAMES[current.city] : undefined,
+          activitySlug: current.activitySlug ?? undefined,
           page: nextPage,
           size: VENUE_PAGE_SIZE,
         });
-        setVenues((current) => (nextPage === 0 || !current ? result.items : [...current, ...result.items]));
+        setVenues((existing) => (nextPage === 0 || !existing ? result.items : [...existing, ...result.items]));
         setTotalItems(result.totalItems);
         setPage(result.page);
         setHasNext(result.hasNext);
         setError("");
       } catch (caught) {
         if (caught instanceof SessionExpiredError) return onSessionExpired();
-        setError(copy.venueSearchError);
+        setError(describeError(caught, copy, copy.venueSearchError).message);
       } finally {
         setLoading(false);
       }
     },
-    [copy.venueSearchError, onSessionExpired],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [locale, onSessionExpired],
   );
 
   useEffect(() => {
-    void load({ query: "", city: "", activitySlug: initialActivity }, 0);
-    // Only the first page loads automatically; later searches start from the search button.
-  }, []);
-
-  function search() {
-    void load({ query, city, activitySlug }, 0);
-  }
+    void load(filters, 0);
+  }, [filters, load]);
 
   function activityName(slug: string) {
     return activities.find((item) => item.slug === slug)?.name ?? slug;
   }
 
   return (
-    <ScrollView style={styles.scroll} contentContainerStyle={styles.screen} keyboardShouldPersistTaps="handled">
-      <View style={styles.top}>
-        <Text style={styles.wordmark}>EKIPA</Text>
-        <Pressable accessibilityRole="button" onPress={onClose}>
-          <Text style={styles.close}>{copy.close}</Text>
-        </Pressable>
+    <Screen header={{ title: copy.venueSearchTitle, back }} bottom="safeArea" keyboardAvoiding testID="venues-screen">
+      <View style={styles.sections}>
+        <AppText color="textSecondary">{copy.venueSearchDescription}</AppText>
+        <TextField
+          label={copy.venueUi.nameLabel}
+          locale={locale}
+          optional
+          value={query}
+          onChangeText={setQuery}
+          onSubmitEditing={() => setFilters((current) => ({ ...current, query }))}
+          placeholder={copy.venueSearchPlaceholder}
+          returnKeyType="search"
+          maxLength={50}
+          showCounter="never"
+          testID="venue-name"
+        />
+        <Button variant="secondary" label={copy.searchButton} onPress={() => setFilters((current) => ({ ...current, query }))} />
+        <ChipRow
+          options={[{ value: ALL, label: copy.search.cityAll }, ...CITY_IDS.map((id) => ({ value: id, label: cityName(locale, id) }))]}
+          selected={filters.city ?? ALL}
+          onToggle={(value) => setFilters((current) => ({ ...current, city: value === ALL ? null : (value as CityId) }))}
+          accessibilityLabel={copy.searchCity}
+          locale={locale}
+          testID="venue-city"
+        />
+        <ChipRow
+          options={[{ value: ALL, label: copy.search.sportAll }, ...activities.map((activity) => ({ value: activity.slug, label: activity.name }))]}
+          selected={filters.activitySlug ?? ALL}
+          onToggle={(value) =>
+            setFilters((current) => ({ ...current, activitySlug: value === ALL || value === current.activitySlug ? null : value }))
+          }
+          accessibilityLabel={copy.search.sportLabel}
+          locale={locale}
+          testID="venue-sport"
+        />
+
+        {error ? (
+          <ErrorState locale={locale} message={error} onRetry={() => void load(filters, 0)} />
+        ) : venues === null ? (
+          <LoadingState locale={locale} rows={3} />
+        ) : venues.length === 0 ? (
+          <EmptyState title={copy.venueSearchEmpty} icon="venue" />
+        ) : (
+          <View>
+            <AppText variant="caption" color="textSecondary">
+              {fill(copy.venueResultCount, { count: totalItems })}
+            </AppText>
+            {venues.map((venue) => (
+              <View key={venue.id} style={styles.venue}>
+                <VenueRow
+                  locale={locale}
+                  name={venue.name}
+                  area={[venue.address, displayCity(locale, venue.city)].filter(Boolean).join(" · ")}
+                  details={venue.activitySlugs.map(activityName).join(" · ")}
+                  testID={`venue-${venue.id}`}
+                />
+                {onCreateMatch ? (
+                  <Button variant="tertiary" size="sm" fullWidth={false} icon="create" label={copy.search.createHere} onPress={() => onCreateMatch(venue)} />
+                ) : null}
+              </View>
+            ))}
+            {hasNext ? (
+              <Button
+                variant="secondary"
+                label={copy.venueLoadMore}
+                onPress={() => void load(filters, page + 1)}
+                loading={loading}
+                testID="venue-load-more"
+              />
+            ) : null}
+          </View>
+        )}
       </View>
-      <Text style={styles.title}>{copy.venueSearchTitle}</Text>
-      <Text style={styles.description}>{copy.venueSearchDescription}</Text>
-      <TextInput
-        accessibilityLabel={copy.venueSearchPlaceholder}
-        value={query}
-        onChangeText={setQuery}
-        onSubmitEditing={search}
-        placeholder={copy.venueSearchPlaceholder}
-        returnKeyType="search"
-      />
-      <TextInput
-        accessibilityLabel={copy.searchCity}
-        value={city}
-        onChangeText={setCity}
-        onSubmitEditing={search}
-        placeholder={copy.searchCity}
-        autoCapitalize="words"
-        returnKeyType="search"
-      />
-      <SportSelector
-        activities={activities}
-        selectedSportId={activitySlug ?? "all"}
-        allLabel={copy.allActivities}
-        onSelect={(sportId) => {
-          setActiveSport(sportId);
-          setActivitySlug(sportId === "all" ? undefined : sportId);
-        }}
-      />
-      <PrimaryButton label={copy.searchButton} icon="magnify" onPress={search} loading={loading && page === 0} />
-      {error ? <Text accessibilityLiveRegion="polite" style={styles.error}>{error}</Text> : null}
-      {venues === null ? (
-        loading ? <ActivityIndicator color={activeTheme.accent} /> : null
-      ) : venues.length === 0 ? (
-        <AppCard>
-          <Text style={styles.empty}>{copy.venueSearchEmpty}</Text>
-        </AppCard>
-      ) : (
-        <View style={styles.results}>
-          <Text style={styles.count}>{copy.venueResultCount.replace("{count}", String(totalItems))}</Text>
-          {venues.map((venue) => (
-            <AppCard key={venue.id} style={styles.card}>
-              <Text style={styles.name}>{venue.name}</Text>
-              <Text style={styles.meta}>{venue.address}</Text>
-              <Text style={styles.meta}>{venue.city}</Text>
-              {venue.activitySlugs.length > 0 ? (
-                <Text style={[styles.activities, { color: activeTheme.accent }]}>
-                  {venue.activitySlugs.map(activityName).join(" · ")}
-                </Text>
-              ) : null}
-            </AppCard>
-          ))}
-          {hasNext ? (
-            <PrimaryButton
-              label={copy.venueLoadMore}
-              secondary
-              loading={loading}
-              onPress={() => void load({ query, city, activitySlug }, page + 1)}
-            />
-          ) : null}
-        </View>
-      )}
-    </ScrollView>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  scroll: { flex: 1 },
-  screen: { width: "100%", maxWidth: 760, alignSelf: "center", padding: 20, paddingTop: 24, paddingBottom: 48, gap: 12 },
-  top: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  wordmark: { color: "#FFFFFF", fontSize: 22, fontWeight: "800" },
-  close: { color: "#A78BFA", fontWeight: "700", minHeight: 40, textAlignVertical: "center" },
-  title: { color: "#FFFFFF", fontSize: 28, fontWeight: "800" },
-  description: { color: "#9CA3AF", lineHeight: 20 },
-  error: { color: "#FCA5A5" },
-  empty: { color: "#9CA3AF" },
-  results: { gap: 10 },
-  count: { color: "#9CA3AF", fontSize: 12, fontWeight: "700" },
-  card: { gap: 4 },
-  name: { color: "#FFFFFF", fontSize: 17, fontWeight: "800" },
-  meta: { color: "#9CA3AF" },
-  activities: { fontWeight: "700", marginTop: 4 },
+  sections: { gap: space[4], paddingTop: space[2] },
+  venue: { gap: space[1] },
 });
