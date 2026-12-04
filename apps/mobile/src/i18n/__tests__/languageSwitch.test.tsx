@@ -3,8 +3,8 @@ import { Text } from "react-native";
 import * as SecureStore from "expo-secure-store";
 import { getCopy, type Locale } from "@ekipa/i18n";
 import App from "../../../App";
-import { BottomNavigation } from "../../theme/components";
-import { SportThemeProvider } from "../../theme/sportTheme";
+import { SafeAreaProvider } from "react-native-safe-area-context";
+import { TabBar, mainTabs } from "../../theme";
 import { getDeviceLocale, localeFromTag, LOCALE_STORAGE_KEY } from "../locale";
 
 jest.mock("expo-secure-store", () => ({
@@ -30,7 +30,7 @@ function flattenChildren(node: ReactTestInstance): string {
 
 function languageButton(renderer: ReactTestRenderer, label: string): ReactTestInstance {
   const matches = renderer.root.findAll(
-    (node) => node.props.accessibilityRole === "radio" && node.props.accessibilityLabel === label,
+    (node) => node.props.accessibilityRole === "tab" && node.props.accessibilityLabel === label,
   );
   const pressable = matches.find((node) => typeof node.props.onPress === "function");
   if (!pressable) throw new Error(`No language button labelled ${label}`);
@@ -71,19 +71,19 @@ describe("language switching", () => {
     );
     const renderer = await renderApp();
     const sq = getCopy("sq");
-    expect(renderedText(renderer)).toEqual(expect.arrayContaining([sq.homeTitle, sq.signIn, sq.signUp]));
+    expect(renderedText(renderer)).toEqual(expect.arrayContaining([sq.auth.welcomeBody, sq.auth.createAccount, sq.auth.signIn]));
 
     for (const locale of ["mk", "en", "sq"] as Locale[]) {
       const copy = getCopy(locale);
       await act(async () => {
-        languageButton(renderer, copy.languageNames[locale]).props.onPress();
+        languageButton(renderer, copy.nav.languageEndonyms[locale]).props.onPress();
       });
       const text = renderedText(renderer);
       expect(text).toEqual(
-        expect.arrayContaining([copy.homeTitle, copy.signIn, copy.signUp, copy.activitiesTitle]),
+        expect.arrayContaining([copy.auth.welcomeBody, copy.auth.createAccount, copy.auth.signIn]),
       );
       for (const other of (["sq", "mk", "en"] as Locale[]).filter((item) => item !== locale)) {
-        expect(text).not.toContain(getCopy(other).homeTitle);
+        expect(text).not.toContain(getCopy(other).auth.welcomeBody);
       }
       expect(secureStore.setItemAsync).toHaveBeenLastCalledWith(LOCALE_STORAGE_KEY, locale);
     }
@@ -98,35 +98,30 @@ describe("language switching", () => {
       key === LOCALE_STORAGE_KEY ? "mk" : null,
     );
     const renderer = await renderApp();
-    expect(renderedText(renderer)).toContain(getCopy("mk").homeTitle);
+    expect(renderedText(renderer)).toContain(getCopy("mk").auth.welcomeBody);
     await act(async () => {
       renderer.unmount();
     });
   });
 
-  it("renders the bottom navigation in each language", async () => {
+  it("renders the tab bar in each language", async () => {
+    const tabBar = (locale: Locale) => (
+      <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 47, left: 0, right: 0, bottom: 34 } }}>
+        <TabBar tabs={mainTabs(locale)} activeKey="home" onSelect={() => undefined} />
+      </SafeAreaProvider>
+    );
     let renderer: ReactTestRenderer | undefined;
     await act(async () => {
-      renderer = create(
-        <SportThemeProvider>
-          <BottomNavigation active="home" locale="sq" onSelect={() => undefined} />
-        </SportThemeProvider>,
-      );
+      renderer = create(tabBar("sq"));
     });
-    if (!renderer) throw new Error("Navigation did not render");
+    if (!renderer) throw new Error("Tab bar did not render");
     const navigation = renderer;
     for (const locale of ["sq", "mk", "en"] as Locale[]) {
       await act(async () => {
-        navigation.update(
-          <SportThemeProvider>
-            <BottomNavigation active="home" locale={locale} onSelect={() => undefined} />
-          </SportThemeProvider>,
-        );
+        navigation.update(tabBar(locale));
       });
-      const copy = getCopy(locale);
-      expect(renderedText(navigation)).toEqual(
-        expect.arrayContaining([copy.navHome, copy.navExplore, copy.navEvents, copy.navTeams, copy.navProfile]),
-      );
+      const ui = getCopy(locale).ui;
+      expect(renderedText(navigation)).toEqual(expect.arrayContaining([ui.tabHome, ui.tabMatches, ui.tabTeams, ui.tabSearch, ui.tabProfile]));
     }
   });
 

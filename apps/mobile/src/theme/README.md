@@ -55,15 +55,6 @@ Fira Sans Extra Condensed and IBM Plex Sans load, then `FontsReadyProvider`. A f
 falls back to system fonts and never blocks the app. Read insets with `useSafeAreaInsets()`; never hard-code
 20, 44, 47 or 59.
 
-## Deprecated (removed by the screen rebuild)
-
-`sportTheme.tsx` (`useSportTheme`, `SPORT_THEMES`, `getSportTheme`, `SportSelector`, `SportIcon`,
-`SportBadge`, `AppCard`, `SportThemeBackdrop`) and `components.tsx` (`PrimaryButton`, `ThemedInput`,
-`Avatar`, `ActivityCard`, `PlayerCard`, `TeamCard`, `BottomNavigation`) are thin adapters so the current
-screens compile. They no longer recolour anything by sport. `tokens.legacyDark` and the `StatusBand` in
-`App.tsx` exist only for them. When the last screen moves to `Screen`, delete those files, `legacyDark`, and
-the empty `hexColourAllowlist.ts` entries.
-
 ## Tests
 
 `src/theme/__tests__`: contrast of every spec pair (`contrast.test.ts`), component behaviour and 44 pt touch

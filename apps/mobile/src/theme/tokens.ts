@@ -104,22 +104,6 @@ export const darkColor = {
   onBrand: neutral[900],
 } as const;
 
-/**
- * @deprecated The pre-launch-polish dark palette (minus purple and sport colours), used ONLY by the legacy
- * adapters in sportTheme.tsx and components.tsx so not-yet-rebuilt screens, which hard-code white text, stay
- * readable. Delete together with those adapters when the screens move to `Screen` and the new components.
- */
-export const legacyDark = {
-  canvas: "#080D16",
-  surface: "#141D29",
-  raised: "#202C3A",
-  border: "#283445",
-  borderStrong: "#344153",
-  text: "#FFFFFF",
-  textSoft: "#D1D5DB",
-  textMuted: "#9CA3AF",
-} as const;
-
 /** Text colour names that `AppText` accepts via its `color` prop. */
 export const textColor = {
   text: color.text,
