@@ -409,17 +409,17 @@ export function TournamentScreen({ locale, activities, selectedActivitySlugs, on
             <>
               <AppText variant="label">{t.groupsLabel}</AppText>
               <ChipRow
-                options={GROUP_COUNT_OPTIONS.map((count) => ({ value: count, label: fill(copy.tournamentGroupCount, { count }) }))}
-                selected={groupCount}
-                onToggle={setGroupCount}
+                options={GROUP_COUNT_OPTIONS.map((count) => ({ value: String(count), label: fill(copy.tournamentGroupCount, { count }) }))}
+                selected={String(groupCount)}
+                onToggle={(value) => setGroupCount(Number(value))}
                 accessibilityLabel={t.groupsLabel}
                 locale={locale}
               />
               <AppText variant="label">{t.advanceLabel}</AppText>
               <ChipRow
-                options={ADVANCE_OPTIONS.map((count) => ({ value: count, label: fill(copy.tournamentAdvancePerGroup, { count }) }))}
-                selected={advance}
-                onToggle={setAdvance}
+                options={ADVANCE_OPTIONS.map((count) => ({ value: String(count), label: fill(copy.tournamentAdvancePerGroup, { count }) }))}
+                selected={String(advance)}
+                onToggle={(value) => setAdvance(Number(value))}
                 accessibilityLabel={t.advanceLabel}
                 locale={locale}
               />

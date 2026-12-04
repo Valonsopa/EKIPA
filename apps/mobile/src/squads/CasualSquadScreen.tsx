@@ -1,13 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
-import {
-  ActivityIndicator,
-  Alert,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { StyleSheet, View } from "react-native";
 import { getCopy, type Locale } from "@ekipa/i18n";
 import {
   cancelCasualSquad,
@@ -19,8 +11,24 @@ import {
   type Activity,
   type CasualSquad,
 } from "../api";
-import { PrimaryButton, ThemedInput as TextInput } from "../theme/components";
-import { SportSelector, useSportTheme } from "../theme/sportTheme";
+import { describeError } from "../i18n/errorMessages";
+import {
+  AppText,
+  Banner,
+  Button,
+  ChipRow,
+  ConfirmDialog,
+  EmptyState,
+  ErrorState,
+  LoadingState,
+  Screen,
+  SectionHeader,
+  TeamRow,
+  TextField,
+  fill,
+  space,
+  useToast,
+} from "../theme";
 
 type Props = {
   locale: Locale;
@@ -30,373 +38,319 @@ type Props = {
   onSessionExpired: () => void;
 };
 
-const CAPACITIES = [3, 5, 7, 11] as const;
+export const SQUAD_CAPACITIES = [3, 5, 7, 11] as const;
+export const SQUAD_NAME_MIN = 3;
+export const SQUAD_NAME_MAX = 100;
+export const SQUAD_DESCRIPTION_MAX = 500;
+const ALL = "all";
 
-export function CasualSquadScreen({
-  locale,
-  activities,
-  selectedActivitySlugs,
-  onClose,
-  onSessionExpired,
-}: Props) {
+/** Casual squads: informal groups that play together. Browse, join or leave, and create one for a sport on my profile. */
+export function CasualSquadScreen({ locale, activities, selectedActivitySlugs, onClose, onSessionExpired }: Props) {
   const copy = getCopy(locale);
-  const { activeSportId, activeTheme, setActiveSport } = useSportTheme();
+  const t = copy.squadUi;
+  const toast = useToast();
   const selectedActivities = useMemo(
     () => activities.filter((activity) => selectedActivitySlugs.includes(activity.slug)),
     [activities, selectedActivitySlugs],
   );
+  const [filterActivity, setFilterActivity] = useState<string>(ALL);
   const [activitySlug, setActivitySlug] = useState(selectedActivities[0]?.slug ?? "");
   const [formatCode, setFormatCode] = useState("");
-  const [filterActivity, setFilterActivity] = useState("");
   const [name, setName] = useState("");
+  const [nameError, setNameError] = useState<string | undefined>(undefined);
   const [description, setDescription] = useState("");
   const [query, setQuery] = useState("");
-  const [capacity, setCapacity] = useState<(typeof CAPACITIES)[number]>(5);
-  const [squads, setSquads] = useState<CasualSquad[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [submittedQuery, setSubmittedQuery] = useState("");
+  const [capacity, setCapacity] = useState<number>(5);
+  const [squads, setSquads] = useState<CasualSquad[] | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [busySquadId, setBusySquadId] = useState("");
-  const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
+  const [cancelTarget, setCancelTarget] = useState<CasualSquad | null>(null);
 
-  const createActivity = selectedActivities.find((activity) => activity.slug === activitySlug);
-  const formats = createActivity?.formats ?? [];
+  const createActivity = selectedActivities.find((activity) => activity.slug === activitySlug) ?? selectedActivities[0];
+  const formats = useMemo(() => createActivity?.formats ?? [], [createActivity]);
+  const chosenFormat = formats.some((format) => format.code === formatCode) ? formatCode : formats[0]?.code ?? "";
 
-  useEffect(() => {
-    if (!formats.some((format) => format.code === formatCode)) {
-      setFormatCode(formats[0]?.code ?? "");
-    }
-  }, [activitySlug, formatCode, formats]);
-
-  useEffect(() => {
-    if (activeSportId === "all") {
-      setFilterActivity("");
-    } else if (selectedActivities.some((activity) => activity.slug === activeSportId)) {
-      setActivitySlug(activeSportId);
-      setFilterActivity(activeSportId);
-    }
-  }, [activeSportId, selectedActivities]);
-
-  async function loadSquads(searchQuery = query) {
-    setLoading(true);
-    setError("");
-    try {
-      setSquads(await listCasualSquads(filterActivity || undefined, searchQuery, locale));
-    } catch (reason) {
+  const fail = useCallback(
+    (reason: unknown, fallback: string, setter: (message: string) => void) => {
       if (reason instanceof SessionExpiredError) onSessionExpired();
-      else setError(copy.casualSquadError);
-    } finally {
-      setLoading(false);
+      else setter(describeError(reason, copy, fallback).message);
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [locale, onSessionExpired],
+  );
+
+  const load = useCallback(async () => {
+    setLoadError(null);
+    try {
+      setSquads(await listCasualSquads(filterActivity === ALL ? undefined : filterActivity, submittedQuery, locale));
+    } catch (reason) {
+      fail(reason, copy.casualSquadError, setLoadError);
     }
-  }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fail, filterActivity, locale, submittedQuery]);
 
   useEffect(() => {
-    void loadSquads("");
-  }, [filterActivity, locale]);
+    setSquads(null);
+    void load();
+  }, [load]);
 
   async function createSquad() {
-    if (!activitySlug || !formatCode || name.trim().length < 3) {
-      setError(copy.casualSquadError);
+    if (name.trim().length < SQUAD_NAME_MIN) {
+      setNameError(copy.teamsUi.nameShort);
       return;
     }
+    if (!createActivity || !chosenFormat) return;
+    setNameError(undefined);
     setBusy(true);
-    setError("");
-    setNotice("");
+    setActionError(null);
     try {
       await createCasualSquad({
-        activitySlug,
-        formatCode,
+        activitySlug: createActivity.slug,
+        formatCode: chosenFormat,
         name: name.trim(),
         description: description.trim(),
         maxMembers: capacity,
       });
       setName("");
       setDescription("");
-      setNotice(copy.casualSquadCreated);
-      await loadSquads("");
+      toast.show(copy.casualSquadCreated);
+      await load();
     } catch (reason) {
-      if (reason instanceof SessionExpiredError) onSessionExpired();
-      else setError(copy.casualSquadError);
+      fail(reason, copy.casualSquadError, setActionError);
     } finally {
       setBusy(false);
     }
   }
 
-  async function runAction(squadId: string, action: () => Promise<unknown>) {
-    setBusySquadId(squadId);
-    setError("");
-    setNotice("");
+  async function runAction(squad: CasualSquad, action: () => Promise<unknown>, success: string) {
+    setBusySquadId(squad.id);
+    setActionError(null);
     try {
       await action();
-      setNotice(copy.casualSquadUpdated);
-      await loadSquads();
+      toast.show(success);
+      await load();
     } catch (reason) {
-      if (reason instanceof SessionExpiredError) onSessionExpired();
-      else setError(copy.casualSquadError);
+      fail(reason, copy.casualSquadError, setActionError);
     } finally {
       setBusySquadId("");
     }
   }
 
-  function confirmCancel(squad: CasualSquad) {
-    Alert.alert(copy.casualSquadCancel, copy.casualSquadCancelConfirmation, [
-      { text: copy.cancel, style: "cancel" },
-      {
-        text: copy.casualSquadCancel,
-        style: "destructive",
-        onPress: () => void runAction(squad.id, () => cancelCasualSquad(squad.id)),
-      },
-    ]);
+  function squadAction(squad: CasualSquad) {
+    const loading = busySquadId === squad.id;
+    if (squad.viewerStatus === "OWNER") {
+      return <Button size="sm" variant="destructiveSecondary" fullWidth={false} label={copy.casualSquadCancel} loading={loading} onPress={() => setCancelTarget(squad)} />;
+    }
+    if (squad.viewerStatus === "MEMBER") {
+      return (
+        <Button
+          size="sm"
+          variant="secondary"
+          fullWidth={false}
+          label={copy.casualSquadLeave}
+          loading={loading}
+          onPress={() => void runAction(squad, () => leaveCasualSquad(squad.id), fill(t.left, { name: squad.name }))}
+        />
+      );
+    }
+    if (squad.status === "OPEN") {
+      return (
+        <Button
+          size="sm"
+          fullWidth={false}
+          label={copy.casualSquadJoin}
+          loading={loading}
+          onPress={() => void runAction(squad, () => joinCasualSquad(squad.id), fill(t.joined, { name: squad.name }))}
+        />
+      );
+    }
+    return null;
   }
 
-  return (
-    <View style={styles.screen}>
-      <ScrollView style={styles.scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <View style={styles.top}>
-          <Text style={styles.wordmark}>EKIPA</Text>
-          <Pressable accessibilityRole="button" onPress={onClose}>
-            <Text style={styles.close}>{copy.close}</Text>
-          </Pressable>
-        </View>
-        <Text style={styles.title}>{copy.casualSquadsTitle}</Text>
-        <Text style={styles.description}>{copy.casualSquadsDescription}</Text>
-        <SportSelector
-          activities={selectedActivities}
-          selectedSportId={activeSportId}
-          allLabel={copy.allActivities}
-          onSelect={(sportId) => {
-            setActiveSport(sportId);
-            setFilterActivity(sportId === "all" ? "" : sportId);
-            if (selectedActivities.some((activity) => activity.slug === sportId)) {
-              setActivitySlug(sportId);
-            }
-          }}
-        />
+  const sportName = (slug: string, fallback: string) => activities.find((activity) => activity.slug === slug)?.name ?? fallback;
 
-        <View style={styles.card}>
-          <Text style={styles.sectionTitle}>{copy.casualSquadCreate}</Text>
-          {selectedActivities.length === 0 ? (
-            <Text style={styles.details}>{copy.noAvailableActivities}</Text>
+  return (
+    <Screen
+      header={{ title: copy.casualSquadsTitle, back: { onPress: onClose, accessibilityLabel: fill(copy.ui.backTo, { parent: copy.ui.tabTeams }) } }}
+      bottom="safeArea"
+      keyboardAvoiding
+      testID="squads"
+    >
+      <View style={styles.sections}>
+        <AppText color="textSecondary">{copy.casualSquadsDescription}</AppText>
+        {actionError ? <Banner tone="error" locale={locale} message={actionError} onDismiss={() => setActionError(null)} /> : null}
+
+        <View style={styles.stack}>
+          <SectionHeader title={copy.casualSquadBrowse} />
+          <TextField
+            label={copy.casualSquadSearch}
+            locale={locale}
+            optional
+            value={query}
+            onChangeText={setQuery}
+            placeholder={t.searchPlaceholder}
+            returnKeyType="search"
+            maxLength={50}
+            onSubmitEditing={() => setSubmittedQuery(query.trim())}
+            onBlur={() => setSubmittedQuery(query.trim())}
+            testID="squad-search"
+          />
+          {selectedActivities.length > 1 ? (
+            <ChipRow
+              options={[{ value: ALL, label: copy.allActivities }, ...selectedActivities.map((activity) => ({ value: activity.slug, label: activity.name }))]}
+              selected={filterActivity}
+              onToggle={(value) => setFilterActivity(value === filterActivity ? ALL : value)}
+              accessibilityLabel={copy.filterByActivity}
+              locale={locale}
+              testID="squad-filter"
+            />
+          ) : null}
+          {loadError ? (
+            <ErrorState locale={locale} message={loadError} onRetry={() => void load()} />
+          ) : squads === null ? (
+            <LoadingState locale={locale} rows={3} />
+          ) : squads.length === 0 ? (
+            <EmptyState
+              title={copy.casualSquadNoResults}
+              icon="people"
+              secondaryAction={
+                filterActivity !== ALL || submittedQuery
+                  ? {
+                      label: copy.ui.clearFilters,
+                      onPress: () => {
+                        setFilterActivity(ALL);
+                        setQuery("");
+                        setSubmittedQuery("");
+                      },
+                    }
+                  : undefined
+              }
+              testID="squads-empty"
+            />
           ) : (
-            <>
-              <Text style={styles.label}>{copy.filterByActivity}</Text>
-              <View style={styles.chips}>
-                {selectedActivities.map((activity) => (
-                  <Chip
-                    key={activity.slug}
-                    label={activity.name}
-                    selected={activitySlug === activity.slug}
-                    onPress={() => {
-                      setActivitySlug(activity.slug);
-                      setActiveSport(activity.slug);
-                    }}
+            <View>
+              {squads.map((squad) => (
+                <View key={squad.id} style={styles.squad} testID={`squad-${squad.id}`}>
+                  <TeamRow
+                    locale={locale}
+                    name={squad.name}
+                    sport={{ slug: squad.activitySlug, name: sportName(squad.activitySlug, squad.activityName) }}
+                    memberCount={squad.memberCount}
+                    capacity={squad.maxMembers}
+                    role={`@${squad.ownerUsername}`}
                   />
-                ))}
-              </View>
-              <Text style={styles.label}>{copy.casualSquadFormat}</Text>
-              <View style={styles.chips}>
-                {formats.map((format) => (
-                  <Chip
-                    key={format.code}
-                    label={format.name}
-                    selected={formatCode === format.code}
-                    onPress={() => setFormatCode(format.code)}
-                  />
-                ))}
-              </View>
-              <TextInput
-                accessibilityLabel={copy.casualSquadName}
-                maxLength={100}
-                onChangeText={setName}
-                placeholder={copy.casualSquadName}
-                placeholderTextColor="#72796b"
-                style={styles.input}
-                value={name}
-              />
-              <TextInput
-                accessibilityLabel={copy.casualSquadDescription}
-                maxLength={500}
-                multiline
-                onChangeText={setDescription}
-                placeholder={copy.casualSquadDescription}
-                placeholderTextColor="#72796b"
-                style={[styles.input, styles.multiline]}
-                value={description}
-              />
-              <Text style={styles.label}>{copy.casualSquadCapacity}</Text>
-              <View style={styles.chips}>
-                {CAPACITIES.map((count) => (
-                  <Chip
-                    key={count}
-                    label={String(count)}
-                    selected={capacity === count}
-                    onPress={() => setCapacity(count)}
-                  />
-                ))}
-              </View>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityState={{ disabled: busy || name.trim().length < 3 || !formatCode }}
-                disabled={busy || name.trim().length < 3 || !formatCode}
-                onPress={() => void createSquad()}
-                style={[
-                  styles.primaryButton,
-                  { backgroundColor: activeTheme.accent },
-                  (busy || name.trim().length < 3) && styles.disabled,
-                ]}
-              >
-                {busy ? <ActivityIndicator color="#080D16" /> : (
-                  <Text style={styles.primaryButtonText}>{copy.casualSquadCreate}</Text>
-                )}
-              </Pressable>
-            </>
+                  {squad.description ? (
+                    <AppText variant="caption" color="textSecondary" style={styles.inset}>
+                      {squad.description}
+                    </AppText>
+                  ) : null}
+                  <View style={[styles.inset, styles.actionRow]}>
+                    <AppText variant="caption" color={squad.status === "OPEN" ? "open" : "full"}>
+                      {squad.status === "OPEN" ? copy.casualSquadOpen : copy.casualSquadFull}
+                    </AppText>
+                    {squadAction(squad)}
+                  </View>
+                </View>
+              ))}
+            </View>
           )}
         </View>
 
-        <Text style={styles.sectionTitle}>{copy.casualSquadBrowse}</Text>
-        <TextInput
-          accessibilityLabel={copy.casualSquadSearch}
-          maxLength={50}
-          onChangeText={setQuery}
-          onSubmitEditing={() => void loadSquads()}
-          placeholder={copy.casualSquadSearch}
-          placeholderTextColor="#72796b"
-          returnKeyType="search"
-          style={styles.input}
-          value={query}
-        />
-        <Pressable
-          accessibilityRole="button"
-          disabled={loading}
-          onPress={() => void loadSquads()}
-          style={[styles.secondaryButton, loading && styles.disabled]}
-        >
-          <Text style={styles.secondaryButtonText}>{copy.searchButton}</Text>
-        </Pressable>
-
-        {error ? <Text accessibilityLiveRegion="polite" style={styles.error}>{error}</Text> : null}
-        {notice ? <Text accessibilityLiveRegion="polite" style={styles.notice}>{notice}</Text> : null}
-        {loading ? (
-          <ActivityIndicator color={activeTheme.accent} style={styles.loader} />
-        ) : squads.length === 0 ? (
-          <Text style={styles.empty}>{copy.casualSquadNoResults}</Text>
-        ) : (
-          <View style={styles.results}>
-            {squads.map((squad) => (
-              <View key={squad.id} style={styles.card}>
-                <View style={styles.matchHeader}>
-                  <Text style={styles.matchStatus}>
-                    {squad.status === "OPEN" ? copy.casualSquadOpen : copy.casualSquadFull}
-                  </Text>
-                  <Text style={styles.details}>
-                    {squad.memberCount}/{squad.maxMembers}
-                  </Text>
-                </View>
-                <Text style={styles.matchTitle}>{squad.name}</Text>
-                <Text style={styles.details}>
-                  {activities.find((activity) => activity.slug === squad.activitySlug)?.name
-                    ?? squad.activityName} · {squad.formatCode} · @{squad.ownerUsername}
-                </Text>
-                {squad.description ? <Text style={styles.details}>{squad.description}</Text> : null}
-                {squad.viewerStatus === "OWNER" ? (
-                  <ActionButton
-                    label={copy.casualSquadCancel}
-                    busy={busySquadId === squad.id}
-                    destructive
-                    onPress={() => confirmCancel(squad)}
+        <View style={styles.stack}>
+          <SectionHeader title={copy.casualSquadCreate} />
+          {selectedActivities.length === 0 || !createActivity ? (
+            <AppText color="textSecondary">{copy.noAvailableActivities}</AppText>
+          ) : (
+            <>
+              {selectedActivities.length > 1 ? (
+                <>
+                  <AppText variant="label">{copy.tournamentUi.sportLabel}</AppText>
+                  <ChipRow
+                    options={selectedActivities.map((activity) => ({ value: activity.slug, label: activity.name }))}
+                    selected={createActivity.slug}
+                    onToggle={setActivitySlug}
+                    accessibilityLabel={copy.tournamentUi.sportLabel}
+                    locale={locale}
                   />
-                ) : squad.viewerStatus === "MEMBER" ? (
-                  <ActionButton
-                    label={copy.casualSquadLeave}
-                    busy={busySquadId === squad.id}
-                    destructive
-                    onPress={() => void runAction(squad.id, () => leaveCasualSquad(squad.id))}
+                </>
+              ) : null}
+              {formats.length > 0 ? (
+                <>
+                  <AppText variant="label">{copy.casualSquadFormat}</AppText>
+                  <ChipRow
+                    options={formats.map((format) => ({ value: format.code, label: format.name }))}
+                    selected={chosenFormat}
+                    onToggle={setFormatCode}
+                    accessibilityLabel={copy.casualSquadFormat}
+                    locale={locale}
                   />
-                ) : squad.status === "OPEN" ? (
-                  <ActionButton
-                    label={copy.casualSquadJoin}
-                    busy={busySquadId === squad.id}
-                    onPress={() => void runAction(squad.id, () => joinCasualSquad(squad.id))}
-                  />
-                ) : null}
-              </View>
-            ))}
-          </View>
-        )}
-      </ScrollView>
-    </View>
-  );
-}
+                </>
+              ) : null}
+              <TextField
+                label={copy.casualSquadName}
+                locale={locale}
+                value={name}
+                onChangeText={(value) => {
+                  setName(value);
+                  if (nameError) setNameError(undefined);
+                }}
+                helper={t.nameHelper}
+                error={nameError}
+                maxLength={SQUAD_NAME_MAX}
+                testID="squad-name"
+              />
+              <TextField
+                label={copy.casualSquadDescription}
+                locale={locale}
+                optional
+                value={description}
+                onChangeText={setDescription}
+                helper={t.descriptionHelper}
+                maxLength={SQUAD_DESCRIPTION_MAX}
+                showCounter="always"
+                multiline
+                testID="squad-description"
+              />
+              <AppText variant="label">{copy.casualSquadCapacity}</AppText>
+              <ChipRow
+                options={SQUAD_CAPACITIES.map((count) => ({ value: String(count), label: String(count) }))}
+                selected={String(capacity)}
+                onToggle={(value) => setCapacity(Number(value))}
+                accessibilityLabel={copy.casualSquadCapacity}
+                locale={locale}
+              />
+              <Button label={copy.casualSquadCreate} loading={busy} onPress={() => void createSquad()} testID="squad-create" />
+            </>
+          )}
+        </View>
+      </View>
 
-function Chip({ label, selected, onPress }: {
-  label: string;
-  selected: boolean;
-  onPress: () => void;
-}) {
-  const { activeTheme } = useSportTheme();
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ selected }}
-      onPress={onPress}
-      style={[
-        styles.chip,
-        selected && { backgroundColor: activeTheme.accent, borderColor: activeTheme.accent },
-      ]}
-    >
-      <Text style={[styles.chipText, selected && styles.chipTextSelected]}>{label}</Text>
-    </Pressable>
-  );
-}
-
-function ActionButton({ label, busy, onPress, destructive = false }: {
-  label: string;
-  busy: boolean;
-  onPress: () => void;
-  destructive?: boolean;
-}) {
-  return (
-    <PrimaryButton
-      label={label}
-      onPress={onPress}
-      loading={busy}
-      destructive={destructive}
-      style={styles.actionButton}
-    />
+      <ConfirmDialog
+        visible={cancelTarget !== null}
+        title={copy.casualSquadCancel}
+        body={copy.casualSquadCancelConfirmation}
+        confirmLabel={copy.casualSquadCancel}
+        cancelLabel={t.keep}
+        destructive
+        loading={cancelTarget !== null && busySquadId === cancelTarget.id}
+        onCancel={() => setCancelTarget(null)}
+        onConfirm={() => {
+          const target = cancelTarget;
+          setCancelTarget(null);
+          if (target) void runAction(target, () => cancelCasualSquad(target.id), t.cancelled);
+        }}
+      />
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: "transparent" },
-  scroll: { flex: 1 },
-  content: { width: "100%", maxWidth: 760, alignSelf: "center", padding: 20, paddingTop: 24, paddingBottom: 48 },
-  top: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  wordmark: { color: "#FFFFFF", fontSize: 15, fontWeight: "900", letterSpacing: 4 },
-  close: { color: "#A78BFA", fontSize: 14, fontWeight: "700", minHeight: 40, textAlignVertical: "center" },
-  title: { color: "#FFFFFF", fontSize: 30, lineHeight: 36, fontWeight: "900", marginTop: 24 },
-  description: { color: "#9CA3AF", fontSize: 14, lineHeight: 21, marginTop: 9, marginBottom: 10 },
-  sectionTitle: { color: "#FFFFFF", fontSize: 18, fontWeight: "800", marginTop: 14 },
-  card: { backgroundColor: "#141D29", borderColor: "#283445", borderWidth: 1, borderRadius: 18, padding: 16, marginTop: 12 },
-  label: { color: "#9CA3AF", fontSize: 12, fontWeight: "700", marginTop: 14 },
-  chips: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 10 },
-  chip: { minHeight: 40, justifyContent: "center", borderWidth: 1, borderColor: "#344153", borderRadius: 999, paddingHorizontal: 12, paddingVertical: 8 },
-  chipText: { color: "#D1D5DB", fontSize: 12, fontWeight: "700" },
-  chipTextSelected: { color: "#080D16" },
-  input: { minHeight: 48, backgroundColor: "#141D29", color: "#FFFFFF", borderColor: "#344153", borderWidth: 1, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, marginTop: 12, fontSize: 15 },
-  multiline: { minHeight: 76, textAlignVertical: "top" },
-  primaryButton: { backgroundColor: "#A78BFA", borderRadius: 12, minHeight: 48, alignItems: "center", justifyContent: "center", marginTop: 16, paddingHorizontal: 14 },
-  primaryButtonText: { color: "#080D16", fontSize: 14, fontWeight: "900" },
-  secondaryButton: { backgroundColor: "#141D29", borderColor: "#344153", borderWidth: 1, borderRadius: 12, minHeight: 46, alignItems: "center", justifyContent: "center", marginTop: 12 },
-  secondaryButtonText: { color: "#FFFFFF", fontWeight: "800" },
-  disabled: { opacity: 0.55 },
-  results: { gap: 8, marginTop: 4 },
-  matchHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  matchStatus: { color: "#4ADE80", fontSize: 11, fontWeight: "900", textTransform: "uppercase" },
-  matchTitle: { color: "#FFFFFF", fontSize: 17, fontWeight: "800", marginTop: 8 },
-  details: { color: "#9CA3AF", fontSize: 13, lineHeight: 19, marginTop: 6 },
-  actionButton: { marginTop: 12 },
-  empty: { color: "#9CA3AF", marginTop: 16, lineHeight: 21 },
-  error: { color: "#FCA5A5", marginTop: 14 },
-  notice: { color: "#4ADE80", marginTop: 14 },
-  loader: { marginTop: 24 },
+  sections: { gap: space[6], paddingTop: space[2] },
+  stack: { gap: space[3] },
+  squad: { paddingBottom: space[3] },
+  inset: { paddingHorizontal: space[4] },
+  actionRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space[2] },
 });
