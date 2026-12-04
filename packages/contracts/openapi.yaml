@@ -101,8 +101,14 @@ paths:
                   debugVerificationCode:
                     type: string
                     description: Present only with the development/test mock email adapter.
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
         "409":
-          description: Email or username already in use
+          description: Email (code EMAIL_TAKEN) or username (code USERNAME_TAKEN) already in use
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorProblem"
         "429":
           $ref: "#/components/responses/TooManyAttempts"
         "503":
@@ -223,9 +229,58 @@ paths:
         "200":
           description: Email verified
         "400":
-          description: Invalid, expired, or locked verification code
+          description: >-
+            Invalid, expired, or locked verification code (code VERIFICATION_CODE_INVALID; ask for a new one with
+            /v1/auth/resend-verification), or VALIDATION_FAILED
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorProblem"
         "429":
           $ref: "#/components/responses/TooManyAttempts"
+  /v1/auth/resend-verification:
+    post:
+      summary: Send a new email verification code without disclosing account existence
+      description: >-
+        For an account that has not verified its email yet, sends a new 6-digit code (the previous one stops
+        working). At most one new code per minute per account. Unknown, already verified and too-early requests
+        get the same 202 answer without a code. Counted against the account-recovery limit per client address.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email:
+                  type: string
+                  format: email
+                  maxLength: 320
+      responses:
+        "202":
+          description: Request accepted
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [accepted]
+                properties:
+                  accepted:
+                    type: boolean
+                  debugVerificationCode:
+                    type: string
+                    description: Present only with the development/test mock email adapter, when a code was sent.
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "429":
+          $ref: "#/components/responses/TooManyAttempts"
+        "503":
+          description: Email delivery provider is not configured (code EMAIL_NOT_CONFIGURED)
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorProblem"
   /v1/auth/forgot-password:
     post:
       summary: Request a password reset email without disclosing account existence
@@ -292,7 +347,7 @@ paths:
         "204":
           description: Password changed and all existing sessions revoked
         "400":
-          description: Invalid, expired, or locked reset code
+          description: Invalid, expired, or locked reset code (code RESET_CODE_INVALID), or VALIDATION_FAILED
         "429":
           $ref: "#/components/responses/TooManyAttempts"
   /v1/auth/login:
@@ -319,10 +374,22 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/SessionTokens"
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
         "401":
-          description: Invalid credentials
+          description: Wrong email or password (code INVALID_CREDENTIALS)
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorProblem"
         "403":
-          description: Email verification required
+          description: >-
+            Email not verified yet (code EMAIL_NOT_VERIFIED); the app offers /v1/auth/resend-verification and the
+            verification screen
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorProblem"
         "429":
           $ref: "#/components/responses/TooManyAttempts"
   /v1/auth/refresh:
@@ -721,10 +788,53 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/OfficialTeam"
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
         "409":
-          description: User already has an official team for this activity, or the name is already used
+          description: >-
+            The name is already used in this activity (code TEAM_NAME_TAKEN), or the user already belongs to an
+            official team for this activity (code TEAM_MEMBERSHIP_EXISTS)
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorProblem"
         "422":
-          description: Account, profile activity, or creator-license eligibility is missing
+          description: >-
+            The activity is not on the profile (code ACTIVITY_NOT_ON_PROFILE), the email is not verified (code
+            EMAIL_NOT_VERIFIED), or there is no team-creator licence and no Gold I rank for the activity (code
+            TEAM_CREATOR_LICENCE_REQUIRED). Check GET /v1/teams/creator-eligibility before showing the form.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorProblem"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  /v1/teams/creator-eligibility:
+    get:
+      summary: Whether the caller may create an official team
+      description: >-
+        Called when the Teams screen opens, so the app can explain what is missing instead of showing the create
+        form. Without activity, the answer is for any activity on the profile.
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: activity
+          required: false
+          schema:
+            type: string
+            maxLength: 80
+      responses:
+        "200":
+          description: Eligibility and the reasons when not eligible
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TeamCreatorEligibility"
+        "401":
+          description: Authentication required
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /v1/admin/team-creator-licenses:
     get:
       summary: List team creator licenses
@@ -1257,9 +1367,33 @@ paths:
             type: string
             minLength: 2
             maxLength: 50
+        - in: query
+          name: city
+          description: Only matches in this city (case-insensitive exact match).
+          schema:
+            type: string
+            maxLength: 60
+        - in: query
+          name: from
+          description: Only matches starting at or after this instant (ISO-8601, e.g. 2026-12-04T18:00:00Z).
+          schema:
+            type: string
+            format: date-time
+        - in: query
+          name: to
+          description: Only matches starting before this instant; must be after from.
+          schema:
+            type: string
+            format: date-time
+        - in: query
+          name: openOnly
+          description: Only OPEN matches (free places) that have not started.
+          schema:
+            type: boolean
+            default: false
       responses:
         "200":
-          description: Up to 50 visible matches
+          description: Up to 50 visible matches ordered by startAt ascending (matches that have ended come last)
           content:
             application/json:
               schema:
@@ -1267,14 +1401,14 @@ paths:
                 items:
                   $ref: "#/components/schemas/Match"
         "400":
-          description: Search query is invalid
+          $ref: "#/components/responses/ValidationFailed"
         "401":
           description: Authentication required
         "429":
-          description: Match search request limit exceeded
+          $ref: "#/components/responses/RateLimited"
     post:
       summary: Create a public casual match with individual player slots
-      description: The activity must be selected on the organizer's profile. The organizer is added as the first participant. Ranked rules, team-vs-team rosters, venues, invitations, and booking are not implemented.
+      description: The activity must be selected on the organizer's profile, and the start must be 15 minutes to 30 days ahead. The organizer is added as the first participant. City, place (free text or a venue from /v1/venues) and format are optional. Ranked rules, team-vs-team rosters and booking are not implemented.
       security:
         - bearerAuth: []
       requestBody:
@@ -1292,12 +1426,25 @@ paths:
                 $ref: "#/components/schemas/Match"
         "401":
           description: Authentication required
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
         "409":
-          description: Organizer has another non-cancelled match during this time
+          description: Organizer has another non-cancelled match during this time (code MATCH_TIME_CONFLICT)
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorProblem"
         "422":
-          description: Activity is not selected or match time window is invalid
+          description: >-
+            Activity is not on the profile (ACTIVITY_NOT_ON_PROFILE), the end is not after the start
+            (MATCH_TIME_INVALID), or the start is less than 15 minutes (MATCH_START_TOO_SOON) or more than 30 days
+            (MATCH_START_TOO_FAR) ahead
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorProblem"
         "429":
-          description: Match creation request limit exceeded
+          $ref: "#/components/responses/RateLimited"
   /v1/matches/{id}:
     get:
       summary: Get a visible upcoming match
@@ -3998,6 +4145,23 @@ components:
         type: integer
         minimum: 1
   responses:
+    ValidationFailed:
+      description: >-
+        Request validation failed (code VALIDATION_FAILED). fieldErrors lists each rejected field with REQUIRED,
+        TOO_SHORT, TOO_LONG, INVALID_FORMAT or INVALID.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ErrorProblem"
+    RateLimited:
+      description: Per-user action limit reached (code RATE_LIMITED); retry after Retry-After seconds.
+      headers:
+        Retry-After:
+          $ref: "#/components/headers/RetryAfter"
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ErrorProblem"
     TooManyAttempts:
       description: >-
         Too many sign-in, account or one-time-code requests from this client address, for this account or for this
@@ -4408,8 +4572,11 @@ components:
     ErrorProblem:
       type: object
       description: >-
-        RFC 9457 problem response with a stable machine-readable error code. Clients map the
-        code to translated text; the server never sends translated text.
+        RFC 9457 problem response with a stable machine-readable error code (launch-polish contract section 1).
+        Every non-2xx response carries a code; when no specific code applies the server sends the generic code of
+        the HTTP status (BAD_REQUEST, UNAUTHENTICATED, FORBIDDEN, NOT_FOUND, METHOD_NOT_ALLOWED, CONFLICT,
+        UNSUPPORTED_MEDIA_TYPE, UNPROCESSABLE, RATE_LIMITED, SERVICE_UNAVAILABLE, INTERNAL_ERROR). Clients map the
+        code to translated text; the server never sends translated text or exception messages.
       required: [status, code]
       properties:
         type:
@@ -4423,6 +4590,33 @@ components:
         code:
           type: string
           enum:
+            - VALIDATION_FAILED
+            - BAD_REQUEST
+            - UNAUTHENTICATED
+            - INVALID_CREDENTIALS
+            - EMAIL_NOT_VERIFIED
+            - FORBIDDEN
+            - NOT_FOUND
+            - METHOD_NOT_ALLOWED
+            - CONFLICT
+            - UNSUPPORTED_MEDIA_TYPE
+            - UNPROCESSABLE
+            - RATE_LIMITED
+            - SERVICE_UNAVAILABLE
+            - INTERNAL_ERROR
+            - EMAIL_TAKEN
+            - USERNAME_TAKEN
+            - VERIFICATION_CODE_INVALID
+            - RESET_CODE_INVALID
+            - ACTIVITY_NOT_ON_PROFILE
+            - TEAM_CREATOR_LICENCE_REQUIRED
+            - TEAM_NAME_TAKEN
+            - MATCH_FULL
+            - MATCH_STARTED
+            - MATCH_TIME_INVALID
+            - MATCH_START_TOO_SOON
+            - MATCH_START_TOO_FAR
+            - MATCH_TIME_CONFLICT
             - EMAIL_NOT_CONFIGURED
             - SMS_NOT_CONFIGURED
             - SMS_RATE_LIMITED
@@ -4481,6 +4675,23 @@ components:
             - ACCOUNT_DELETION_ALREADY_REQUESTED
             - ACCOUNT_DELETION_NOT_REQUESTED
             - PASSWORD_CONFIRMATION_FAILED
+        fieldErrors:
+          type: array
+          description: Only with code VALIDATION_FAILED. One entry per rejected request field.
+          items:
+            $ref: "#/components/schemas/FieldError"
+    FieldError:
+      type: object
+      required: [field, code]
+      properties:
+        field:
+          type: string
+          description: >-
+            The request field as the client sent it (JSON property, query parameter or path variable), or "body"
+            when the body is not readable JSON.
+        code:
+          type: string
+          enum: [REQUIRED, TOO_SHORT, TOO_LONG, INVALID_FORMAT, INVALID]
     TeamMatchCreate:
       type: object
       required: [homeTeamId, awayTeamId, startAt, endAt]
@@ -4942,9 +5153,26 @@ components:
           type: integer
           minimum: 2
           maximum: 64
+        city:
+          type: [string, "null"]
+          minLength: 2
+          maxLength: 60
+          description: Defaults to the venue's city when venueId is given.
+        place:
+          type: [string, "null"]
+          maxLength: 120
+          description: Venue or pitch name, free text. Defaults to the venue's name when venueId is given.
+        venueId:
+          type: [string, "null"]
+          format: uuid
+          description: An active venue from /v1/venues; unknown ids fail with VALIDATION_FAILED on venueId.
+        format:
+          type: [string, "null"]
+          pattern: "^[0-9]{1,2}v[0-9]{1,2}$"
+          examples: ["5v5"]
     Match:
       type: object
-      required: [id, ownerId, ownerUsername, ownerDisplayName, activitySlug, title, startAt, endAt, maxPlayers, participantCount, availableSpots, status, viewerStatus, offerExpiresAt, resultText, resultSubmittedAt, createdAt]
+      required: [id, ownerId, ownerUsername, ownerDisplayName, activitySlug, title, startAt, endAt, maxPlayers, participantCount, availableSpots, status, viewerStatus, offerExpiresAt, resultText, resultSubmittedAt, createdAt, city, place, venueId, format]
       properties:
         id:
           type: string
@@ -4992,6 +5220,32 @@ components:
         createdAt:
           type: string
           format: date-time
+        city:
+          type: [string, "null"]
+        place:
+          type: [string, "null"]
+        venueId:
+          type: [string, "null"]
+          format: uuid
+        format:
+          type: [string, "null"]
+    TeamCreatorEligibility:
+      type: object
+      required: [eligible, reasons, activitySlugs]
+      properties:
+        eligible:
+          type: boolean
+        reasons:
+          type: array
+          description: Empty exactly when eligible.
+          items:
+            type: string
+            enum: [EMAIL_NOT_VERIFIED, TEAM_CREATOR_LICENCE_REQUIRED, NO_ACTIVITY_ON_PROFILE]
+        activitySlugs:
+          type: array
+          description: Profile activities a team can be created for now (empty when not eligible).
+          items:
+            type: string
     MatchParticipant:
       type: object
       required: [userId, username, displayName, joinedAt, checkedInAt]
