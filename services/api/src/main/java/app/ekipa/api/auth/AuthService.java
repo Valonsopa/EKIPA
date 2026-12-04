@@ -2,6 +2,7 @@ package app.ekipa.api.auth;
 
 import app.ekipa.api.error.ApiException;
 import app.ekipa.api.error.ErrorCode;
+import app.ekipa.api.error.FieldErrorCode;
 import app.ekipa.api.security.AuthPrincipal;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -23,7 +24,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class AuthService {
@@ -56,7 +56,7 @@ public class AuthService {
     @Transactional
     public RegistrationResponse register(RegistrationRequest request) {
         if (request.password().getBytes(StandardCharsets.UTF_8).length > 72) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Password exceeds 72 UTF-8 bytes");
+            throw ApiException.invalidField("password", FieldErrorCode.TOO_LONG);
         }
 
         UUID userId = UUID.randomUUID();
@@ -65,6 +65,14 @@ public class AuthService {
         String usernameNormalized = username.toLowerCase(Locale.ROOT);
         String code = newVerificationCode();
         Instant now = clock.instant();
+        // The app tells the user which of the two is taken (contract section 1). The unique indexes still decide
+        // a race between two registrations; the loser gets the generic CONFLICT.
+        if (exists("SELECT COUNT(*) FROM users WHERE email_normalized = ?", email)) {
+            throw new ApiException(HttpStatus.CONFLICT, ErrorCode.EMAIL_TAKEN);
+        }
+        if (exists("SELECT COUNT(*) FROM player_profiles WHERE username_normalized = ?", usernameNormalized)) {
+            throw new ApiException(HttpStatus.CONFLICT, ErrorCode.USERNAME_TAKEN);
+        }
         try {
             jdbcTemplate.update("""
                     INSERT INTO users
@@ -93,7 +101,7 @@ public class AuthService {
                     Timestamp.from(now),
                     Timestamp.from(now));
         } catch (DuplicateKeyException exception) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Email or username is already in use");
+            throw new ApiException(HttpStatus.CONFLICT, ErrorCode.CONFLICT, "Email or username was taken concurrently");
         }
 
         verificationCodeDelivery.send(userId, email, code);
@@ -118,14 +126,14 @@ public class AuthService {
                                 ? null : resultSet.getTimestamp("verification_expires_at").toInstant()),
                 email);
         VerificationRecord record = records.stream().findFirst()
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid verification code"));
+                .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.VERIFICATION_CODE_INVALID, "Invalid verification code"));
         if (record.emailVerified()) {
             return new VerificationResponse(true);
         }
 
         Instant now = clock.instant();
         if (record.codeHash() == null || record.expiresAt() == null || !record.expiresAt().isAfter(now)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid or expired verification code");
+            throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.VERIFICATION_CODE_INVALID, "Invalid or expired verification code");
         }
         byte[] expected = HexFormat.of().parseHex(record.codeHash());
         byte[] actual = HexFormat.of().parseHex(TokenHasher.hash(request.code()));
@@ -142,7 +150,7 @@ public class AuthService {
                     WHERE id = ? AND email_verified = FALSE AND verification_code_hash = ?
                         AND verification_attempts < 5
                     """, record.userId(), record.codeHash());
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid or expired verification code");
+            throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.VERIFICATION_CODE_INVALID, "Invalid or expired verification code");
         }
         int verified = jdbcTemplate.update("""
                 UPDATE users
@@ -152,9 +160,58 @@ public class AuthService {
                     AND verification_expires_at > ?
                 """, record.userId(), record.codeHash(), Timestamp.from(now));
         if (verified != 1) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid or expired verification code");
+            throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.VERIFICATION_CODE_INVALID, "Invalid or expired verification code");
         }
         return new VerificationResponse(true);
+    }
+
+    /**
+     * Sends a new email verification code to an account that has not verified its email yet. The answer is the same
+     * whether or not the address has an account, is already verified or asked less than a minute ago, so it cannot
+     * be used to find out which addresses are registered. The dev and test profiles return the code in
+     * {@code debugVerificationCode}, like registration.
+     */
+    @Transactional
+    public ForgotPasswordResponse resendVerification(ResendVerificationRequest request) {
+        if (!verificationCodeDelivery.isAvailable()) {
+            throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, ErrorCode.EMAIL_NOT_CONFIGURED);
+        }
+        String email = normalizeEmail(request.email());
+        List<ResendRecord> users = jdbcTemplate.query("""
+                SELECT id, email, email_verified, verification_expires_at
+                FROM users WHERE email_normalized = ? FOR UPDATE
+                """,
+                (resultSet, rowNumber) -> new ResendRecord(
+                        resultSet.getObject("id", UUID.class),
+                        resultSet.getString("email"),
+                        resultSet.getBoolean("email_verified"),
+                        resultSet.getTimestamp("verification_expires_at") == null
+                                ? null : resultSet.getTimestamp("verification_expires_at").toInstant()),
+                email);
+        ResendRecord user = users.stream().findFirst().orElse(null);
+        if (user == null || user.emailVerified()) {
+            return new ForgotPasswordResponse(true, null);
+        }
+        Instant now = clock.instant();
+        // The last code was sent when its expiry was set: at most one new code per minute.
+        if (user.expiresAt() != null
+                && user.expiresAt().minus(verificationCodeMinutes, ChronoUnit.MINUTES)
+                        .isAfter(now.minus(1, ChronoUnit.MINUTES))) {
+            return new ForgotPasswordResponse(true, null);
+        }
+        String code = newVerificationCode();
+        jdbcTemplate.update("""
+                UPDATE users
+                SET verification_code_hash = ?, verification_expires_at = ?, verification_attempts = 0
+                WHERE id = ? AND email_verified = FALSE
+                """,
+                TokenHasher.hash(code),
+                Timestamp.from(now.plus(verificationCodeMinutes, ChronoUnit.MINUTES)),
+                user.userId());
+        verificationCodeDelivery.send(user.userId(), user.email(), code);
+        return new ForgotPasswordResponse(
+                true,
+                verificationCodeDelivery.debugCodeFor(user.userId()).orElse(null));
     }
 
     @Transactional
@@ -212,7 +269,7 @@ public class AuthService {
     @Transactional
     public boolean resetPassword(ResetPasswordRequest request) {
         if (request.newPassword().getBytes(StandardCharsets.UTF_8).length > 72) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Password exceeds 72 UTF-8 bytes");
+            throw ApiException.invalidField("newPassword", FieldErrorCode.TOO_LONG);
         }
 
         String email = normalizeEmail(request.email());
@@ -285,7 +342,7 @@ public class AuthService {
     @Transactional
     public TokenResponse login(LoginRequest request) {
         if (request.password().getBytes(StandardCharsets.UTF_8).length > 72) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Password exceeds 72 UTF-8 bytes");
+            throw ApiException.invalidField("password", FieldErrorCode.TOO_LONG);
         }
         String email = normalizeEmail(request.email());
         List<LoginRecord> users = jdbcTemplate.query("""
@@ -298,12 +355,12 @@ public class AuthService {
                         resultSet.getBoolean("email_verified")),
                 email);
         LoginRecord user = users.stream().findFirst()
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid credentials"));
+                .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, ErrorCode.INVALID_CREDENTIALS, "Invalid credentials"));
         if (!passwordEncoder.matches(request.password(), user.passwordHash())) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid credentials");
+            throw new ApiException(HttpStatus.UNAUTHORIZED, ErrorCode.INVALID_CREDENTIALS, "Invalid credentials");
         }
         if (!user.emailVerified()) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Email verification is required");
+            throw new ApiException(HttpStatus.FORBIDDEN, ErrorCode.EMAIL_NOT_VERIFIED, "Email verification is required");
         }
         return createSession(user.userId());
     }
@@ -323,10 +380,10 @@ public class AuthService {
                                 ? null : resultSet.getTimestamp("revoked_at").toInstant()),
                 refreshHash);
         RefreshRecord session = sessions.stream().findFirst()
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid refresh token"));
+                .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, ErrorCode.UNAUTHENTICATED, "Invalid refresh token"));
         Instant now = clock.instant();
         if (session.revokedAt() != null || !session.refreshExpiresAt().isAfter(now)) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid or expired refresh token");
+            throw new ApiException(HttpStatus.UNAUTHORIZED, ErrorCode.UNAUTHENTICATED, "Invalid or expired refresh token");
         }
 
         TokenPair pair = createTokenPair();
@@ -344,7 +401,7 @@ public class AuthService {
                 session.id(),
                 refreshHash);
         if (updated != 1) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Refresh token has already been used");
+            throw new ApiException(HttpStatus.UNAUTHORIZED, ErrorCode.UNAUTHENTICATED, "Refresh token has already been used");
         }
         return pair.toResponse(session.id());
     }
@@ -410,7 +467,7 @@ public class AuthService {
                 """,
                 Timestamp.from(clock.instant()), sessionId, userId);
         if (updated == 0) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Session not found");
+            throw new ApiException(HttpStatus.NOT_FOUND, ErrorCode.NOT_FOUND, "Session not found");
         }
     }
 
@@ -457,6 +514,14 @@ public class AuthService {
     /** The form an email address is stored and looked up in (also the key of the per-account sign-in limit). */
     static String normalizeEmail(String email) {
         return email.trim().toLowerCase(Locale.ROOT);
+    }
+
+    private boolean exists(String sql, Object argument) {
+        Integer count = jdbcTemplate.queryForObject(sql, Integer.class, argument);
+        return count != null && count > 0;
+    }
+
+    private record ResendRecord(UUID userId, String email, boolean emailVerified, Instant expiresAt) {
     }
 
     private record VerificationRecord(UUID userId, boolean emailVerified, String codeHash, Instant expiresAt) {

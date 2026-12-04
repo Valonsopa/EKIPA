@@ -14,7 +14,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.bind.annotation.ResponseStatus;
-import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 @RequestMapping("/v1/auth")
@@ -76,6 +75,15 @@ public class AuthController {
         return authService.verifyEmail(request);
     }
 
+    /** Sends a new email verification code (same answer for every address; see AuthService). */
+    @PostMapping("/resend-verification")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public ForgotPasswordResponse resendVerification(
+            @Valid @RequestBody ResendVerificationRequest request, HttpServletRequest http) {
+        limitClient(RateLimitRule.ACCOUNT_RECOVERY_PER_IP, http);
+        return authService.resendVerification(request);
+    }
+
     @PostMapping("/forgot-password")
     @ResponseStatus(HttpStatus.ACCEPTED)
     public ForgotPasswordResponse forgotPassword(
@@ -89,7 +97,7 @@ public class AuthController {
     public void resetPassword(@Valid @RequestBody ResetPasswordRequest request, HttpServletRequest http) {
         limitClient(RateLimitRule.ACCOUNT_RECOVERY_PER_IP, http);
         if (!authService.resetPassword(request)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid or expired reset code");
+            throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.RESET_CODE_INVALID);
         }
     }
 
