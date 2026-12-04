@@ -1,477 +1,554 @@
-import { useState } from "react";
-import { MaterialCommunityIcons } from "@expo/vector-icons";
+import { useEffect, useState } from "react";
+import { Pressable, StyleSheet, View } from "react-native";
+import { getCopy, type Locale } from "@ekipa/i18n";
+import { login, register, requestPasswordReset, resendVerification, resetPassword, verifyEmail } from "../api";
+import { LOCALES } from "../i18n/locale";
+import { describeError, isEmailNotVerified } from "../i18n/errorMessages";
 import {
-  KeyboardAvoidingView,
-  ScrollView,
-  StyleSheet,
-  Text,
-  Pressable,
-  View,
-  Platform,
-} from "react-native";
-import type { Locale } from "@ekipa/i18n";
-import { getCopy } from "@ekipa/i18n";
-import {
-  login,
-  register,
-  requestPasswordReset,
-  resetPassword,
-  verifyEmail,
-} from "../api";
-import { errorMessage } from "../i18n/errorMessages";
-import { PrimaryButton, ThemedInput as TextInput } from "../theme/components";
+  AppText,
+  Banner,
+  Button,
+  Icon,
+  Screen,
+  SegmentedControl,
+  TextField,
+  color,
+  control,
+  fill,
+  iconSize,
+  radius,
+  space,
+  textColor,
+  touch,
+  useToast,
+} from "../theme";
+
+export type AuthStep = "welcome" | "signIn" | "signUp" | "verify" | "forgot" | "reset";
+
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const USERNAME_PATTERN = /^[A-Za-z0-9_]{3,30}$/;
+const CODE_PATTERN = /^[0-9]{6}$/;
+export const PASSWORD_MIN = 12;
+const RESEND_COOLDOWN_SECONDS = 60;
 
 type Props = {
   locale: Locale;
-  initialMode?: "login" | "register";
-  onAuthenticated: () => void;
-  onClose: () => void;
+  onChangeLocale: (locale: Locale) => void;
+  onSignedIn: () => void;
+  notice?: "sessionExpired" | "storage" | null;
+  initialStep?: AuthStep;
 };
 
-type Mode = "login" | "register" | "verify" | "forgot" | "reset";
+type Errors = Partial<Record<"email" | "password" | "username" | "displayName" | "age" | "code", string>>;
 
-export function AuthScreen({ locale, initialMode = "login", onAuthenticated, onClose }: Props) {
+/**
+ * Welcome, sign up, verify email (with resend), sign in, forgot and reset password. Every step is a full screen
+ * with a fixed header; sign-in lands on Home.
+ */
+export function AuthFlow({ locale, onChangeLocale, onSignedIn, notice = null, initialStep = "welcome" }: Props) {
   const copy = getCopy(locale);
-  const [mode, setMode] = useState<Mode>(initialMode);
+  const t = copy.auth;
+  const toast = useToast();
+  const [step, setStep] = useState<AuthStep>(initialStep);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [passwordVisible, setPasswordVisible] = useState(false);
   const [username, setUsername] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [ageConfirmed, setAgeConfirmed] = useState(false);
-  const [verificationCode, setVerificationCode] = useState("");
-  const [debugCode, setDebugCode] = useState<string | undefined>();
+  const [code, setCode] = useState("");
+  const [devCode, setDevCode] = useState<string | undefined>();
+  const [errors, setErrors] = useState<Errors>({});
+  const [formError, setFormError] = useState<string | null>(null);
+  const [info, setInfo] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const [success, setSuccess] = useState("");
+  const [resendBusy, setResendBusy] = useState(false);
+  const [cooldown, setCooldown] = useState(0);
 
-  async function submitRegistration() {
+  useEffect(() => {
+    if (cooldown <= 0) return undefined;
+    const timer = setTimeout(() => setCooldown((value) => value - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [cooldown]);
+
+  function go(next: AuthStep) {
+    setErrors({});
+    setFormError(null);
+    if (next !== "verify") setInfo(null);
+    setStep(next);
+  }
+
+  function fail(reason: unknown, fallback: string) {
+    const described = describeError(reason, copy, fallback);
+    const fieldErrors: Errors = {};
+    for (const [field, message] of Object.entries(described.fieldErrors)) {
+      if (field === "newPassword") fieldErrors.password = message;
+      else if (field === "ageConfirmed") fieldErrors.age = message;
+      else if (field in { email: 1, password: 1, username: 1, displayName: 1, code: 1 }) fieldErrors[field as keyof Errors] = message;
+    }
+    if (described.fieldErrors && Object.keys(fieldErrors).length > 0) setErrors(fieldErrors);
+    if (reason && typeof reason === "object" && "code" in reason) {
+      const code = (reason as { code?: string }).code;
+      if (code === "EMAIL_TAKEN") return setErrors({ email: copy.errors.emailTaken });
+      if (code === "USERNAME_TAKEN") return setErrors({ username: copy.errors.usernameTaken });
+      if (code === "VERIFICATION_CODE_INVALID" || code === "RESET_CODE_INVALID") return setErrors({ code: described.message });
+    }
+    setFormError(described.message);
+  }
+
+  async function run(action: () => Promise<void>) {
     setBusy(true);
-    setError("");
-    setSuccess("");
+    setFormError(null);
     try {
-      const result = await register({
-        email: email.trim(),
-        password,
-        username: username.trim(),
-        displayName: displayName.trim(),
-        locale,
-        ageConfirmed,
-      });
-      setEmail(result.email);
-      setDebugCode(result.debugVerificationCode);
-      setVerificationCode(result.debugVerificationCode ?? "");
-      setMode("verify");
+      await action();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function checkEmail(next: Errors) {
+    if (!EMAIL_PATTERN.test(email.trim())) next.email = t.emailInvalid;
+  }
+
+  async function submitSignIn() {
+    const next: Errors = {};
+    checkEmail(next);
+    if (password.length === 0) next.password = copy.errors.fieldRequired;
+    setErrors(next);
+    if (Object.keys(next).length > 0) return;
+    await run(async () => {
+      try {
+        await login(email.trim(), password);
+        onSignedIn();
+      } catch (reason) {
+        if (isEmailNotVerified(reason)) {
+          setInfo(t.unverified);
+          go("verify");
+          return;
+        }
+        fail(reason, t.signInFailed);
+      }
+    });
+  }
+
+  async function submitSignUp() {
+    const next: Errors = {};
+    checkEmail(next);
+    if (password.length < PASSWORD_MIN) next.password = t.passwordShort;
+    if (!USERNAME_PATTERN.test(username.trim())) next.username = t.usernameInvalid;
+    if (!displayName.trim()) next.displayName = t.displayNameRequired;
+    if (!ageConfirmed) next.age = t.ageRequired;
+    setErrors(next);
+    if (Object.keys(next).length > 0) return;
+    await run(async () => {
+      try {
+        const result = await register({
+          email: email.trim(),
+          password,
+          username: username.trim(),
+          displayName: displayName.trim(),
+          locale,
+          ageConfirmed,
+        });
+        setDevCode(result.debugVerificationCode);
+        setCode(result.debugVerificationCode ?? "");
+        setCooldown(RESEND_COOLDOWN_SECONDS);
+        go("verify");
+      } catch (reason) {
+        fail(reason, t.signUpFailed);
+      }
+    });
+  }
+
+  async function submitVerify() {
+    if (!CODE_PATTERN.test(code.trim())) {
+      setErrors({ code: t.codeInvalid });
+      return;
+    }
+    setErrors({});
+    await run(async () => {
+      try {
+        await verifyEmail(email.trim(), code.trim());
+        if (password) {
+          await login(email.trim(), password);
+          onSignedIn();
+          return;
+        }
+        go("signIn");
+        setInfo(t.verified);
+      } catch (reason) {
+        fail(reason, copy.errors.verificationCodeInvalid);
+      }
+    });
+  }
+
+  async function resend() {
+    setResendBusy(true);
+    setFormError(null);
+    try {
+      const result = await resendVerification(email.trim());
+      setDevCode(result.debugVerificationCode);
+      if (result.debugVerificationCode) setCode(result.debugVerificationCode);
+      setCooldown(RESEND_COOLDOWN_SECONDS);
+      toast.show(t.resent);
     } catch (reason) {
-      setError(errorMessage(reason, copy, copy.authError));
+      fail(reason, copy.errors.generic);
     } finally {
-      setBusy(false);
+      setResendBusy(false);
     }
   }
 
-  async function submitLogin() {
-    setBusy(true);
-    setError("");
-    setSuccess("");
-    try {
-      await login(email.trim(), password);
-      onAuthenticated();
-    } catch (reason) {
-      setError(copy.authError);
-    } finally {
-      setBusy(false);
-    }
+  async function submitForgot() {
+    const next: Errors = {};
+    checkEmail(next);
+    setErrors(next);
+    if (Object.keys(next).length > 0) return;
+    await run(async () => {
+      try {
+        const result = await requestPasswordReset(email.trim());
+        setDevCode(result.debugVerificationCode);
+        setCode(result.debugVerificationCode ?? "");
+        go("reset");
+      } catch (reason) {
+        fail(reason, copy.errors.generic);
+      }
+    });
   }
 
-  async function submitVerification() {
-    setBusy(true);
-    setError("");
-    setSuccess("");
-    try {
-      await verifyEmail(email.trim(), verificationCode.trim());
-      await login(email.trim(), password);
-      onAuthenticated();
-    } catch (reason) {
-      setError(copy.authError);
-    } finally {
-      setBusy(false);
-    }
+  async function submitReset() {
+    const next: Errors = {};
+    if (!CODE_PATTERN.test(code.trim())) next.code = t.codeInvalid;
+    if (password.length < PASSWORD_MIN) next.password = t.passwordShort;
+    setErrors(next);
+    if (Object.keys(next).length > 0) return;
+    await run(async () => {
+      try {
+        await resetPassword(email.trim(), code.trim(), password);
+        setPassword("");
+        go("signIn");
+        setInfo(t.resetDone);
+      } catch (reason) {
+        fail(reason, copy.errors.generic);
+      }
+    });
   }
 
-  async function submitForgotPassword() {
-    setBusy(true);
-    setError("");
-    setSuccess("");
-    try {
-      const result = await requestPasswordReset(email.trim());
-      setDebugCode(result.debugVerificationCode);
-      setVerificationCode(result.debugVerificationCode ?? "");
-      setMode("reset");
-    } catch (reason) {
-      setError(errorMessage(reason, copy, copy.authError));
-    } finally {
-      setBusy(false);
-    }
-  }
+  const languageSwitch = (
+    <SegmentedControl
+      segments={LOCALES.map((value) => ({ value, label: copy.nav.languageEndonyms[value] }))}
+      value={locale}
+      onChange={onChangeLocale}
+      accessibilityLabel={copy.nav.languageTitle}
+      testID="language-switch"
+    />
+  );
 
-  async function submitResetPassword() {
-    setBusy(true);
-    setError("");
-    setSuccess("");
-    try {
-      await resetPassword(email.trim(), verificationCode.trim(), password);
-      setPassword("");
-      setVerificationCode("");
-      setDebugCode(undefined);
-      setMode("login");
-      setSuccess(copy.passwordResetSuccess);
-    } catch {
-      setError(copy.authError);
-    } finally {
-      setBusy(false);
-    }
-  }
+  const noticeBanner =
+    step === "welcome" && notice ? (
+      <Banner
+        tone="info"
+        locale={locale}
+        message={notice === "storage" ? copy.nav.sessionStorageError : copy.errors.unauthenticated}
+      />
+    ) : null;
+  const errorBanner = formError ? <Banner tone="error" locale={locale} message={formError} testID="auth-error" /> : null;
+  const infoBanner = info ? <Banner tone={step === "verify" ? "warning" : "success"} locale={locale} message={info} /> : null;
+  const devCodeLine = devCode ? (
+    <AppText variant="caption" color="textSecondary">
+      {fill(t.devCode, { code: devCode })}
+    </AppText>
+  ) : null;
 
-  return (
-    <KeyboardAvoidingView
-      style={styles.keyboardStage}
-      behavior={Platform.OS === "ios" ? "padding" : "height"}
-    >
-      <ScrollView style={styles.scroll} contentContainerStyle={styles.screen} keyboardShouldPersistTaps="handled">
-        <View style={styles.top}>
-          <View style={styles.brand}>
-            <MaterialCommunityIcons name="lightning-bolt" size={23} color="#A78BFA" />
-            <View>
-              <Text style={styles.wordmark}>EKIPA</Text>
-              <Text style={styles.tagline}>{copy.tagline}</Text>
-            </View>
-          </View>
-          <Pressable accessibilityRole="button" onPress={onClose} style={styles.closeButton}>
-            <Text style={styles.close}>{copy.close}</Text>
-          </Pressable>
+  if (step === "welcome") {
+    return (
+      <Screen bottom="safeArea" testID="auth-welcome">
+        <View style={styles.welcome}>
+          {noticeBanner}
+          <AppText variant="wordmark" accessibilityRole="header">
+            EKIPA
+          </AppText>
+          <AppText variant="bodyLarge" color="textSecondary">
+            {t.welcomeBody}
+          </AppText>
         </View>
-      <Text style={styles.title}>
-        {mode === "verify"
-          ? copy.verificationTitle
-          : mode === "register"
-            ? copy.registerTitle
-            : mode === "forgot"
-              ? copy.forgotPasswordTitle
-              : mode === "reset"
-                ? copy.resetPasswordTitle
-                : mode === "login"
-                  ? copy.loginTitle
-                  : copy.loginTitle}
-      </Text>
+        <View style={styles.actions}>
+          <Button label={t.createAccount} onPress={() => go("signUp")} testID="welcome-sign-up" />
+          <Button variant="secondary" label={t.signIn} onPress={() => go("signIn")} testID="welcome-sign-in" />
+        </View>
+        <View style={styles.language}>
+          <AppText variant="label" color="textSecondary">
+            {copy.nav.languageTitle}
+          </AppText>
+          {languageSwitch}
+        </View>
+      </Screen>
+    );
+  }
 
-      {mode === "verify" || mode === "reset" ? (
-        <>
-          <Text style={styles.description}>
-            {mode === "verify" ? copy.verificationBody : copy.resetPasswordBody}
-          </Text>
-          {mode === "reset" ? (
-            <>
-              <Text style={styles.description}>{copy.resetSent}</Text>
-              <TextInput
-                autoCapitalize="none"
-                autoComplete="email"
-                keyboardType="email-address"
-                onChangeText={setEmail}
-                placeholder={copy.email}
-                placeholderTextColor="#72796b"
-                style={styles.input}
-                value={email}
-              />
-            </>
-          ) : null}
-          {debugCode && (
-            <View style={styles.devCode}>
-              <Text style={styles.devLabel}>{copy.mockCode}</Text>
-              <Text style={styles.devValue}>{debugCode}</Text>
-            </View>
-          )}
-          <TextInput
-            autoComplete="one-time-code"
-            keyboardType="number-pad"
-            maxLength={6}
-            onChangeText={setVerificationCode}
-            placeholder="000000"
-            placeholderTextColor="#72796b"
-            style={styles.input}
-            value={verificationCode}
-          />
-          {mode === "reset" ? (
-            <View style={styles.passwordRow}>
-              <TextInput
-                autoCapitalize="none"
-                autoComplete="new-password"
-                onChangeText={setPassword}
-                placeholder={copy.newPassword}
-                placeholderTextColor="#9CA3AF"
-                secureTextEntry={!passwordVisible}
-                style={[styles.input, styles.passwordInput]}
-                value={password}
-              />
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={passwordVisible ? copy.hidePassword : copy.showPassword}
-                onPress={() => setPasswordVisible((visible) => !visible)}
-                style={styles.visibilityButton}
-              >
-                <MaterialCommunityIcons
-                  name={passwordVisible ? "eye-off-outline" : "eye-outline"}
-                  size={21}
-                  color="#9CA3AF"
-                />
-              </Pressable>
-            </View>
-          ) : null}
-          <ActionButton
-            disabled={
-              busy ||
-              verificationCode.length !== 6 ||
-              (mode === "reset" && (!email || !password))
-            }
-            label={
-              busy
-                ? copy.loading
-                : mode === "verify"
-                  ? copy.verify
-                  : copy.resetPassword
-            }
-            onPress={() =>
-              void (mode === "verify" ? submitVerification() : submitResetPassword())
-            }
-          />
-        </>
-      ) : (
-        <>
-          {mode === "forgot" ? (
-            <Text style={styles.description}>{copy.forgotPasswordBody}</Text>
-          ) : null}
-          {mode === "register" && (
-            <>
-              <TextInput
-                autoCapitalize="none"
-                autoComplete="username-new"
-                onChangeText={setUsername}
-                placeholder={copy.username}
-                placeholderTextColor="#72796b"
-                style={styles.input}
-                value={username}
-              />
-              <TextInput
-                autoComplete="name"
-                onChangeText={setDisplayName}
-                placeholder={copy.displayName}
-                placeholderTextColor="#72796b"
-                style={styles.input}
-                value={displayName}
-              />
-            </>
-          )}
-          <TextInput
+  const back = (target: AuthStep, parent: string) => ({
+    onPress: () => go(target),
+    accessibilityLabel: fill(copy.ui.backTo, { parent }),
+  });
+
+  if (step === "signIn") {
+    return (
+      <Screen header={{ title: t.signInTitle, back: back("welcome", t.welcome) }} bottom="safeArea" keyboardAvoiding testID="auth-sign-in">
+        <View style={styles.form}>
+          {infoBanner}
+          {errorBanner}
+          <TextField
+            label={t.emailLabel}
+            locale={locale}
+            value={email}
+            onChangeText={setEmail}
+            placeholder={t.emailPlaceholder}
             autoCapitalize="none"
             autoComplete="email"
             keyboardType="email-address"
-            onChangeText={setEmail}
-            placeholder={copy.email}
-            placeholderTextColor="#72796b"
-            style={styles.input}
+            textContentType="emailAddress"
+            error={errors.email}
+            testID="sign-in-email"
+          />
+          <TextField
+            label={t.passwordLabel}
+            locale={locale}
+            value={password}
+            onChangeText={setPassword}
+            secureTextEntry
+            autoComplete="current-password"
+            textContentType="password"
+            error={errors.password}
+            testID="sign-in-password"
+          />
+          <Button label={t.signIn} onPress={submitSignIn} loading={busy} loadingLabel={t.signingIn} testID="sign-in-submit" />
+          <Button variant="tertiary" label={t.forgotLink} onPress={() => go("forgot")} />
+          <View style={styles.switchRow}>
+            <AppText color="textSecondary">{t.noAccount}</AppText>
+            <Button variant="tertiary" size="sm" fullWidth={false} label={t.createAccount} onPress={() => go("signUp")} />
+          </View>
+        </View>
+      </Screen>
+    );
+  }
+
+  if (step === "signUp") {
+    return (
+      <Screen header={{ title: t.signUpTitle, back: back("welcome", t.welcome) }} bottom="safeArea" keyboardAvoiding testID="auth-sign-up">
+        <View style={styles.form}>
+          {errorBanner}
+          <TextField
+            label={t.emailLabel}
+            locale={locale}
             value={email}
+            onChangeText={setEmail}
+            placeholder={t.emailPlaceholder}
+            autoCapitalize="none"
+            autoComplete="email"
+            keyboardType="email-address"
+            error={errors.email}
+            testID="sign-up-email"
           />
-          {mode === "login" || mode === "register" ? (
-            <View style={styles.passwordRow}>
-              <TextInput
-                autoCapitalize="none"
-                autoComplete={mode === "register" ? "new-password" : "password"}
-                onChangeText={setPassword}
-                placeholder={copy.password}
-                placeholderTextColor="#9CA3AF"
-                secureTextEntry={!passwordVisible}
-                style={[styles.input, styles.passwordInput]}
-                value={password}
-              />
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={passwordVisible ? copy.hidePassword : copy.showPassword}
-                onPress={() => setPasswordVisible((visible) => !visible)}
-                style={styles.visibilityButton}
-              >
-                <MaterialCommunityIcons
-                  name={passwordVisible ? "eye-off-outline" : "eye-outline"}
-                  size={21}
-                  color="#9CA3AF"
-                />
-              </Pressable>
-            </View>
-          ) : null}
-          {mode === "register" && (
-            <Pressable
-              accessibilityRole="checkbox"
-              accessibilityState={{ checked: ageConfirmed }}
-              onPress={() => setAgeConfirmed((value) => !value)}
-              style={styles.ageRow}
-            >
-              <View style={[styles.checkbox, ageConfirmed && styles.checkboxChecked]}>
-                {ageConfirmed && <Text style={styles.checkmark}>✓</Text>}
-              </View>
-              <Text style={styles.ageText}>{copy.confirmAge}</Text>
-            </Pressable>
+          <TextField
+            label={t.passwordLabel}
+            locale={locale}
+            value={password}
+            onChangeText={setPassword}
+            secureTextEntry
+            autoComplete="new-password"
+            helper={t.passwordHelper}
+            maxLength={72}
+            showCounter="never"
+            error={errors.password}
+            testID="sign-up-password"
+          />
+          <TextField
+            label={t.usernameLabel}
+            locale={locale}
+            value={username}
+            onChangeText={setUsername}
+            placeholder={t.usernamePlaceholder}
+            autoCapitalize="none"
+            autoCorrect={false}
+            helper={t.usernameHelper}
+            maxLength={30}
+            error={errors.username}
+            testID="sign-up-username"
+          />
+          <TextField
+            label={t.displayNameLabel}
+            locale={locale}
+            value={displayName}
+            onChangeText={setDisplayName}
+            placeholder={t.displayNamePlaceholder}
+            helper={t.displayNameHelper}
+            maxLength={80}
+            error={errors.displayName}
+            testID="sign-up-display-name"
+          />
+          <Checkbox label={t.ageLabel} checked={ageConfirmed} onToggle={() => setAgeConfirmed((value) => !value)} error={errors.age} />
+          <Button label={t.createAccount} onPress={submitSignUp} loading={busy} loadingLabel={t.creating} testID="sign-up-submit" />
+          <View style={styles.switchRow}>
+            <AppText color="textSecondary">{t.haveAccount}</AppText>
+            <Button variant="tertiary" size="sm" fullWidth={false} label={t.signIn} onPress={() => go("signIn")} />
+          </View>
+        </View>
+      </Screen>
+    );
+  }
+
+  if (step === "verify") {
+    return (
+      <Screen header={{ title: t.verifyTitle, back: back("signIn", t.signInTitle) }} bottom="safeArea" keyboardAvoiding testID="auth-verify">
+        <View style={styles.form}>
+          {infoBanner}
+          {errorBanner}
+          <AppText>{fill(t.verifyBody, { email: email.trim() })}</AppText>
+          {email.trim() ? null : (
+            <TextField
+              label={t.emailLabel}
+              locale={locale}
+              value={email}
+              onChangeText={setEmail}
+              autoCapitalize="none"
+              keyboardType="email-address"
+              error={errors.email}
+            />
           )}
-          <ActionButton
-            disabled={
-              busy ||
-              !email ||
-              ((mode === "login" || mode === "register") && !password) ||
-              (mode === "register" && (!username || !displayName || !ageConfirmed))
-            }
-            label={
-              busy
-                ? copy.loading
-                : mode === "register"
-                  ? copy.signUp
-                  : mode === "login"
-                    ? copy.signIn
-                    : copy.sendResetCode
-            }
-            onPress={() => {
-              if (mode === "register") void submitRegistration();
-              else if (mode === "login") void submitLogin();
-              else void submitForgotPassword();
-            }}
+          <TextField
+            label={t.codeLabel}
+            locale={locale}
+            value={code}
+            onChangeText={(value) => setCode(value.replace(/[^0-9]/g, ""))}
+            keyboardType="number-pad"
+            autoComplete="one-time-code"
+            textContentType="oneTimeCode"
+            maxLength={6}
+            showCounter="never"
+            helper={t.codeHelper}
+            error={errors.code}
+            testID="verify-code"
           />
-          {mode === "login" ? (
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => {
-                setError("");
-                setSuccess("");
-                setMode("forgot");
-              }}
-              style={styles.switchMode}
-            >
-              <Text style={styles.switchText}>{copy.forgotPassword}</Text>
-            </Pressable>
-          ) : null}
-          {mode === "login" || mode === "register" ? (
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => {
-                setError("");
-                setSuccess("");
-                setMode(mode === "register" ? "login" : "register");
-              }}
-              style={styles.switchMode}
-            >
-              <Text style={styles.switchText}>
-                {mode === "register" ? copy.switchToLogin : copy.switchToRegister}
-              </Text>
-            </Pressable>
-          ) : mode === "forgot" ? (
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => {
-                setError("");
-                setMode("login");
-              }}
-              style={styles.switchMode}
-            >
-              <Text style={styles.switchText}>{copy.switchToLogin}</Text>
-            </Pressable>
-          ) : null}
-        </>
-      )}
+          {devCodeLine}
+          <Button label={t.verifyButton} onPress={submitVerify} loading={busy} loadingLabel={t.verifying} testID="verify-submit" />
+          <Button
+            variant="secondary"
+            label={cooldown > 0 ? fill(t.resendIn, { seconds: cooldown }) : t.resend}
+            onPress={resend}
+            disabled={cooldown > 0 || !EMAIL_PATTERN.test(email.trim())}
+            disabledReason={cooldown > 0 ? fill(t.resendIn, { seconds: cooldown }) : t.emailInvalid}
+            loading={resendBusy}
+            loadingLabel={t.sending}
+            testID="verify-resend"
+          />
+        </View>
+      </Screen>
+    );
+  }
 
-      {success ? (
-        <Text accessibilityLiveRegion="polite" style={styles.success}>
-          {success}
-        </Text>
-      ) : null}
-      {error ? <Text accessibilityLiveRegion="polite" style={styles.error}>{error}</Text> : null}
-      </ScrollView>
-    </KeyboardAvoidingView>
-  );
-}
+  if (step === "forgot") {
+    return (
+      <Screen header={{ title: t.forgotTitle, back: back("signIn", t.signInTitle) }} bottom="safeArea" keyboardAvoiding testID="auth-forgot">
+        <View style={styles.form}>
+          {errorBanner}
+          <AppText>{t.forgotBody}</AppText>
+          <TextField
+            label={t.emailLabel}
+            locale={locale}
+            value={email}
+            onChangeText={setEmail}
+            placeholder={t.emailPlaceholder}
+            autoCapitalize="none"
+            keyboardType="email-address"
+            error={errors.email}
+            testID="forgot-email"
+          />
+          <Button label={t.sendCode} onPress={submitForgot} loading={busy} loadingLabel={t.sending} testID="forgot-submit" />
+        </View>
+      </Screen>
+    );
+  }
 
-function ActionButton({
-  disabled,
-  label,
-  onPress,
-}: {
-  disabled: boolean;
-  label: string;
-  onPress: () => void;
-}) {
   return (
-    <PrimaryButton
-      label={label}
-      onPress={onPress}
-      disabled={disabled}
-      accentOverride="#A78BFA"
-      style={styles.submit}
-    />
+    <Screen header={{ title: t.resetTitle, back: back("forgot", t.forgotTitle) }} bottom="safeArea" keyboardAvoiding testID="auth-reset">
+      <View style={styles.form}>
+        {errorBanner}
+        <AppText>{t.resetBody}</AppText>
+        <TextField
+          label={t.codeLabel}
+          locale={locale}
+          value={code}
+          onChangeText={(value) => setCode(value.replace(/[^0-9]/g, ""))}
+          keyboardType="number-pad"
+          maxLength={6}
+          showCounter="never"
+          helper={t.codeHelper}
+          error={errors.code}
+          testID="reset-code"
+        />
+        {devCodeLine}
+        <TextField
+          label={t.newPasswordLabel}
+          locale={locale}
+          value={password}
+          onChangeText={setPassword}
+          secureTextEntry
+          autoComplete="new-password"
+          helper={t.passwordHelper}
+          error={errors.password}
+          testID="reset-password"
+        />
+        <Button label={t.resetButton} onPress={submitReset} loading={busy} loadingLabel={t.saving} testID="reset-submit" />
+      </View>
+    </Screen>
   );
 }
+
+/** A 44 pt checkbox row with its label (age confirmation). */
+export function Checkbox({ label, checked, onToggle, error }: { label: string; checked: boolean; onToggle: () => void; error?: string }) {
+  return (
+    <View style={styles.checkboxWrap}>
+      <Pressable
+        accessibilityRole="checkbox"
+        accessibilityState={{ checked }}
+        accessibilityLabel={label}
+        onPress={onToggle}
+        style={styles.checkboxRow}
+        testID="age-checkbox"
+      >
+        <View style={[styles.box, checked ? styles.boxChecked : null, error ? styles.boxError : null]}>
+          {checked ? <Icon name="check" size={iconSize.inline} color={color.textInverse} /> : null}
+        </View>
+        <AppText style={styles.checkboxLabel}>{label}</AppText>
+      </Pressable>
+      {error ? (
+        <AppText variant="caption" color="error">
+          {error}
+        </AppText>
+      ) : null}
+    </View>
+  );
+}
+
+const BOX_SIZE = iconSize.header;
 
 const styles = StyleSheet.create({
-  keyboardStage: { flex: 1 },
-  scroll: { flex: 1 },
-  screen: { width: "100%", maxWidth: 520, alignSelf: "center", flexGrow: 1, backgroundColor: "transparent", padding: 22, paddingTop: 28, paddingBottom: 40 },
-  top: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  brand: { flexDirection: "row", alignItems: "center", gap: 7 },
-  wordmark: { color: "#FFFFFF", fontSize: 20, fontWeight: "900", letterSpacing: 3 },
-  tagline: { color: "#9CA3AF", fontSize: 10, marginTop: 2 },
-  closeButton: { minHeight: 44, justifyContent: "center", paddingHorizontal: 8 },
-  close: { color: "#A78BFA", fontSize: 14, fontWeight: "700" },
-  title: { color: "#FFFFFF", fontSize: 30, fontWeight: "800", marginTop: 42, marginBottom: 18 },
-  description: { color: "#9CA3AF", fontSize: 14, lineHeight: 21, marginBottom: 16 },
-  input: {
-    minHeight: 48,
-    backgroundColor: "#141D29",
-    borderColor: "#344153",
-    borderWidth: 1,
-    borderRadius: 13,
-    color: "#FFFFFF",
-    fontSize: 15,
-    paddingHorizontal: 15,
-    paddingVertical: 12,
-    marginBottom: 11,
-  },
-  passwordRow: { flexDirection: "row", alignItems: "center", marginBottom: 11 },
-  passwordInput: { flex: 1, marginBottom: 0, borderTopRightRadius: 0, borderBottomRightRadius: 0 },
-  visibilityButton: { minWidth: 48, minHeight: 48, alignItems: "center", justifyContent: "center", backgroundColor: "#141D29", borderColor: "#344153", borderWidth: 1, borderLeftWidth: 0, borderTopRightRadius: 13, borderBottomRightRadius: 13, marginBottom: 0 },
-  ageRow: { minHeight: 44, flexDirection: "row", alignItems: "center", gap: 11, marginVertical: 9 },
-  checkbox: {
-    width: 22,
-    height: 22,
-    borderWidth: 1,
-    borderColor: "#64748B",
-    borderRadius: 6,
+  welcome: { gap: space[3], paddingTop: space[12] },
+  actions: { gap: space[3], marginTop: space[8] },
+  language: { gap: space[2], marginTop: space[8] },
+  form: { gap: space[4], paddingTop: space[2] },
+  switchRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space[2] },
+  checkboxWrap: { gap: space[1] },
+  checkboxRow: { flexDirection: "row", alignItems: "center", gap: space[3], minHeight: touch.min },
+  checkboxLabel: { flex: 1 },
+  box: {
+    width: BOX_SIZE,
+    height: BOX_SIZE,
+    borderRadius: radius.sm,
+    borderWidth: control.focusWidth,
+    borderColor: color.borderStrong,
     alignItems: "center",
     justifyContent: "center",
+    backgroundColor: color.surface,
   },
-  checkboxChecked: { backgroundColor: "#A78BFA", borderColor: "#A78BFA" },
-  checkmark: { color: "#080D16", fontSize: 15, fontWeight: "900" },
-  ageText: { flex: 1, color: "#D1D5DB", fontSize: 13, lineHeight: 19 },
-  submit: {
-    minHeight: 48,
-    borderRadius: 13,
-    paddingVertical: 15,
-    marginTop: 14,
-  },
-  switchMode: { minHeight: 48, alignItems: "center", justifyContent: "center", paddingVertical: 12 },
-  switchText: { color: "#A78BFA", fontSize: 13, fontWeight: "700" },
-  devCode: {
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: "#51407A",
-    backgroundColor: "#211B39",
-    padding: 13,
-    marginBottom: 13,
-  },
-  devLabel: { color: "#9CA3AF", fontSize: 11 },
-  devValue: { color: "#A78BFA", fontSize: 22, fontWeight: "800", letterSpacing: 4, marginTop: 5 },
-  error: { color: "#FCA5A5", fontSize: 13, lineHeight: 19, marginTop: 15 },
-  success: { color: "#4ADE80", fontSize: 13, lineHeight: 19, marginTop: 15 },
+  boxChecked: { backgroundColor: color.text, borderColor: color.text },
+  boxError: { borderColor: textColor.error },
 });

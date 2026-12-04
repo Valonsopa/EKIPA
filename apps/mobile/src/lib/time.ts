@@ -131,3 +131,10 @@ export function tonightRange(now: Date = new Date()): { from: Date; to: Date } {
 export function formatNumber(locale: Locale, value: number): string {
   return new Intl.NumberFormat(localeTag(locale)).format(value);
 }
+
+/** "6 Dec 2027, 19:00" (dates that may be far away: suspensions, deletion). */
+export function formatFullDateTime(locale: Locale, value: string | Date): string {
+  return formatter(locale, { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(
+    new Date(value),
+  );
+}

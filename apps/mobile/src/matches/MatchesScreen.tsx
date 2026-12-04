@@ -1,0 +1,256 @@
+import { useCallback, useEffect, useState } from "react";
+import { RefreshControl, StyleSheet, View } from "react-native";
+import { getCopy } from "@ekipa/i18n";
+import {
+  cancelMatchInvitation,
+  listMatches,
+  listMatchInvitations,
+  respondToMatchInvitation,
+  SessionExpiredError,
+  type Match,
+  type MatchInvitation,
+} from "../api";
+import { useApp } from "../app/AppContext";
+import { describeError } from "../i18n/errorMessages";
+import { CITY_SERVER_NAMES, cityName } from "../lib/cities";
+import { addDays, atTime, dayKey } from "../lib/time";
+import { isJoined, matchRowProps } from "./matchFormat";
+import {
+  Banner,
+  Button,
+  ChipRow,
+  EmptyState,
+  ErrorState,
+  ListRow,
+  LoadingState,
+  MatchRow,
+  Screen,
+  SectionHeader,
+  TextField,
+  fill,
+  space,
+  useToast,
+  type ChipOption,
+} from "../theme";
+
+type When = "today" | "tomorrow" | "week";
+type Toggle = "open" | "mine";
+const ALL = "all";
+const WEEK_DAYS = 7;
+
+/** Matches tab: a dense list of MatchRows for the chosen day and sport in my city, plus invitations. */
+export function MatchesScreen({ now: fixedNow }: { now?: Date }) {
+  const { locale, activities, city, push, onSessionExpired } = useApp();
+  const copy = getCopy(locale);
+  const t = copy.matchUi;
+  const toast = useToast();
+  const [when, setWhen] = useState<When>("today");
+  const [sport, setSport] = useState<string>(ALL);
+  const [toggles, setToggles] = useState<Toggle[]>([]);
+  const [query, setQuery] = useState("");
+  const [submittedQuery, setSubmittedQuery] = useState("");
+  const [matches, setMatches] = useState<Match[] | null>(null);
+  const [invitations, setInvitations] = useState<MatchInvitation[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [busyInvite, setBusyInvite] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const mine = toggles.includes("mine");
+  const openOnly = toggles.includes("open");
+
+  const load = useCallback(async () => {
+    const now = fixedNow ?? new Date();
+    const today = dayKey(now);
+    const from = when === "tomorrow" ? atTime(addDays(today, 1), 0, 0) : now;
+    const to =
+      when === "today" ? atTime(addDays(today, 1), 4, 0) : when === "tomorrow" ? atTime(addDays(today, 2), 4, 0) : atTime(addDays(today, WEEK_DAYS), 0, 0);
+    setError(null);
+    const [list, invites] = await Promise.allSettled([
+      listMatches({
+        city: city && !mine ? CITY_SERVER_NAMES[city] : undefined,
+        from: from.toISOString(),
+        to: to.toISOString(),
+        activitySlug: sport === ALL ? undefined : sport,
+        query: submittedQuery,
+        openOnly,
+      }),
+      listMatchInvitations(),
+    ]);
+    if (list.status === "fulfilled") {
+      setMatches(list.value.filter((match) => (mine ? isJoined(match) || match.viewerStatus === "WAITLISTED" : true)));
+    } else if (list.reason instanceof SessionExpiredError) {
+      onSessionExpired();
+    } else {
+      setError(describeError(list.reason, copy, t.loadError).message);
+    }
+    if (invites.status === "fulfilled") setInvitations(invites.value.filter((item) => item.status === "PENDING"));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [city, fixedNow, locale, mine, onSessionExpired, openOnly, sport, submittedQuery, when]);
+
+  useEffect(() => {
+    setMatches(null);
+    void load();
+  }, [load]);
+
+  async function respond(invitation: MatchInvitation, action: "accept" | "decline" | "cancel") {
+    setBusyInvite(invitation.id);
+    setActionError(null);
+    try {
+      if (action === "cancel") await cancelMatchInvitation(invitation.id);
+      else await respondToMatchInvitation(invitation.id, action);
+      if (action === "accept") toast.show(t.invitationAccepted);
+      await load();
+    } catch (reason) {
+      if (reason instanceof SessionExpiredError) onSessionExpired();
+      else setActionError(describeError(reason, copy, t.actionFailed).message);
+    } finally {
+      setBusyInvite(null);
+    }
+  }
+
+  const sportOptions: ChipOption<string>[] = [
+    { value: ALL, label: t.allSports },
+    ...activities.map((activity) => ({ value: activity.slug, label: activity.name })),
+  ];
+  const now = fixedNow ?? new Date();
+
+  return (
+    <Screen
+      header={{ title: copy.ui.tabMatches, rightAction: { kind: "text", label: t.create, onPress: () => push({ name: "matchCreate" }) } }}
+      refreshControl={
+        <RefreshControl
+          refreshing={refreshing}
+          onRefresh={async () => {
+            setRefreshing(true);
+            await load();
+            setRefreshing(false);
+          }}
+        />
+      }
+      testID="matches-screen"
+    >
+      <View style={styles.sections}>
+        {actionError ? <Banner tone="error" locale={locale} message={actionError} onDismiss={() => setActionError(null)} /> : null}
+
+        {invitations.length > 0 ? (
+          <View style={styles.stack}>
+            <SectionHeader title={t.invitationsTitle} />
+            {invitations.map((invitation) => (
+              <ListRow
+                key={invitation.id}
+                title={
+                  invitation.incoming
+                    ? fill(t.invitationFrom, { name: invitation.inviterUsername, title: invitation.matchTitle })
+                    : fill(t.invitationTo, { name: invitation.inviteeUsername, title: invitation.matchTitle })
+                }
+                onPress={() => push({ name: "matchDetail", matchId: invitation.matchId })}
+                trailing={
+                  invitation.incoming ? (
+                    <View style={styles.inviteActions}>
+                      <Button size="sm" fullWidth={false} label={t.accept} loading={busyInvite === invitation.id} onPress={() => void respond(invitation, "accept")} />
+                      <Button size="sm" variant="tertiary" fullWidth={false} label={t.decline} onPress={() => void respond(invitation, "decline")} />
+                    </View>
+                  ) : (
+                    <Button size="sm" variant="tertiary" fullWidth={false} label={t.cancelInvite} onPress={() => void respond(invitation, "cancel")} />
+                  )
+                }
+              />
+            ))}
+          </View>
+        ) : null}
+
+        <View style={styles.stack}>
+          <TextField
+            label={t.searchLabel}
+            locale={locale}
+            optional
+            value={query}
+            onChangeText={setQuery}
+            placeholder={t.searchPlaceholder}
+            returnKeyType="search"
+            onSubmitEditing={() => setSubmittedQuery(query.trim())}
+            onBlur={() => setSubmittedQuery(query.trim())}
+            testID="matches-search"
+          />
+          <ChipRow
+            options={[
+              { value: "today", label: copy.ui.today },
+              { value: "tomorrow", label: copy.ui.tomorrow },
+              { value: "week", label: t.thisWeek },
+            ]}
+            selected={when}
+            onToggle={(value) => setWhen(value)}
+            accessibilityLabel={t.whenLabel}
+            locale={locale}
+            testID="matches-when"
+          />
+          <ChipRow
+            options={sportOptions}
+            selected={sport}
+            onToggle={(value) => setSport(value === sport ? ALL : value)}
+            accessibilityLabel={t.filterSports}
+            locale={locale}
+            testID="matches-sport"
+          />
+          <ChipRow
+            options={[
+              { value: "open", label: t.openOnly },
+              { value: "mine", label: t.mine },
+            ]}
+            selected={toggles}
+            onToggle={(value) => setToggles((current) => (current.includes(value) ? current.filter((item) => item !== value) : [...current, value]))}
+            accessibilityLabel={`${t.openOnly}, ${t.mine}`}
+            locale={locale}
+            testID="matches-toggles"
+          />
+        </View>
+
+        {city && !mine ? <SectionHeader title={cityName(locale, city)} /> : null}
+
+        {error ? (
+          <ErrorState locale={locale} message={error} onRetry={() => void load()} />
+        ) : matches === null ? (
+          <LoadingState locale={locale} variant="match" rows={4} />
+        ) : matches.length === 0 ? (
+          <EmptyState
+            title={t.emptyTitle}
+            body={t.emptyBody}
+            action={{ label: copy.home.createMatch, onPress: () => push({ name: "matchCreate" }) }}
+            secondaryAction={
+              sport !== ALL || toggles.length > 0 || submittedQuery
+                ? {
+                    label: copy.ui.clearFilters,
+                    onPress: () => {
+                      setSport(ALL);
+                      setToggles([]);
+                      setQuery("");
+                      setSubmittedQuery("");
+                    },
+                  }
+                : undefined
+            }
+            testID="matches-empty"
+          />
+        ) : (
+          <View>
+            {matches.map((match) => (
+              <MatchRow
+                key={match.id}
+                {...matchRowProps(locale, activities, match, now)}
+                onPress={() => push({ name: "matchDetail", matchId: match.id })}
+                testID={`match-row-${match.id}`}
+              />
+            ))}
+          </View>
+        )}
+      </View>
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({
+  sections: { gap: space[6], paddingTop: space[2] },
+  stack: { gap: space[3] },
+  inviteActions: { flexDirection: "row", gap: space[1] },
+});
