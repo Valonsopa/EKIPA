@@ -72,6 +72,7 @@ public class SecurityConfiguration {
                         .requestMatchers(HttpMethod.POST,
                                 "/v1/auth/register",
                                 "/v1/auth/verify-email",
+                                "/v1/auth/resend-verification",
                                 "/v1/auth/forgot-password",
                                 "/v1/auth/reset-password",
                                 "/v1/auth/phone/start",
@@ -79,13 +80,21 @@ public class SecurityConfiguration {
                                 "/v1/auth/login",
                                 "/v1/auth/refresh").permitAll()
                         .anyRequest().authenticated())
-                .exceptionHandling(exceptions -> exceptions.authenticationEntryPoint((request, response, cause) -> {
-                    response.setStatus(HttpStatus.UNAUTHORIZED.value());
-                    response.setContentType("application/problem+json");
-                    response.getWriter().write(
-                            "{\"type\":\"about:blank\",\"title\":\"Unauthorized\",\"status\":401,"
-                                    + "\"detail\":\"Authentication required\"}");
-                }))
+                .exceptionHandling(exceptions -> exceptions
+                        .authenticationEntryPoint((request, response, cause) -> {
+                            response.setStatus(HttpStatus.UNAUTHORIZED.value());
+                            response.setContentType("application/problem+json");
+                            response.getWriter().write(
+                                    "{\"type\":\"about:blank\",\"title\":\"Unauthorized\",\"status\":401,"
+                                            + "\"detail\":\"Authentication required\",\"code\":\"UNAUTHENTICATED\"}");
+                        })
+                        .accessDeniedHandler((request, response, cause) -> {
+                            response.setStatus(HttpStatus.FORBIDDEN.value());
+                            response.setContentType("application/problem+json");
+                            response.getWriter().write(
+                                    "{\"type\":\"about:blank\",\"title\":\"Forbidden\",\"status\":403,"
+                                            + "\"code\":\"FORBIDDEN\"}");
+                        }))
                 .addFilterBefore(bearerTokenFilter, UsernamePasswordAuthenticationFilter.class)
                 .build();
     }

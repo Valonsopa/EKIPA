@@ -1,5 +1,7 @@
 package app.ekipa.api.admin;
 
+import app.ekipa.api.error.ApiException;
+import app.ekipa.api.error.ErrorCode;
 import static app.ekipa.api.admin.AdminAuditLog.conflict;
 import static app.ekipa.api.admin.AdminAuditLog.instant;
 import static app.ekipa.api.admin.AdminAuditLog.notFound;
@@ -29,7 +31,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Users in the admin panel: list, filter, view, suspend and restore (T07). Moderators and super admins only.
@@ -170,10 +171,10 @@ public class AdminUserService {
             throw notFound("User");
         }
         if (actorId.equals(userId)) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Staff cannot act on their own account");
+            throw new ApiException(HttpStatus.FORBIDDEN, ErrorCode.FORBIDDEN, "Staff cannot act on their own account");
         }
         if (authorization.isStaff(userId) && !authorization.isSuperAdmin(actorId)) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only a super admin can act on a staff account");
+            throw new ApiException(HttpStatus.FORBIDDEN, ErrorCode.FORBIDDEN, "Only a super admin can act on a staff account");
         }
         if (refuseDeleted && found.get(0) != null) {
             throw conflict("The account is deleted");

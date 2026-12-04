@@ -13,7 +13,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 /**
  * No-show reports for team matches (AC-18). Only people who take part in the match can report: the assigned
@@ -57,7 +56,7 @@ public class NoShowReportService {
         }
         UUID reportedId = request.userId();
         if (reportedId.equals(reporterId)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cannot report yourself");
+            throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.BAD_REQUEST, "Cannot report yourself");
         }
         Boolean checkedIn = jdbcTemplate.query("""
                 SELECT checked_in_at IS NOT NULL FROM team_match_roster WHERE team_match_id = ? AND user_id = ?

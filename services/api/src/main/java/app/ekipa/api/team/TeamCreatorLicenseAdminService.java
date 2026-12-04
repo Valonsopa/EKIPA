@@ -1,5 +1,7 @@
 package app.ekipa.api.team;
 
+import app.ekipa.api.error.ApiException;
+import app.ekipa.api.error.ErrorCode;
 import app.ekipa.api.security.AdminAuthorizationService;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -13,7 +15,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class TeamCreatorLicenseAdminService {
@@ -51,13 +52,13 @@ public class TeamCreatorLicenseAdminService {
         String reason = normalizeReason(request.reason());
         Instant now = clock.instant();
         if (request.expiresAt() != null && !request.expiresAt().isAfter(now)) {
-            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "License expiry must be in the future");
+            throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, ErrorCode.UNPROCESSABLE, "License expiry must be in the future");
         }
         lockTargetUser(request.userId());
         Integer activityCount = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM activities WHERE slug = ?", Integer.class, activity);
         if (activityCount == null || activityCount == 0) {
-            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Unknown activity");
+            throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, ErrorCode.UNPROCESSABLE, "Unknown activity");
         }
 
         List<LicenseState> existing = jdbcTemplate.query("""
@@ -74,7 +75,7 @@ public class TeamCreatorLicenseAdminService {
             LicenseState license = existing.get(0);
             if (license.revokedAt() == null
                     && (license.expiresAt() == null || license.expiresAt().isAfter(now))) {
-                throw new ResponseStatusException(HttpStatus.CONFLICT, "An active license already exists");
+                throw new ApiException(HttpStatus.CONFLICT, ErrorCode.CONFLICT, "An active license already exists");
             }
             licenseId = license.id();
             jdbcTemplate.update("""
@@ -116,7 +117,7 @@ public class TeamCreatorLicenseAdminService {
         LicenseState license = licenses.stream().findFirst().orElseThrow(TeamCreatorLicenseAdminService::notFound);
         Instant now = clock.instant();
         if (license.revokedAt() != null || (license.expiresAt() != null && !license.expiresAt().isAfter(now))) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "License is not active");
+            throw new ApiException(HttpStatus.CONFLICT, ErrorCode.CONFLICT, "License is not active");
         }
         String reason = normalizeReason(request.reason());
         jdbcTemplate.update(
@@ -224,13 +225,13 @@ public class TeamCreatorLicenseAdminService {
     private static String normalizeReason(String reason) {
         String normalized = reason.trim();
         if (normalized.length() < 5) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Reason must contain at least 5 characters");
+            throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.BAD_REQUEST, "Reason must contain at least 5 characters");
         }
         return normalized;
     }
 
-    private static ResponseStatusException notFound() {
-        return new ResponseStatusException(HttpStatus.NOT_FOUND, "License or user not found");
+    private static ApiException notFound() {
+        return new ApiException(HttpStatus.NOT_FOUND, ErrorCode.NOT_FOUND, "License or user not found");
     }
 
     private record LicenseState(UUID id, Instant expiresAt, Instant revokedAt) {}

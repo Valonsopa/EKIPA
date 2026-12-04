@@ -1,5 +1,7 @@
 package app.ekipa.api.availability;
 
+import app.ekipa.api.error.ApiException;
+import app.ekipa.api.error.ErrorCode;
 import app.ekipa.api.block.BlockService;
 import java.time.Clock;
 import java.time.Instant;
@@ -11,7 +13,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class AvailabilityMatchingService {
@@ -30,7 +31,7 @@ public class AvailabilityMatchingService {
         String normalizedActivity = activitySlug == null || activitySlug.isBlank()
                 ? null : activitySlug.trim().toLowerCase(Locale.ROOT);
         if (normalizedActivity != null && normalizedActivity.length() > 80) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Activity filter is too long");
+            throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.BAD_REQUEST, "Activity filter is too long");
         }
         Instant now = clock.instant();
         List<AvailabilityMatchResponse> matches = jdbcTemplate.query(BlockService.sql("""

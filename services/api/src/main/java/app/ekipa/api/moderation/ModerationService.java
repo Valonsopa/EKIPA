@@ -34,7 +34,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Reports, moderator decisions and appeals (AC-19).
@@ -108,7 +107,7 @@ public class ModerationService {
             case TEAM -> "SELECT owner_user_id FROM official_teams WHERE id = ?";
         };
         return jdbcTemplate.queryForList(sql, UUID.class, targetId).stream().findFirst()
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Report target not found"));
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, ErrorCode.NOT_FOUND, "Report target not found"));
     }
 
     // ---- The person's own view: their reports, the decisions about them, and appeals ----
@@ -160,14 +159,14 @@ public class ModerationService {
     public MyAppealResponse appeal(UUID userId, UUID actionId, AppealCreateRequest request) {
         String message = request.message().trim();
         if (message.length() < 10) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Appeal message is too short");
+            throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.BAD_REQUEST, "Appeal message is too short");
         }
         List<String[]> found = jdbcTemplate.query("""
                 SELECT action, target_user_id FROM moderation_actions WHERE id = ? FOR UPDATE
                 """, (rs, row) -> new String[] {rs.getString("action"), rs.getString("target_user_id")}, actionId);
         // Someone else's decision looks the same as a missing one.
         if (found.isEmpty() || !found.get(0)[1].equals(userId.toString())) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Decision not found");
+            throw new ApiException(HttpStatus.NOT_FOUND, ErrorCode.NOT_FOUND, "Decision not found");
         }
         ActionType action = ActionType.valueOf(found.get(0)[0]);
         if (action != ActionType.WARN && action != ActionType.MUTE && action != ActionType.SUSPEND) {
@@ -228,10 +227,10 @@ public class ModerationService {
         Decision decision = request.action();
         boolean sanction = decision == Decision.MUTE || decision == Decision.SUSPEND;
         if (sanction && request.durationHours() == null) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A mute or suspension needs a duration");
+            throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.BAD_REQUEST, "A mute or suspension needs a duration");
         }
         if (!sanction && request.durationHours() != null) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Only a mute or suspension has a duration");
+            throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.BAD_REQUEST, "Only a mute or suspension has a duration");
         }
         LockedReport report = lockOpenReport(reportId);
         requireNotAboutSelf(actorId, report.targetUserId());
@@ -279,7 +278,7 @@ public class ModerationService {
                 rs.getObject("actor_user_id", UUID.class),
                 rs.getObject("report_id", UUID.class)}, appealId);
         if (found.isEmpty()) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Appeal not found");
+            throw new ApiException(HttpStatus.NOT_FOUND, ErrorCode.NOT_FOUND, "Appeal not found");
         }
         // Lock the appeal row so two moderators cannot decide it at the same time.
         jdbcTemplate.queryForObject("SELECT id FROM moderation_appeals WHERE id = ? FOR UPDATE", UUID.class, appealId);
@@ -345,7 +344,7 @@ public class ModerationService {
                 """, (rs, row) -> new Object[] {rs.getString("status"), rs.getObject("target_user_id", UUID.class)},
                 reportId);
         if (rows.isEmpty()) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Report not found");
+            throw new ApiException(HttpStatus.NOT_FOUND, ErrorCode.NOT_FOUND, "Report not found");
         }
         ReportStatus status = ReportStatus.valueOf((String) rows.get(0)[0]);
         if (status != ReportStatus.OPEN && status != ReportStatus.UNDER_REVIEW) {
@@ -356,7 +355,7 @@ public class ModerationService {
 
     private static void requireNotAboutSelf(UUID actorId, UUID targetUserId) {
         if (actorId.equals(targetUserId)) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Moderators cannot decide cases about themselves");
+            throw new ApiException(HttpStatus.FORBIDDEN, ErrorCode.FORBIDDEN, "Moderators cannot decide cases about themselves");
         }
     }
 
@@ -383,7 +382,7 @@ public class ModerationService {
     private static String normalizeReason(String reason) {
         String trimmed = reason == null ? "" : reason.trim();
         if (trimmed.length() < 5 || trimmed.length() > 500) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A reason of 5 to 500 characters is required");
+            throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.BAD_REQUEST, "A reason of 5 to 500 characters is required");
         }
         return trimmed;
     }
@@ -399,7 +398,7 @@ public class ModerationService {
                 """, ModerationService::mapAction, reportId);
         return jdbcTemplate.query(QUEUE_SELECT + " WHERE r.id = ?", (rs, row) -> mapQueueReport(rs, history),
                         reportId).stream().findFirst()
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Report not found"));
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, ErrorCode.NOT_FOUND, "Report not found"));
     }
 
     private static final String ACTION_SELECT = """

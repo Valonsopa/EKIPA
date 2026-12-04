@@ -18,7 +18,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Team-vs-team matches: challenge, accept (which locks both rosters), decline, cancel and referee
@@ -55,21 +54,21 @@ public class TeamMatchService {
         Instant endAt = request.endAt().truncatedTo(ChronoUnit.MICROS);
         if (!startAt.isAfter(now) || !endAt.isAfter(startAt)
                 || Duration.between(startAt, endAt).compareTo(MAX_DURATION) > 0) {
-            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Match time window is invalid");
+            throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, ErrorCode.UNPROCESSABLE, "Match time window is invalid");
         }
         if (request.homeTeamId().equals(request.awayTeamId())) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A team cannot challenge itself");
+            throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.BAD_REQUEST, "A team cannot challenge itself");
         }
         TeamRow home = activeTeam(request.homeTeamId());
         TeamRow away = activeTeam(request.awayTeamId());
         if (!queries.isManager(home.id(), userId)) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only team owners and captains can challenge");
+            throw new ApiException(HttpStatus.FORBIDDEN, ErrorCode.FORBIDDEN, "Only team owners and captains can challenge");
         }
         if (blockService.isBlocked(userId, away.ownerId()) || blockService.isBlocked(home.ownerId(), away.ownerId())) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Official team not found");
+            throw new ApiException(HttpStatus.NOT_FOUND, ErrorCode.NOT_FOUND, "Official team not found");
         }
         if (!home.activitySlug().equals(away.activitySlug())) {
-            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Teams play different activities");
+            throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, ErrorCode.UNPROCESSABLE, "Teams play different activities");
         }
         UUID id = UUID.randomUUID();
         jdbcTemplate.update("""
@@ -90,14 +89,14 @@ public class TeamMatchService {
     public TeamMatchResponse accept(UUID userId, UUID matchId) {
         TeamMatchState match = lockVisible(userId, matchId);
         if (!queries.isManager(match.awayTeamId(), userId)) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only the challenged team can accept");
+            throw new ApiException(HttpStatus.FORBIDDEN, ErrorCode.FORBIDDEN, "Only the challenged team can accept");
         }
         if (match.status() != TeamMatchStatus.PROPOSED) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Challenge is no longer open");
+            throw new ApiException(HttpStatus.CONFLICT, ErrorCode.CONFLICT, "Challenge is no longer open");
         }
         Instant now = clock.instant();
         if (!match.startAt().isAfter(now)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Challenge start time has passed");
+            throw new ApiException(HttpStatus.CONFLICT, ErrorCode.CONFLICT, "Challenge start time has passed");
         }
         if (blockService.isBlocked(userId, match.challengedByUserId())
                 || blockService.isBlocked(userId, match.homeOwnerId())) {
@@ -108,7 +107,7 @@ public class TeamMatchService {
                 SELECT COUNT(*) FROM official_teams WHERE id IN (?, ?) AND status IN ('PENDING', 'ACTIVE')
                 """, Integer.class, match.homeTeamId(), match.awayTeamId());
         if (liveTeams == null || liveTeams != 2) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "A team is archived");
+            throw new ApiException(HttpStatus.CONFLICT, ErrorCode.CONFLICT, "A team is archived");
         }
         Integer overlapping = jdbcTemplate.queryForObject("""
                 SELECT COUNT(*) FROM team_matches
@@ -142,10 +141,10 @@ public class TeamMatchService {
     public TeamMatchResponse decline(UUID userId, UUID matchId) {
         TeamMatchState match = lockVisible(userId, matchId);
         if (!queries.isManager(match.awayTeamId(), userId)) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only the challenged team can decline");
+            throw new ApiException(HttpStatus.FORBIDDEN, ErrorCode.FORBIDDEN, "Only the challenged team can decline");
         }
         if (match.status() != TeamMatchStatus.PROPOSED) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Challenge is no longer open");
+            throw new ApiException(HttpStatus.CONFLICT, ErrorCode.CONFLICT, "Challenge is no longer open");
         }
         Instant now = clock.instant();
         jdbcTemplate.update("""
@@ -160,12 +159,12 @@ public class TeamMatchService {
     public TeamMatchResponse cancel(UUID userId, UUID matchId) {
         TeamMatchState match = lockVisible(userId, matchId);
         if (!queries.isManager(match.homeTeamId(), userId) && !queries.isManager(match.awayTeamId(), userId)) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only team owners and captains can cancel");
+            throw new ApiException(HttpStatus.FORBIDDEN, ErrorCode.FORBIDDEN, "Only team owners and captains can cancel");
         }
         Instant now = clock.instant();
         if ((match.status() != TeamMatchStatus.PROPOSED && match.status() != TeamMatchStatus.CONFIRMED)
                 || !match.startAt().isAfter(now)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Match can no longer be cancelled");
+            throw new ApiException(HttpStatus.CONFLICT, ErrorCode.CONFLICT, "Match can no longer be cancelled");
         }
         jdbcTemplate.update("UPDATE team_matches SET status = 'CANCELLED', updated_at = ? WHERE id = ?",
                 Timestamp.from(now), matchId);
@@ -177,12 +176,12 @@ public class TeamMatchService {
     public TeamMatchResponse assignReferee(UUID userId, UUID matchId, UUID refereeId) {
         TeamMatchState match = lockVisible(userId, matchId);
         if (!queries.isManager(match.homeTeamId(), userId)) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only the home team can assign the referee");
+            throw new ApiException(HttpStatus.FORBIDDEN, ErrorCode.FORBIDDEN, "Only the home team can assign the referee");
         }
         Instant now = clock.instant();
         if ((match.status() != TeamMatchStatus.PROPOSED && match.status() != TeamMatchStatus.CONFIRMED)
                 || !match.endAt().isAfter(now)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Match is no longer open");
+            throw new ApiException(HttpStatus.CONFLICT, ErrorCode.CONFLICT, "Match is no longer open");
         }
         Integer verified = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM users WHERE id = ? AND email_verified = TRUE", Integer.class, refereeId);
@@ -190,7 +189,7 @@ public class TeamMatchService {
                 || blockService.isBlocked(refereeId, userId)
                 || blockService.isBlocked(refereeId, match.homeOwnerId())
                 || blockService.isBlocked(refereeId, match.awayOwnerId())) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found");
+            throw new ApiException(HttpStatus.NOT_FOUND, ErrorCode.NOT_FOUND, "User not found");
         }
         if (queries.isMember(match.homeTeamId(), refereeId) || queries.isMember(match.awayTeamId(), refereeId)
                 || queries.onRoster(matchId, refereeId)) {
@@ -313,7 +312,7 @@ public class TeamMatchService {
                 rs.getString("activity_slug"),
                 rs.getObject("owner_user_id", UUID.class)), teamId)
                 .stream().findFirst()
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Official team not found"));
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, ErrorCode.NOT_FOUND, "Official team not found"));
     }
 
     private static Instant instant(ResultSet rs, String column) throws SQLException {
@@ -329,8 +328,8 @@ public class TeamMatchService {
         return trimmed.isEmpty() ? null : trimmed;
     }
 
-    static ResponseStatusException notFound() {
-        return new ResponseStatusException(HttpStatus.NOT_FOUND, "Team match not found");
+    static ApiException notFound() {
+        return new ApiException(HttpStatus.NOT_FOUND, ErrorCode.NOT_FOUND, "Team match not found");
     }
 
     private record TeamRow(UUID id, String activitySlug, UUID ownerId) {}

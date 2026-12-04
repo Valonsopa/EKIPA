@@ -1,5 +1,7 @@
 package app.ekipa.api.venue;
 
+import app.ekipa.api.error.ApiException;
+import app.ekipa.api.error.FieldErrorCode;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -7,11 +9,9 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
-import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 /** Venue directory search. Venues are places, not people, so block rules do not apply to them. */
 @Service
@@ -47,18 +47,18 @@ public class VenueService {
     public VenuePageResponse search(String query, String activitySlug, String city, int page, int size) {
         String normalizedQuery = normalize(query);
         if (normalizedQuery != null && (normalizedQuery.length() < 2 || normalizedQuery.length() > 50)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Search query must be 2 to 50 characters");
+            throw ApiException.invalidField("q", normalizedQuery.length() < 2 ? FieldErrorCode.TOO_SHORT : FieldErrorCode.TOO_LONG);
         }
         String normalizedActivity = normalize(activitySlug);
         String normalizedCity = normalize(city);
         if (normalizedCity != null && normalizedCity.length() > 120) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "City filter must be at most 120 characters");
+            throw ApiException.invalidField("city", FieldErrorCode.TOO_LONG);
         }
         if (page < 0 || page > MAX_PAGE) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Page must be 0 to " + MAX_PAGE);
+            throw ApiException.invalidField("page", page < 0 ? FieldErrorCode.TOO_SHORT : FieldErrorCode.TOO_LONG);
         }
         if (size < 1 || size > MAX_PAGE_SIZE) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Page size must be 1 to " + MAX_PAGE_SIZE);
+            throw ApiException.invalidField("size", size < 1 ? FieldErrorCode.TOO_SHORT : FieldErrorCode.TOO_LONG);
         }
         Object[] filterArgs = {
                 normalizedActivity, normalizedActivity,

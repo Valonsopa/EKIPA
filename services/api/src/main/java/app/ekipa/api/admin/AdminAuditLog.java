@@ -1,5 +1,7 @@
 package app.ekipa.api.admin;
 
+import app.ekipa.api.error.ApiException;
+import app.ekipa.api.error.ErrorCode;
 import app.ekipa.api.admin.AdminModels.AdminActionType;
 import app.ekipa.api.admin.AdminModels.AuditEntry;
 import app.ekipa.api.admin.AdminModels.AuditSource;
@@ -15,7 +17,6 @@ import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
-import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Writes and reads the audit trail of admin actions. Every admin write is audited in the same transaction as the
@@ -127,7 +128,7 @@ class AdminAuditLog {
     static String reason(String reason) {
         String trimmed = reason == null ? "" : reason.trim();
         if (trimmed.length() < 5 || trimmed.length() > 500) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A reason of 5 to 500 characters is required");
+            throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.BAD_REQUEST, "A reason of 5 to 500 characters is required");
         }
         return trimmed;
     }
@@ -156,11 +157,11 @@ class AdminAuditLog {
         return value == null ? null : value.toInstant();
     }
 
-    static ResponseStatusException notFound(String what) {
-        return new ResponseStatusException(HttpStatus.NOT_FOUND, what + " not found");
+    static ApiException notFound(String what) {
+        return new ApiException(HttpStatus.NOT_FOUND, ErrorCode.NOT_FOUND, what + " not found");
     }
 
-    static ResponseStatusException conflict(String detail) {
-        return new ResponseStatusException(HttpStatus.CONFLICT, detail);
+    static ApiException conflict(String detail) {
+        return new ApiException(HttpStatus.CONFLICT, ErrorCode.CONFLICT, detail);
     }
 }

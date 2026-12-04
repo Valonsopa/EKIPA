@@ -23,7 +23,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Tournaments (AC-16, AC-17): create, register teams, start (seeding and the draw), assign referees and read the
@@ -61,7 +60,7 @@ public class TournamentService {
         Integer activity = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM activities WHERE slug = ?", Integer.class, request.activitySlug());
         if (activity == null || activity == 0) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Activity not found");
+            throw new ApiException(HttpStatus.NOT_FOUND, ErrorCode.NOT_FOUND, "Activity not found");
         }
         boolean groups = request.format() == TournamentFormat.GROUPS_KNOCKOUT;
         if (groups && (request.groupCount() == null || request.advancePerGroup() == null
@@ -131,15 +130,15 @@ public class TournamentService {
                 WHERE id = ? AND status IN ('PENDING', 'ACTIVE')
                 """, (rs, row) -> new Team(rs.getString("activity_slug"), rs.getObject("owner_user_id", UUID.class)),
                 teamId).stream().findFirst()
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Official team not found"));
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, ErrorCode.NOT_FOUND, "Official team not found"));
         if (!queries.isManager(teamId, userId)) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only team owners and captains can register");
+            throw new ApiException(HttpStatus.FORBIDDEN, ErrorCode.FORBIDDEN, "Only team owners and captains can register");
         }
         if (blockService.isBlocked(team.ownerId(), tournament.organiserId())) {
             throw TournamentQueries.notFound();
         }
         if (!team.activitySlug().equals(tournament.activitySlug())) {
-            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Team plays another activity");
+            throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, ErrorCode.UNPROCESSABLE, "Team plays another activity");
         }
         Integer registered = jdbcTemplate.queryForObject("""
                 SELECT COUNT(*) FROM tournament_teams WHERE tournament_id = ? AND team_id = ?
@@ -229,7 +228,7 @@ public class TournamentService {
         if (verified == null || verified == 0 || blockService.isBlocked(refereeId, userId)
                 || blockedWithOwner(refereeId, fixture.homeTeamId())
                 || blockedWithOwner(refereeId, fixture.awayTeamId())) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found");
+            throw new ApiException(HttpStatus.NOT_FOUND, ErrorCode.NOT_FOUND, "User not found");
         }
         if (queries.isMember(fixture.homeTeamId(), refereeId) || queries.isMember(fixture.awayTeamId(), refereeId)) {
             throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, ErrorCode.REFEREE_CONFLICT);
@@ -258,7 +257,7 @@ public class TournamentService {
         return view(viewerId, tournamentId).fixtures().stream()
                 .filter(fixture -> fixture.id().equals(fixtureId))
                 .findFirst()
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Fixture not found"));
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, ErrorCode.NOT_FOUND, "Fixture not found"));
     }
 
     TournamentResponse view(UUID viewerId, UUID tournamentId) {

@@ -11,7 +11,6 @@ import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
-import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Shared reads for the tournament services. Every change to a tournament (registration, start, referee, result,
@@ -84,7 +83,7 @@ class TournamentQueries {
     FixtureRow fixture(UUID tournamentId, UUID fixtureId) {
         return jdbcTemplate.query("SELECT * FROM tournament_fixtures WHERE id = ? AND tournament_id = ?",
                 TournamentQueries::mapFixture, fixtureId, tournamentId).stream().findFirst()
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Fixture not found"));
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, ErrorCode.NOT_FOUND, "Fixture not found"));
     }
 
     List<FixtureRow> fixtures(UUID tournamentId) {
@@ -140,8 +139,8 @@ class TournamentQueries {
         return count == null ? 0 : count;
     }
 
-    static ResponseStatusException notFound() {
-        return new ResponseStatusException(HttpStatus.NOT_FOUND, "Tournament not found");
+    static ApiException notFound() {
+        return new ApiException(HttpStatus.NOT_FOUND, ErrorCode.NOT_FOUND, "Tournament not found");
     }
 
     private static TournamentRow mapTournament(ResultSet rs, int row) throws SQLException {

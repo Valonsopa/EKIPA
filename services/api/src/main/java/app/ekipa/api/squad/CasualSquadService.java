@@ -1,5 +1,8 @@
 package app.ekipa.api.squad;
 
+import app.ekipa.api.error.ApiException;
+import app.ekipa.api.error.ErrorCode;
+import app.ekipa.api.error.FieldErrorCode;
 import app.ekipa.api.block.BlockService;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -13,7 +16,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class CasualSquadService {
@@ -48,17 +50,17 @@ public class CasualSquadService {
                 WHERE a.slug = ? AND f.code = ? AND a.active = TRUE
                 """, String.class, activity, format);
         if (activities.isEmpty()) {
-            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Activity format is unavailable");
+            throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, ErrorCode.UNPROCESSABLE, "Activity format is unavailable");
         }
         if (!hasSelectedActivity(ownerId, activity)) {
-            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Activity is not selected on profile");
+            throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, ErrorCode.ACTIVITY_NOT_ON_PROFILE);
         }
 
         UUID squadId = UUID.randomUUID();
         Timestamp now = timestamp(clock.instant());
         String name = request.name().trim();
         if (name.length() < 3) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Squad name must contain at least 3 characters");
+            throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.BAD_REQUEST, "Squad name must contain at least 3 characters");
         }
         String description = request.description() == null || request.description().isBlank()
                 ? null : request.description().trim();
@@ -86,10 +88,10 @@ public class CasualSquadService {
                 ? null : query.trim().toLowerCase(Locale.ROOT);
         String normalizedLocale = locale == null ? "sq" : locale.toLowerCase(Locale.ROOT);
         if (!List.of("sq", "mk", "en").contains(normalizedLocale)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unsupported locale");
+            throw ApiException.invalidField("locale", FieldErrorCode.INVALID_FORMAT);
         }
         if (normalizedQuery != null && (normalizedQuery.length() < 2 || normalizedQuery.length() > 50)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Search query must be 2 to 50 characters");
+            throw ApiException.invalidField("q", normalizedQuery.length() < 2 ? FieldErrorCode.TOO_SHORT : FieldErrorCode.TOO_LONG);
         }
         return jdbcTemplate.query(BlockService.sql("""
                 SELECT %s
@@ -131,14 +133,14 @@ public class CasualSquadService {
 
         CasualSquadResponse squad = findVisible(squadId, userId, "sq");
         if (squad.status() == CasualSquadStatus.CANCELLED) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Casual squad is closed");
+            throw new ApiException(HttpStatus.CONFLICT, ErrorCode.CONFLICT, "Casual squad is closed");
         }
         if (squad.viewerStatus() != CasualSquadViewerStatus.NONE) return squad;
         if (squad.status() != CasualSquadStatus.OPEN) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Casual squad is full or closed");
+            throw new ApiException(HttpStatus.CONFLICT, ErrorCode.CONFLICT, "Casual squad is full or closed");
         }
         if (!hasSelectedActivity(userId, squad.activitySlug())) {
-            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Activity is not selected on profile");
+            throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, ErrorCode.ACTIVITY_NOT_ON_PROFILE);
         }
         Timestamp now = timestamp(clock.instant());
         List<String> membership = jdbcTemplate.queryForList("""
@@ -148,7 +150,7 @@ public class CasualSquadService {
                 SELECT COUNT(*) FROM casual_squad_members WHERE squad_id = ? AND status = 'ACTIVE'
                 """, Integer.class, squadId);
         if (memberCount >= squad.maxMembers()) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Casual squad is full");
+            throw new ApiException(HttpStatus.CONFLICT, ErrorCode.CONFLICT, "Casual squad is full");
         }
         if (membership.isEmpty()) {
             jdbcTemplate.update("""
@@ -179,10 +181,10 @@ public class CasualSquadService {
         if (rows.isEmpty()) throw notFound();
         SquadLeaveState squad = rows.get(0);
         if (squad.status() == CasualSquadStatus.CANCELLED) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Casual squad is closed");
+            throw new ApiException(HttpStatus.CONFLICT, ErrorCode.CONFLICT, "Casual squad is closed");
         }
         if (squad.ownerId().equals(userId)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Owner must cancel the casual squad");
+            throw new ApiException(HttpStatus.CONFLICT, ErrorCode.CONFLICT, "Owner must cancel the casual squad");
         }
         List<String> memberships = jdbcTemplate.queryForList("""
                 SELECT status FROM casual_squad_members
@@ -271,8 +273,8 @@ public class CasualSquadService {
         return Timestamp.from(value);
     }
 
-    private static ResponseStatusException notFound() {
-        return new ResponseStatusException(HttpStatus.NOT_FOUND, "Casual squad not found");
+    private static ApiException notFound() {
+        return new ApiException(HttpStatus.NOT_FOUND, ErrorCode.NOT_FOUND, "Casual squad not found");
     }
 
     private record SquadLeaveState(UUID ownerId, CasualSquadStatus status, int maxMembers) {

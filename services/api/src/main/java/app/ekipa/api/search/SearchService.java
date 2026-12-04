@@ -1,5 +1,7 @@
 package app.ekipa.api.search;
 
+import app.ekipa.api.error.ApiException;
+import app.ekipa.api.error.FieldErrorCode;
 import app.ekipa.api.block.BlockService;
 import app.ekipa.api.catalog.ActivityResponse;
 import app.ekipa.api.catalog.ActivityService;
@@ -14,11 +16,9 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
-import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class SearchService {
@@ -54,14 +54,14 @@ public class SearchService {
             String locale) {
         String normalizedQuery = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
         if (normalizedQuery.length() < 2 || normalizedQuery.length() > 50) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Search query must be 2 to 50 characters");
+            throw ApiException.invalidField("q", normalizedQuery.length() < 2 ? FieldErrorCode.TOO_SHORT : FieldErrorCode.TOO_LONG);
         }
         String normalizedActivity = activitySlug == null || activitySlug.isBlank()
                 ? null : activitySlug.trim().toLowerCase(Locale.ROOT);
         String normalizedCity = city == null || city.isBlank()
                 ? null : city.trim().toLowerCase(Locale.ROOT);
         if (normalizedCity != null && normalizedCity.length() > 120) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "City filter must be at most 120 characters");
+            throw ApiException.invalidField("city", FieldErrorCode.TOO_LONG);
         }
         List<SearchResult> results = new ArrayList<>();
 

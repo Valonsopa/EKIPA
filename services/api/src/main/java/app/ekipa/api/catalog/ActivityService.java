@@ -1,5 +1,7 @@
 package app.ekipa.api.catalog;
 
+import app.ekipa.api.error.ApiException;
+import app.ekipa.api.error.ErrorCode;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -7,7 +9,6 @@ import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
-import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class ActivityService {
@@ -52,7 +53,7 @@ public class ActivityService {
         return findAll(locale).stream()
                 .filter(activity -> activity.slug().equals(slug))
                 .findFirst()
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Activity not found"));
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, ErrorCode.NOT_FOUND, "Activity not found"));
     }
 
     private static String resultSetValue(java.sql.ResultSet resultSet, String column) {

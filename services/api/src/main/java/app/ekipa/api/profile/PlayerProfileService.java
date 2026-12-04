@@ -1,5 +1,7 @@
 package app.ekipa.api.profile;
 
+import app.ekipa.api.error.ApiException;
+import app.ekipa.api.error.ErrorCode;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.util.HashSet;
@@ -9,7 +11,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class PlayerProfileService {
@@ -40,7 +41,7 @@ public class PlayerProfileService {
                         resultSet.getBoolean("email_verified")),
                 userId);
         ProfileRecord profile = profiles.stream().findFirst()
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Profile not found"));
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, ErrorCode.NOT_FOUND, "Profile not found"));
         return new ProfileResponse(
                 profile.id(),
                 profile.username(),
@@ -93,7 +94,7 @@ public class PlayerProfileService {
     public ProfileResponse replaceActivities(UUID userId, ActivitySelectionRequest request) {
         List<String> slugs = request.activitySlugs() == null ? List.of() : request.activitySlugs();
         if (new HashSet<>(slugs).size() != slugs.size()) {
-            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Duplicate activity");
+            throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, ErrorCode.UNPROCESSABLE, "Duplicate activity");
         }
         for (String slug : slugs) {
             Integer count = jdbcTemplate.queryForObject(
@@ -101,7 +102,7 @@ public class PlayerProfileService {
                     Integer.class,
                     slug);
             if (count == null || count != 1) {
-                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Unknown activity");
+                throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, ErrorCode.UNPROCESSABLE, "Unknown activity");
             }
         }
         jdbcTemplate.update("DELETE FROM player_activities WHERE user_id = ?", userId);

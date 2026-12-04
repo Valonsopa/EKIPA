@@ -1,5 +1,7 @@
 package app.ekipa.api.availability;
 
+import app.ekipa.api.error.ApiException;
+import app.ekipa.api.error.ErrorCode;
 import app.ekipa.api.block.BlockService;
 import java.time.Clock;
 import java.time.Instant;
@@ -9,7 +11,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class AvailabilityInvitationService {
@@ -33,7 +34,7 @@ public class AvailabilityInvitationService {
     @Transactional
     public AvailabilityInvitationResponse invite(UUID ownerId, UUID availabilityId, UUID inviteeId) {
         if (ownerId.equals(inviteeId)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cannot invite yourself");
+            throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.BAD_REQUEST, "Cannot invite yourself");
         }
         List<UUID> postIds = jdbcTemplate.queryForList("""
                 SELECT id FROM availability_posts
@@ -57,7 +58,7 @@ public class AvailabilityInvitationService {
                 java.sql.Timestamp.from(now),
                 availabilityId);
         if (postStatuses.isEmpty() || postStatuses.get(0) != AvailabilityStatus.OPEN) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Availability post is not active");
+            throw new ApiException(HttpStatus.CONFLICT, ErrorCode.CONFLICT, "Availability post is not active");
         }
         if (!isFriend(ownerId, inviteeId) || blockService.isBlocked(ownerId, inviteeId) || !isVerified(inviteeId)) {
             throw notFound();
@@ -159,11 +160,11 @@ public class AvailabilityInvitationService {
             if (accept && invitation.status() == AvailabilityInvitationStatus.ACCEPTED) {
                 return;
             }
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Invitation is no longer pending");
+            throw new ApiException(HttpStatus.CONFLICT, ErrorCode.CONFLICT, "Invitation is no longer pending");
         }
         Instant now = clock.instant();
         if (invitation.postStatus() != AvailabilityStatus.OPEN || !invitation.expiresAt().isAfter(now)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Availability post is no longer active");
+            throw new ApiException(HttpStatus.CONFLICT, ErrorCode.CONFLICT, "Availability post is no longer active");
         }
         if (blockService.isBlocked(invitation.inviterId(), invitation.inviteeId())) {
             throw notFound();
@@ -186,7 +187,7 @@ public class AvailabilityInvitationService {
                 WHERE id = ? AND inviter_user_id = ? FOR UPDATE
                 """, UUID.class, invitationId, userId);
         if (locked.isEmpty()) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Pending invitation not found");
+            throw new ApiException(HttpStatus.NOT_FOUND, ErrorCode.NOT_FOUND, "Pending invitation not found");
         }
         Instant now = clock.instant();
         int updated = jdbcTemplate.update("""
@@ -194,7 +195,7 @@ public class AvailabilityInvitationService {
                 WHERE id = ? AND inviter_user_id = ? AND status = 'PENDING'
                 """, java.sql.Timestamp.from(now), invitationId, userId);
         if (updated == 0) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Pending invitation not found");
+            throw new ApiException(HttpStatus.NOT_FOUND, ErrorCode.NOT_FOUND, "Pending invitation not found");
         }
     }
 
@@ -293,8 +294,8 @@ public class AvailabilityInvitationService {
         jdbcTemplate.queryForList("SELECT id FROM users WHERE id = ? FOR UPDATE", UUID.class, high);
     }
 
-    private static ResponseStatusException notFound() {
-        return new ResponseStatusException(HttpStatus.NOT_FOUND, "Availability invitation not found");
+    private static ApiException notFound() {
+        return new ApiException(HttpStatus.NOT_FOUND, ErrorCode.NOT_FOUND, "Availability invitation not found");
     }
 
     private record InvitationRecord(

@@ -1,10 +1,11 @@
 package app.ekipa.api.security;
 
+import app.ekipa.api.error.ApiException;
+import app.ekipa.api.error.ErrorCode;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
-import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class AdminAuthorizationService {
@@ -16,14 +17,14 @@ public class AdminAuthorizationService {
 
     public void requireSuperAdmin(UUID userId) {
         if (!isSuperAdmin(userId)) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Super-admin role required");
+            throw new ApiException(HttpStatus.FORBIDDEN, ErrorCode.FORBIDDEN, "Super-admin role required");
         }
     }
 
     /** Moderation (AC-19) is open to moderators and super admins, and to nobody else. */
     public void requireModerator(UUID userId) {
         if (!isStaff(userId)) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Moderator role required");
+            throw new ApiException(HttpStatus.FORBIDDEN, ErrorCode.FORBIDDEN, "Moderator role required");
         }
     }
 

@@ -1,5 +1,8 @@
 package app.ekipa.api.team;
 
+import app.ekipa.api.error.ApiException;
+import app.ekipa.api.error.ErrorCode;
+import app.ekipa.api.error.FieldErrorCode;
 import app.ekipa.api.block.BlockService;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -14,7 +17,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Official teams telling others they are available to play. A team has at most one open
@@ -69,14 +71,14 @@ public class TeamAvailabilityService {
                     SELECT COUNT(*) FROM activity_formats WHERE activity_slug = ? AND code = ?
                     """, Integer.class, team.activitySlug(), format);
             if (formats == null || formats == 0) {
-                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Activity format is unavailable");
+                throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, ErrorCode.UNPROCESSABLE, "Activity format is unavailable");
             }
         }
         Integer open = jdbcTemplate.queryForObject("""
                 SELECT COUNT(*) FROM team_availability WHERE team_id = ? AND status = 'OPEN'
                 """, Integer.class, teamId);
         if (open != null && open > 0) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "The team already has an open availability");
+            throw new ApiException(HttpStatus.CONFLICT, ErrorCode.CONFLICT, "The team already has an open availability");
         }
         UUID id = UUID.randomUUID();
         jdbcTemplate.update("""
@@ -106,22 +108,22 @@ public class TeamAvailabilityService {
         expireDue(now);
         TeamAvailabilityResponse current = find(availabilityId, userId, "sq");
         if (current.status() == TeamAvailabilityStatus.EXPIRED) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Expired availability cannot be changed");
+            throw new ApiException(HttpStatus.CONFLICT, ErrorCode.CONFLICT, "Expired availability cannot be changed");
         }
         if (request.mode() == null && request.city() == null && request.platform() == null
                 && request.message() == null && request.expiresAt() == null && request.status() == null) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "At least one field is required");
+            throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.BAD_REQUEST, "At least one field is required");
         }
         TeamAvailabilityStatus status = request.status() == null ? current.status() : request.status();
         if (status == TeamAvailabilityStatus.EXPIRED) {
-            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Expiry is managed by the server");
+            throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, ErrorCode.UNPROCESSABLE, "Expiry is managed by the server");
         }
         if (status == TeamAvailabilityStatus.OPEN && current.status() != TeamAvailabilityStatus.OPEN) {
             Integer otherOpen = jdbcTemplate.queryForObject("""
                     SELECT COUNT(*) FROM team_availability WHERE team_id = ? AND status = 'OPEN' AND id <> ?
                     """, Integer.class, teamId, availabilityId);
             if (otherOpen != null && otherOpen > 0) {
-                throw new ResponseStatusException(HttpStatus.CONFLICT, "The team already has an open availability");
+                throw new ApiException(HttpStatus.CONFLICT, ErrorCode.CONFLICT, "The team already has an open availability");
             }
         }
         Instant expiresAt = request.expiresAt() == null ? current.expiresAt() : request.expiresAt();
@@ -129,8 +131,7 @@ public class TeamAvailabilityService {
             validateExpiry(expiresAt, now);
         }
         if (current.availableUntil() != null && current.availableUntil().isAfter(expiresAt)) {
-            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
-                    "Availability window must end before expiry");
+            throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, ErrorCode.UNPROCESSABLE, "Availability window must end before expiry");
         }
         jdbcTemplate.update("""
                 UPDATE team_availability
@@ -157,7 +158,7 @@ public class TeamAvailabilityService {
         String activity = blankToNull(activitySlug) == null ? null : activitySlug.trim().toLowerCase(Locale.ROOT);
         String normalizedCity = blankToNull(city) == null ? null : city.trim().toLowerCase(Locale.ROOT);
         if (normalizedCity != null && normalizedCity.length() > 120) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "City filter must be at most 120 characters");
+            throw ApiException.invalidField("city", FieldErrorCode.TOO_LONG);
         }
         String modeName = mode == null ? null : mode.name();
         return jdbcTemplate.query(BlockService.sql(SELECT + """
@@ -213,11 +214,10 @@ public class TeamAvailabilityService {
                         resultSet.getString("activity_slug"), resultSet.getString("role")),
                 userId, teamId);
         if (teams.isEmpty() || teams.get(0).role() == null) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Official team not found");
+            throw new ApiException(HttpStatus.NOT_FOUND, ErrorCode.NOT_FOUND, "Official team not found");
         }
         if (!List.of("OWNER", "CAPTAIN").contains(teams.get(0).role())) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
-                    "Only team owners and captains can manage availability");
+            throw new ApiException(HttpStatus.FORBIDDEN, ErrorCode.FORBIDDEN, "Only team owners and captains can manage availability");
         }
         return teams.get(0);
     }
@@ -231,26 +231,23 @@ public class TeamAvailabilityService {
 
     private static void validateExpiry(Instant expiresAt, Instant now) {
         if (!expiresAt.isAfter(now.plus(MIN_DURATION)) || expiresAt.isAfter(now.plus(MAX_DURATION))) {
-            throw new ResponseStatusException(
-                    HttpStatus.UNPROCESSABLE_ENTITY, "Expiry must be 15 minutes to 7 days in the future");
+            throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, ErrorCode.UNPROCESSABLE, "Expiry must be 15 minutes to 7 days in the future");
         }
     }
 
     private static void validateWindow(Instant from, Instant until, Instant expiresAt, Instant now) {
         if ((from == null) != (until == null)) {
-            throw new ResponseStatusException(
-                    HttpStatus.UNPROCESSABLE_ENTITY, "Availability start and end must be provided together");
+            throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, ErrorCode.UNPROCESSABLE, "Availability start and end must be provided together");
         }
         if (from != null && (!until.isAfter(now) || !until.isAfter(from) || until.isAfter(expiresAt))) {
-            throw new ResponseStatusException(
-                    HttpStatus.UNPROCESSABLE_ENTITY, "Availability window must not have ended and must end before expiry");
+            throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, ErrorCode.UNPROCESSABLE, "Availability window must not have ended and must end before expiry");
         }
     }
 
     private static String normalizeLocale(String locale) {
         String normalized = locale == null ? "sq" : locale.toLowerCase(Locale.ROOT);
         if (!List.of("sq", "mk", "en").contains(normalized)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unsupported locale");
+            throw ApiException.invalidField("locale", FieldErrorCode.INVALID_FORMAT);
         }
         return normalized;
     }
@@ -291,8 +288,8 @@ public class TeamAvailabilityService {
                 OfficialTeamViewerStatus.valueOf(resultSet.getString("viewer_status")));
     }
 
-    private static ResponseStatusException notFound() {
-        return new ResponseStatusException(HttpStatus.NOT_FOUND, "Team availability not found");
+    private static ApiException notFound() {
+        return new ApiException(HttpStatus.NOT_FOUND, ErrorCode.NOT_FOUND, "Team availability not found");
     }
 
     private record ManagedTeam(String activitySlug, String role) {

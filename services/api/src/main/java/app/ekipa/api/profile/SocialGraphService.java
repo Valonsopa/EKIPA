@@ -1,5 +1,7 @@
 package app.ekipa.api.profile;
 
+import app.ekipa.api.error.ApiException;
+import app.ekipa.api.error.ErrorCode;
 import app.ekipa.api.block.BlockService;
 import java.sql.Timestamp;
 import java.time.Clock;
@@ -10,7 +12,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class SocialGraphService {
@@ -33,7 +34,7 @@ public class SocialGraphService {
         }
         Pair pair = pair(requesterId, recipientId);
         if (isFriend(pair)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Already friends");
+            throw new ApiException(HttpStatus.CONFLICT, ErrorCode.CONFLICT, "Already friends");
         }
 
         List<RequestRecord> rows = jdbcTemplate.query("""
@@ -54,10 +55,10 @@ public class SocialGraphService {
                 if (existing.requesterId().equals(requesterId)) {
                     return response(recipient, existing.status(), false, existing.updatedAt());
                 }
-                throw new ResponseStatusException(HttpStatus.CONFLICT, "A request is already pending");
+                throw new ApiException(HttpStatus.CONFLICT, ErrorCode.CONFLICT, "A request is already pending");
             }
             if (existing.status().equals("ACCEPTED")) {
-                throw new ResponseStatusException(HttpStatus.CONFLICT, "Already friends");
+                throw new ApiException(HttpStatus.CONFLICT, ErrorCode.CONFLICT, "Already friends");
             }
             jdbcTemplate.update("""
                     UPDATE friend_requests
@@ -296,7 +297,7 @@ public class SocialGraphService {
 
     private void lockPair(UUID firstId, UUID secondId) {
         if (firstId.equals(secondId)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cannot create a relationship with yourself");
+            throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.BAD_REQUEST, "Cannot create a relationship with yourself");
         }
         Pair pair = pair(firstId, secondId);
         List<UUID> locked = jdbcTemplate.queryForList("""
@@ -320,8 +321,8 @@ public class SocialGraphService {
                 user.id(), user.username(), user.displayName(), status, incoming, updatedAt);
     }
 
-    private static ResponseStatusException notFound() {
-        return new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found");
+    private static ApiException notFound() {
+        return new ApiException(HttpStatus.NOT_FOUND, ErrorCode.NOT_FOUND, "User not found");
     }
 
     private record Pair(UUID low, UUID high) {

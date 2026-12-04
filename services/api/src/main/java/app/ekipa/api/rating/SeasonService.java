@@ -13,7 +13,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Rating seasons per activity (AC-16). Starting a season ends the active one and carries every rating into the
@@ -85,14 +84,14 @@ public class SeasonService {
     private SeasonResponse find(UUID seasonId) {
         return jdbcTemplate.query("SELECT * FROM seasons WHERE id = ?", SeasonService::map, seasonId)
                 .stream().findFirst()
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Season not found"));
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, ErrorCode.NOT_FOUND, "Season not found"));
     }
 
     private void lockActivity(String activitySlug) {
         List<String> found = jdbcTemplate.queryForList(
                 "SELECT slug FROM activities WHERE slug = ? FOR UPDATE", String.class, activitySlug);
         if (found.isEmpty()) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Activity not found");
+            throw new ApiException(HttpStatus.NOT_FOUND, ErrorCode.NOT_FOUND, "Activity not found");
         }
     }
 

@@ -1,15 +1,15 @@
 package app.ekipa.api.profile;
 
+import app.ekipa.api.error.ErrorCode;
+import app.ekipa.api.ratelimit.RateLimitExceededException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
-import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class UserRateLimitService {
@@ -44,7 +44,9 @@ public class UserRateLimitService {
         if (!counts.isEmpty()) {
             int currentCount = counts.get(0);
             if (currentCount >= limit) {
-                throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Rate limit exceeded");
+                Duration retryAfter = Duration.between(now, windowStart.plus(window));
+                throw new RateLimitExceededException(
+                        retryAfter.isNegative() ? Duration.ZERO : retryAfter, ErrorCode.RATE_LIMITED);
             }
             jdbcTemplate.update("""
                     UPDATE user_rate_limits SET request_count = ?

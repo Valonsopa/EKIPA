@@ -2,6 +2,69 @@ package app.ekipa.api.error;
 
 /** Stable error codes returned in the {@code code} field of problem responses. */
 public enum ErrorCode {
+    // ---- Generic codes (launch-polish contract section 1). Every problem response carries a code; when no
+    // specific code applies, the handler picks one of these from the HTTP status (see forStatus).
+    /** 400: bean validation failed; the response lists {@code fieldErrors} [{field, code}]. */
+    VALIDATION_FAILED,
+    /** 400: the request is malformed or not acceptable for another reason. */
+    BAD_REQUEST,
+    /** 401: missing, invalid or expired session. */
+    UNAUTHENTICATED,
+    /** 401: wrong email or password. */
+    INVALID_CREDENTIALS,
+    /** 403: the account has not verified its email address (sign-in, or an action that needs it). */
+    EMAIL_NOT_VERIFIED,
+    /** 403: not allowed (not the owner, not a captain, blocked, not staff). */
+    FORBIDDEN,
+    /** 404. */
+    NOT_FOUND,
+    /** 405: the HTTP method is not supported on this path. */
+    METHOD_NOT_ALLOWED,
+    /** 409: another state conflict. */
+    CONFLICT,
+    /** 415: the request body is not JSON. */
+    UNSUPPORTED_MEDIA_TYPE,
+    /** 422: the request is well-formed but breaks a business rule. */
+    UNPROCESSABLE,
+    /** 429: per-user action limit reached; the response carries Retry-After (seconds). */
+    RATE_LIMITED,
+    /** 503: a dependency is not available. */
+    SERVICE_UNAVAILABLE,
+    /** 500: unexpected server error (details are only in the server log). */
+    INTERNAL_ERROR,
+
+    // ---- Accounts
+    /** 409: registration with an email address that already has an account. */
+    EMAIL_TAKEN,
+    /** 409: registration with a username that is already used. */
+    USERNAME_TAKEN,
+    /** 400: the email verification code is wrong, used up or expired; ask for a new one. */
+    VERIFICATION_CODE_INVALID,
+    /** 400: the password reset code is wrong, used up or expired. */
+    RESET_CODE_INVALID,
+
+    // ---- Activities, official teams
+    /** 422: team/squad/match/post for a sport the user has not added to the profile. */
+    ACTIVITY_NOT_ON_PROFILE,
+    /** 422: creating an official team needs an admin-granted creator licence or the Gold I rank in the activity. */
+    TEAM_CREATOR_LICENCE_REQUIRED,
+    /** 409: an active official team already uses this name. */
+    TEAM_NAME_TAKEN,
+
+    // ---- Casual matches
+    /** 409: the match has no free place (join the waitlist instead). */
+    MATCH_FULL,
+    /** 409: the match already started (or is no longer upcoming), so this is no longer possible. */
+    MATCH_STARTED,
+    /** 422: the end is not after the start. */
+    MATCH_TIME_INVALID,
+    /** 422: the start is less than the minimum lead time (15 minutes) ahead. */
+    MATCH_START_TOO_SOON,
+    /** 422: the start is more than the maximum (30 days) ahead. */
+    MATCH_START_TOO_FAR,
+    /** 409: the user already plays in another match during this time. */
+    MATCH_TIME_CONFLICT,
+
     EMAIL_NOT_CONFIGURED,
     SMS_NOT_CONFIGURED,
     SMS_RATE_LIMITED,
@@ -109,5 +172,22 @@ public enum ErrorCode {
     /** There is no scheduled account deletion to cancel. */
     ACCOUNT_DELETION_NOT_REQUESTED,
     /** The password given to confirm the request is wrong. */
-    PASSWORD_CONFIRMATION_FAILED
+    PASSWORD_CONFIRMATION_FAILED;
+
+    /** The generic code for an HTTP status, used when no specific code was given. */
+    public static ErrorCode forStatus(int status) {
+        return switch (status) {
+            case 400 -> BAD_REQUEST;
+            case 401 -> UNAUTHENTICATED;
+            case 403 -> FORBIDDEN;
+            case 404 -> NOT_FOUND;
+            case 405 -> METHOD_NOT_ALLOWED;
+            case 409 -> CONFLICT;
+            case 415 -> UNSUPPORTED_MEDIA_TYPE;
+            case 422 -> UNPROCESSABLE;
+            case 429 -> RATE_LIMITED;
+            case 503 -> SERVICE_UNAVAILABLE;
+            default -> status >= 500 ? INTERNAL_ERROR : BAD_REQUEST;
+        };
+    }
 }

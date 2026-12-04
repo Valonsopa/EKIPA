@@ -1,5 +1,7 @@
 package app.ekipa.api.availability;
 
+import app.ekipa.api.error.ApiException;
+import app.ekipa.api.error.ErrorCode;
 import app.ekipa.api.block.BlockService;
 import java.time.Clock;
 import java.time.Duration;
@@ -11,7 +13,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class AvailabilityService {
@@ -42,15 +43,13 @@ public class AvailabilityService {
     private static void validateAvailabilityWindow(
             Instant availableFrom, Instant availableUntil, Instant expiresAt, Instant now) {
         if ((availableFrom == null) != (availableUntil == null)) {
-            throw new ResponseStatusException(
-                    HttpStatus.UNPROCESSABLE_ENTITY, "Availability start and end must be provided together");
+            throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, ErrorCode.UNPROCESSABLE, "Availability start and end must be provided together");
         }
         if (availableFrom != null
                 && (!availableUntil.isAfter(now)
                     || !availableUntil.isAfter(availableFrom)
                     || availableUntil.isAfter(expiresAt))) {
-            throw new ResponseStatusException(
-                    HttpStatus.UNPROCESSABLE_ENTITY, "Availability window must not have ended and must end before expiry");
+            throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, ErrorCode.UNPROCESSABLE, "Availability window must not have ended and must end before expiry");
         }
     }
 
@@ -82,7 +81,7 @@ public class AvailabilityService {
                 WHERE user_id = ? AND activity_slug = ?
                 """, Integer.class, userId, activitySlug);
         if (selected == null || selected == 0) {
-            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Activity is not selected on profile");
+            throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, ErrorCode.ACTIVITY_NOT_ON_PROFILE);
         }
 
         UUID id = UUID.randomUUID();
@@ -156,21 +155,21 @@ public class AvailabilityService {
         // A post removed by staff (admin panel, T07) stays closed: its author cannot reopen or edit it.
         if (jdbcTemplate.queryForObject("SELECT removed_at FROM availability_posts WHERE id = ?",
                 java.sql.Timestamp.class, id) != null) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "The post was removed by a moderator");
+            throw new ApiException(HttpStatus.CONFLICT, ErrorCode.CONFLICT, "The post was removed by a moderator");
         }
         AvailabilityResponse current = findOwned(id, userId);
         Instant now = clock.instant();
         if (current.status() == AvailabilityStatus.EXPIRED) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Expired availability cannot be changed");
+            throw new ApiException(HttpStatus.CONFLICT, ErrorCode.CONFLICT, "Expired availability cannot be changed");
         }
         if (request.message() == null && request.visibility() == null
                 && request.expiresAt() == null && request.status() == null) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "At least one field is required");
+            throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.BAD_REQUEST, "At least one field is required");
         }
         Instant expiresAt = request.expiresAt() == null ? current.expiresAt() : request.expiresAt();
         AvailabilityStatus status = request.status() == null ? current.status() : request.status();
         if (status == AvailabilityStatus.EXPIRED) {
-            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Expiry is managed by the server");
+            throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, ErrorCode.UNPROCESSABLE, "Expiry is managed by the server");
         }
         if (request.expiresAt() != null || status == AvailabilityStatus.OPEN) {
             validateExpiry(expiresAt, now);
@@ -223,8 +222,7 @@ public class AvailabilityService {
 
     private static void validateExpiry(Instant expiresAt, Instant now) {
         if (!expiresAt.isAfter(now.plus(MIN_DURATION)) || expiresAt.isAfter(now.plus(MAX_DURATION))) {
-            throw new ResponseStatusException(
-                    HttpStatus.UNPROCESSABLE_ENTITY, "Expiry must be 15 minutes to 7 days in the future");
+            throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, ErrorCode.UNPROCESSABLE, "Expiry must be 15 minutes to 7 days in the future");
         }
     }
 
@@ -236,7 +234,7 @@ public class AvailabilityService {
         return normalized.isEmpty() ? null : normalized;
     }
 
-    private static ResponseStatusException notFound() {
-        return new ResponseStatusException(HttpStatus.NOT_FOUND, "Availability post not found");
+    private static ApiException notFound() {
+        return new ApiException(HttpStatus.NOT_FOUND, ErrorCode.NOT_FOUND, "Availability post not found");
     }
 }
