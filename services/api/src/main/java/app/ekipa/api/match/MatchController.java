@@ -4,6 +4,7 @@ import app.ekipa.api.profile.UserRateLimitService;
 import app.ekipa.api.security.AuthPrincipal;
 import jakarta.validation.Valid;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
@@ -41,9 +42,13 @@ public class MatchController {
     public List<MatchResponse> list(
             @AuthenticationPrincipal AuthPrincipal principal,
             @RequestParam(value = "activity", required = false) String activitySlug,
-            @RequestParam(value = "q", required = false) String query) {
+            @RequestParam(value = "q", required = false) String query,
+            @RequestParam(value = "city", required = false) String city,
+            @RequestParam(value = "from", required = false) Instant from,
+            @RequestParam(value = "to", required = false) Instant to,
+            @RequestParam(value = "openOnly", defaultValue = "false") boolean openOnly) {
         rateLimitService.consume(principal.userId(), "match-search", 30, Duration.ofMinutes(1));
-        return matchService.list(principal.userId(), activitySlug, query);
+        return matchService.list(principal.userId(), activitySlug, query, city, from, to, openOnly);
     }
 
     @GetMapping("/{id}")

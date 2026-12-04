@@ -21,4 +21,8 @@ public record MatchResponse(
         Instant offerExpiresAt,
         String resultText,
         Instant resultSubmittedAt,
-        Instant createdAt) {}
+        Instant createdAt,
+        String city,
+        String place,
+        UUID venueId,
+        String format) {}

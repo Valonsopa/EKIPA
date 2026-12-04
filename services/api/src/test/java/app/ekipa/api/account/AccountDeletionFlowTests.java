@@ -41,6 +41,8 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
  * while match, tournament and rating history stays exactly as it was. Subclasses choose the database (H2 or real
  * PostgreSQL) and import {@link TeamMatchTestClock}, the clock these tests move forward.
  */
+// The upcoming match must still be upcoming after the 30-day grace period, beyond the default 30-day limit.
+@org.springframework.test.context.TestPropertySource(properties = "app.match.max-start-ahead=P90D")
 public abstract class AccountDeletionFlowTests {
     private static final String ACTIVITY = "football";
     private static final Duration GRACE = Duration.ofDays(30);
