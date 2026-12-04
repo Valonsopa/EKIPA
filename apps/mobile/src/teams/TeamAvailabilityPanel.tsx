@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { getCopy, type Locale } from "@ekipa/i18n";
 import {
   createTeamAvailability,
@@ -10,8 +10,9 @@ import {
   type TeamAvailability,
   type TeamAvailabilityMode,
 } from "../api";
-import { PrimaryButton, ThemedInput as TextInput } from "../theme/components";
-import { AppCard, useSportTheme } from "../theme/sportTheme";
+import { CITY_IDS, CITY_SERVER_NAMES, cityName, displayCity, type CityId } from "../lib/cities";
+import { formatDateTime } from "../lib/time";
+import { AppText, Button, ChipRow, EmptyState, InlineMessage, ListRow, LoadingState, SectionHeader, TextField, fill, space } from "../theme";
 
 /** How long a new team availability stays visible. PROPOSED value; the server allows 15 minutes to 7 days. */
 export const TEAM_AVAILABILITY_HOURS = 24;
@@ -27,10 +28,9 @@ type Props = {
 
 export function TeamAvailabilityPanel({ locale, activitySlug, managedTeams, onSessionExpired }: Props) {
   const copy = getCopy(locale);
-  const { activeTheme } = useSportTheme();
   const [items, setItems] = useState<TeamAvailability[] | null>(null);
   const [mode, setMode] = useState<TeamAvailabilityMode>("TEAM_LFO");
-  const [city, setCity] = useState("");
+  const [city, setCity] = useState<CityId | null>(null);
   const [message, setMessage] = useState("");
   const [busyTeamId, setBusyTeamId] = useState<string | null>(null);
   const [error, setError] = useState("");
@@ -67,7 +67,7 @@ export function TeamAvailabilityPanel({ locale, activitySlug, managedTeams, onSe
     void run(team.id, () =>
       createTeamAvailability(team.id, {
         mode,
-        city: city.trim() || undefined,
+        city: city ? CITY_SERVER_NAMES[city] : undefined,
         message: message.trim() || undefined,
         expiresAt,
       }),
@@ -83,78 +83,96 @@ export function TeamAvailabilityPanel({ locale, activitySlug, managedTeams, onSe
   }
 
   function until(value: string) {
-    const time = new Date(value).toLocaleString(locale, {
-      timeZone: "Europe/Skopje",
-      day: "numeric",
-      month: "short",
-      hour: "2-digit",
-      minute: "2-digit",
-    });
-    return copy.teamAvailabilityUntil.replace("{time}", time);
+    return fill(copy.teamAvailabilityUntil, { time: formatDateTime(locale, value) });
   }
 
   return (
     <View style={styles.panel}>
-      <Text style={styles.heading}>{copy.teamAvailabilityTitle}</Text>
-      {error ? <Text accessibilityLiveRegion="polite" style={styles.error}>{error}</Text> : null}
+      <SectionHeader title={copy.teamAvailabilityTitle} />
+      {error ? <InlineMessage tone="error" message={error} /> : null}
 
       {managedTeams.length > 0 ? (
-        <AppCard style={styles.manage}>
-          <Text style={styles.subheading}>{copy.teamAvailabilityManage}</Text>
-          <View style={styles.row}>
-            {(["TEAM_LFO", "TEAM_LTP"] as const).map((value) => (
-              <Pressable
-                key={value}
-                accessibilityRole="radio"
-                accessibilityState={{ selected: mode === value }}
-                onPress={() => setMode(value)}
-                style={[styles.chip, mode === value && { backgroundColor: activeTheme.accent, borderColor: activeTheme.accent }]}
-              >
-                <Text style={[styles.chipText, mode === value && styles.chipTextSelected]}>{modeLabel(value)}</Text>
-              </Pressable>
-            ))}
-          </View>
-          <TextInput value={city} onChangeText={setCity} placeholder={copy.teamAvailabilityCity} accessibilityLabel={copy.teamAvailabilityCity} />
-          <TextInput value={message} onChangeText={setMessage} placeholder={copy.teamAvailabilityMessage} accessibilityLabel={copy.teamAvailabilityMessage} maxLength={280} />
-          <Text style={styles.meta}>{copy.teamAvailabilityDuration}</Text>
+        <View style={styles.manage}>
+          <AppText variant="bodyStrong">{copy.teamAvailabilityManage}</AppText>
+          <ChipRow
+            options={(["TEAM_LFO", "TEAM_LTP"] as const).map((value) => ({ value, label: modeLabel(value) }))}
+            selected={mode}
+            onToggle={setMode}
+            accessibilityLabel={copy.teamAvailabilityManage}
+            locale={locale}
+            mode="wrap"
+          />
+          <ChipRow
+            options={CITY_IDS.map((id) => ({ value: id, label: cityName(locale, id) }))}
+            selected={city}
+            onToggle={(value) => setCity((current) => (current === value ? null : value))}
+            accessibilityLabel={copy.teamAvailabilityCity}
+            locale={locale}
+          />
+          <TextField
+            label={copy.teamAvailabilityMessage}
+            locale={locale}
+            optional
+            value={message}
+            onChangeText={setMessage}
+            maxLength={280}
+          />
+          <AppText variant="caption" color="textSecondary">
+            {copy.teamAvailabilityDuration}
+          </AppText>
           {managedTeams.map((team) => {
             const open = items?.find((item) => item.teamId === team.id);
             return (
-              <View key={team.id} style={styles.manageRow}>
-                <Text style={styles.teamName}>{team.name}</Text>
-                <PrimaryButton
-                  label={open ? copy.teamAvailabilityClose : copy.teamAvailabilityMark}
-                  secondary={Boolean(open)}
-                  loading={busyTeamId === team.id}
-                  disabled={items === null || (busyTeamId !== null && busyTeamId !== team.id)}
-                  onPress={() => (open ? close(open) : markAvailable(team))}
-                />
-              </View>
+              <ListRow
+                key={team.id}
+                title={team.name}
+                trailing={
+                  <Button
+                    size="sm"
+                    fullWidth={false}
+                    variant={open ? "secondary" : "primary"}
+                    label={open ? copy.teamAvailabilityClose : copy.teamAvailabilityMark}
+                    loading={busyTeamId === team.id}
+                    onPress={() => {
+                      if (items === null || (busyTeamId !== null && busyTeamId !== team.id)) return;
+                      if (open) close(open);
+                      else markAvailable(team);
+                    }}
+                  />
+                }
+              />
             );
           })}
-        </AppCard>
+        </View>
       ) : null}
 
       {items === null ? (
-        error ? null : <ActivityIndicator color={activeTheme.accent} />
+        error ? null : <LoadingState locale={locale} rows={2} />
       ) : items.length === 0 ? (
-        <AppCard>
-          <Text style={styles.meta}>{copy.teamAvailabilityEmpty}</Text>
-        </AppCard>
+        <EmptyState title={copy.teamAvailabilityEmpty} />
       ) : (
         items.map((item) => (
-          <AppCard key={item.id} style={styles.item}>
-            <Text style={styles.teamName}>{item.teamName}</Text>
-            <Text style={[styles.mode, { color: activeTheme.accent }]}>
-              {item.activityName} · {modeLabel(item.mode)}
-            </Text>
-            <Text style={styles.meta}>
-              @{item.ownerUsername} · {copy.teamAvailabilityMembers.replace("{count}", String(item.memberCount))}
-            </Text>
-            {item.city ? <Text style={styles.meta}>{item.city}</Text> : null}
-            {item.message ? <Text style={styles.message}>{item.message}</Text> : null}
-            <Text style={styles.meta}>{until(item.expiresAt)}</Text>
-          </AppCard>
+          <ListRow
+            key={item.id}
+            title={item.teamName}
+            subtitle={
+              <View style={styles.lines}>
+                <AppText variant="caption" color="textSecondary">
+                  {`${item.activityName} · ${modeLabel(item.mode)}`}
+                </AppText>
+                <AppText variant="caption" color="textSecondary">
+                  {`@${item.ownerUsername} · ${fill(copy.teamAvailabilityMembers, { count: item.memberCount })}`}
+                </AppText>
+                {item.city ? (
+                  <AppText variant="caption" color="textSecondary">
+                    {displayCity(locale, item.city)}
+                  </AppText>
+                ) : null}
+                {item.message ? <AppText>{item.message}</AppText> : null}
+              </View>
+            }
+            meta={until(item.expiresAt)}
+          />
         ))
       )}
     </View>
@@ -162,19 +180,7 @@ export function TeamAvailabilityPanel({ locale, activitySlug, managedTeams, onSe
 }
 
 const styles = StyleSheet.create({
-  panel: { gap: 10 },
-  heading: { color: "#FFFFFF", fontSize: 20, fontWeight: "800", marginTop: 8 },
-  subheading: { color: "#FFFFFF", fontSize: 15, fontWeight: "800" },
-  manage: { gap: 10 },
-  manageRow: { gap: 6 },
-  row: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  chip: { borderColor: "#344153", borderWidth: 1, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 8 },
-  chipText: { color: "#D1D5DB", fontWeight: "700" },
-  chipTextSelected: { color: "#080D16" },
-  item: { gap: 4 },
-  teamName: { color: "#FFFFFF", fontSize: 17, fontWeight: "700" },
-  mode: { fontWeight: "700" },
-  meta: { color: "#9CA3AF" },
-  message: { color: "#E5E7EB" },
-  error: { color: "#FCA5A5" },
+  panel: { gap: space[3] },
+  manage: { gap: space[3] },
+  lines: { gap: space[1] },
 });

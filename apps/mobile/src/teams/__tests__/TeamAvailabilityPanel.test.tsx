@@ -3,7 +3,6 @@ import { Text } from "react-native";
 import { getCopy } from "@ekipa/i18n";
 import * as api from "../../api";
 import type { OfficialTeam, TeamAvailability } from "../../api";
-import { SportThemeProvider } from "../../theme/sportTheme";
 import { TEAM_AVAILABILITY_HOURS, TeamAvailabilityPanel } from "../TeamAvailabilityPanel";
 
 jest.mock("expo-secure-store", () => ({
@@ -86,14 +85,7 @@ async function render(managedTeams: OfficialTeam[] = [], activitySlug?: string):
   let renderer: ReactTestRenderer | undefined;
   await act(async () => {
     renderer = create(
-      <SportThemeProvider>
-        <TeamAvailabilityPanel
-          locale="en"
-          activitySlug={activitySlug}
-          managedTeams={managedTeams}
-          onSessionExpired={jest.fn()}
-        />
-      </SportThemeProvider>,
+      <TeamAvailabilityPanel locale="en" activitySlug={activitySlug} managedTeams={managedTeams} onSessionExpired={jest.fn()} />,
     );
   });
   if (!renderer) throw new Error("Panel did not render");

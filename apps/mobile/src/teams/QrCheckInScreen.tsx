@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { CameraView, useCameraPermissions, type BarcodeScanningResult } from "expo-camera";
 import { getCopy, type Locale } from "@ekipa/i18n";
 import {
@@ -11,8 +11,7 @@ import {
   type TeamMatchRosterEntry,
 } from "../api";
 import { errorMessage } from "../i18n/errorMessages";
-import { PrimaryButton, ThemedInput as TextInput } from "../theme/components";
-import { AppCard, useSportTheme } from "../theme/sportTheme";
+import { AppText, Button, InlineMessage, LoadingState, Screen, TextField, fill, radius, space } from "../theme";
 import { QrCode } from "./QrCode";
 
 type Props = {
@@ -29,22 +28,21 @@ type Props = {
 export function QrCheckInScreen({ locale, match, mode, onClose, onSessionExpired, onCheckedIn }: Props) {
   const copy = getCopy(locale);
   return (
-    <ScrollView contentContainerStyle={styles.screen} keyboardShouldPersistTaps="handled">
-      <View style={styles.top}>
-        <Text style={styles.title}>{copy.qrCheckInTitle}</Text>
-        <Pressable accessibilityRole="button" onPress={onClose}>
-          <Text style={styles.close}>{copy.close}</Text>
-        </Pressable>
+    <Screen
+      header={{ title: copy.qrCheckInTitle, back: { onPress: onClose, accessibilityLabel: fill(copy.ui.backTo, { parent: copy.nav.teamMatches }) } }}
+      bottom="safeArea"
+      keyboardAvoiding
+      testID="qr-check-in"
+    >
+      <View style={styles.card}>
+        <AppText variant="bodyStrong">{fill(copy.teamMatchVersus, { home: match.homeTeamName, away: match.awayTeamName })}</AppText>
+        {mode === "show" ? (
+          <ShowCode locale={locale} match={match} onSessionExpired={onSessionExpired} />
+        ) : (
+          <ScanCodes locale={locale} match={match} onSessionExpired={onSessionExpired} onCheckedIn={onCheckedIn} />
+        )}
       </View>
-      <Text style={styles.subtitle}>
-        {copy.teamMatchVersus.replace("{home}", match.homeTeamName).replace("{away}", match.awayTeamName)}
-      </Text>
-      {mode === "show" ? (
-        <ShowCode locale={locale} match={match} onSessionExpired={onSessionExpired} />
-      ) : (
-        <ScanCodes locale={locale} match={match} onSessionExpired={onSessionExpired} onCheckedIn={onCheckedIn} />
-      )}
-    </ScrollView>
+    </Screen>
   );
 }
 
@@ -55,7 +53,6 @@ function secondsLeft(token: CheckInToken, now: number): number {
 /** The player's own short-lived code. A new code is fetched when the current one expires. */
 function ShowCode({ locale, match, onSessionExpired }: Pick<Props, "locale" | "match" | "onSessionExpired">) {
   const copy = getCopy(locale);
-  const { activeTheme } = useSportTheme();
   const [token, setToken] = useState<CheckInToken | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const [loading, setLoading] = useState(true);
@@ -93,19 +90,21 @@ function ShowCode({ locale, match, onSessionExpired }: Pick<Props, "locale" | "m
   }, [loading, refresh, remaining, token]);
 
   return (
-    <AppCard style={styles.card}>
-      <Text style={styles.hint}>{copy.qrCheckInShowHint}</Text>
-      {error ? <Text accessibilityLiveRegion="polite" style={styles.error}>{error}</Text> : null}
+    <View style={styles.card}>
+      <AppText>{copy.qrCheckInShowHint}</AppText>
+      {error ? <InlineMessage tone="error" message={error} /> : null}
       {token ? (
         <>
           <QrCode value={token.token} accessibilityLabel={copy.qrCheckInCodeLabel} />
-          <Text style={styles.meta}>{copy.qrCheckInExpiresIn.replace("{seconds}", String(remaining))}</Text>
+          <AppText align="center" color="textSecondary">
+            {fill(copy.qrCheckInExpiresIn, { seconds: remaining })}
+          </AppText>
         </>
       ) : loading ? (
-        <ActivityIndicator color={activeTheme.accent} />
+        <LoadingState locale={locale} rows={1} />
       ) : null}
-      <PrimaryButton label={copy.qrCheckInRefresh} secondary loading={loading} onPress={() => void refresh()} />
-    </AppCard>
+      <Button variant="secondary" label={copy.qrCheckInRefresh} loading={loading} onPress={() => void refresh()} />
+    </View>
   );
 }
 
@@ -119,6 +118,7 @@ function ScanCodes({
   const copy = getCopy(locale);
   const [permission, requestPermission] = useCameraPermissions();
   const [manualToken, setManualToken] = useState("");
+  const [manualError, setManualError] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
   const [checkedIn, setCheckedIn] = useState<TeamMatchRosterEntry | null>(null);
   const [error, setError] = useState("");
@@ -161,10 +161,10 @@ function ScanCodes({
   const paused = busy || checkedIn !== null || error !== "";
 
   return (
-    <AppCard style={styles.card}>
+    <View style={styles.card}>
       {permission === null ? null : permission.granted ? (
         <>
-          <Text style={styles.hint}>{copy.qrCheckInScanHint}</Text>
+          <AppText>{copy.qrCheckInScanHint}</AppText>
           <CameraView
             style={styles.camera}
             facing="back"
@@ -174,49 +174,41 @@ function ScanCodes({
         </>
       ) : (
         <>
-          <Text style={styles.hint}>{copy.qrCheckInCameraPermission}</Text>
-          <PrimaryButton label={copy.qrCheckInAllowCamera} secondary onPress={() => void requestPermission()} />
+          <AppText>{copy.qrCheckInCameraPermission}</AppText>
+          <Button variant="secondary" label={copy.qrCheckInAllowCamera} onPress={() => void requestPermission()} />
         </>
       )}
-      {checkedIn ? (
-        <Text accessibilityLiveRegion="polite" style={styles.success}>
-          {copy.qrCheckInSuccess.replace("{name}", checkedIn.displayName)}
-        </Text>
-      ) : null}
-      {error ? <Text accessibilityLiveRegion="polite" style={styles.error}>{error}</Text> : null}
-      {checkedIn || error ? <PrimaryButton label={copy.qrCheckInScanAgain} onPress={scanNext} /> : null}
-      <TextInput
+      {checkedIn ? <InlineMessage tone="success" message={fill(copy.qrCheckInSuccess, { name: checkedIn.displayName })} /> : null}
+      {error ? <InlineMessage tone="error" message={error} /> : null}
+      {checkedIn || error ? <Button label={copy.qrCheckInScanAgain} onPress={scanNext} /> : null}
+      <TextField
+        label={copy.qrCheckInManualToken}
+        locale={locale}
         value={manualToken}
         onChangeText={setManualToken}
-        placeholder={copy.qrCheckInManualToken}
-        accessibilityLabel={copy.qrCheckInManualToken}
         autoCapitalize="none"
         autoCorrect={false}
+        error={manualError}
       />
-      <PrimaryButton
+      <Button
+        variant="secondary"
         label={copy.qrCheckInSubmitManual}
-        secondary
         loading={busy}
-        disabled={manualToken.trim() === ""}
         onPress={() => {
+          if (manualToken.trim() === "") {
+            setManualError(copy.errors.fieldRequired);
+            return;
+          }
+          setManualError(undefined);
           handling.current = false;
           void submit(manualToken);
         }}
       />
-    </AppCard>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { width: "100%", maxWidth: 760, alignSelf: "center", padding: 20, paddingBottom: 48, gap: 14 },
-  top: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  title: { color: "#FFFFFF", fontSize: 26, fontWeight: "800" },
-  subtitle: { color: "#D1D5DB", fontSize: 16, fontWeight: "700" },
-  close: { color: "#A78BFA", fontWeight: "700", minHeight: 40, textAlignVertical: "center" },
-  card: { gap: 12 },
-  camera: { width: "100%", aspectRatio: 1, borderRadius: 12, overflow: "hidden" },
-  hint: { color: "#E5E7EB", lineHeight: 20 },
-  meta: { color: "#9CA3AF", textAlign: "center" },
-  success: { color: "#86EFAC", fontWeight: "700" },
-  error: { color: "#FCA5A5" },
+  card: { gap: space[3], paddingTop: space[2] },
+  camera: { width: "100%", aspectRatio: 1, borderRadius: radius.md, overflow: "hidden" },
 });

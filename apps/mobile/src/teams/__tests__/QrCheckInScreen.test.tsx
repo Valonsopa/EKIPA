@@ -4,7 +4,6 @@ import { getCopy } from "@ekipa/i18n";
 import * as camera from "expo-camera";
 import * as api from "../../api";
 import { ApiError, type TeamMatch, type TeamMatchRosterEntry } from "../../api";
-import { SportThemeProvider } from "../../theme/sportTheme";
 import { QrCheckInScreen } from "../QrCheckInScreen";
 import { qrRows } from "../QrCode";
 
@@ -92,7 +91,6 @@ async function render(mode: "show" | "scan", onCheckedIn = jest.fn()): Promise<R
   let renderer: ReactTestRenderer | undefined;
   await act(async () => {
     renderer = create(
-      <SportThemeProvider>
         <QrCheckInScreen
           locale="en"
           match={match}
@@ -101,7 +99,7 @@ async function render(mode: "show" | "scan", onCheckedIn = jest.fn()): Promise<R
           onSessionExpired={jest.fn()}
           onCheckedIn={onCheckedIn}
         />
-      </SportThemeProvider>,
+      ,
     );
   });
   if (!renderer) throw new Error("Screen did not render");
@@ -235,9 +233,13 @@ describe("QrCheckInScreen: scanning players", () => {
     checkInWithQr.mockResolvedValue(besa);
     const renderer = await render("scan");
 
-    expect(button(renderer, copy.qrCheckInSubmitManual).props.accessibilityState.disabled).toBe(true);
     await act(async () => {
-      renderer.root.findByProps({ accessibilityLabel: copy.qrCheckInManualToken }).props.onChangeText("  ekc1.typed.sig ");
+      button(renderer, copy.qrCheckInSubmitManual).props.onPress();
+    });
+    expect(checkInWithQr).not.toHaveBeenCalled();
+    expect(texts(renderer)).toContain(copy.errors.fieldRequired);
+    await act(async () => {
+      renderer.root.findAllByProps({ accessibilityLabel: copy.qrCheckInManualToken })[0].props.onChangeText("  ekc1.typed.sig ");
     });
     await act(async () => {
       button(renderer, copy.qrCheckInSubmitManual).props.onPress();

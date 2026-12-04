@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { StyleSheet, View } from "react-native";
+import { color, radius } from "../theme";
 import { create } from "qrcode";
 
 type Props = {
@@ -59,6 +60,6 @@ export function QrCode({ value, size = 240, accessibilityLabel }: Props) {
 }
 
 const styles = StyleSheet.create({
-  code: { backgroundColor: "#FFFFFF", borderRadius: 12, alignSelf: "center" },
-  dark: { position: "absolute", top: 0, backgroundColor: "#000000" },
+  code: { backgroundColor: color.qr.light, borderRadius: radius.md, alignSelf: "center" },
+  dark: { position: "absolute", top: 0, backgroundColor: color.qr.dark },
 });

@@ -3,7 +3,6 @@ import { Text } from "react-native";
 import { getCopy } from "@ekipa/i18n";
 import * as api from "../../api";
 import { ApiError, type OfficialTeam, type Profile, type TeamMatch, type TeamMatchRosterEntry } from "../../api";
-import { SportThemeProvider } from "../../theme/sportTheme";
 import { TEAM_MATCH_MINUTES, TeamMatchScreen } from "../TeamMatchScreen";
 
 jest.mock("expo-secure-store", () => ({
@@ -32,6 +31,7 @@ jest.mock("../../api", () => ({
   reportNoShow: jest.fn(),
   issueCheckInToken: jest.fn(),
   checkInWithQr: jest.fn(),
+  searchPlayers: jest.fn(),
 }));
 
 const mocked = {
@@ -44,6 +44,7 @@ const mocked = {
   refereeCheckIn: api.refereeCheckIn as jest.MockedFunction<typeof api.refereeCheckIn>,
   reportNoShow: api.reportNoShow as jest.MockedFunction<typeof api.reportNoShow>,
   issueCheckInToken: api.issueCheckInToken as jest.MockedFunction<typeof api.issueCheckInToken>,
+  searchPlayers: api.searchPlayers as jest.MockedFunction<typeof api.searchPlayers>,
 };
 
 const copy = getCopy("en");
@@ -143,9 +144,7 @@ async function render(): Promise<ReactTestRenderer> {
   let renderer: ReactTestRenderer | undefined;
   await act(async () => {
     renderer = create(
-      <SportThemeProvider>
-        <TeamMatchScreen locale="en" onClose={jest.fn()} onSessionExpired={jest.fn()} now={() => NOW} />
-      </SportThemeProvider>,
+      <TeamMatchScreen locale="en" onClose={jest.fn()} onSessionExpired={jest.fn()} now={() => NOW} />,
     );
   });
   if (!renderer) throw new Error("Screen did not render");
@@ -170,12 +169,15 @@ describe("TeamMatchScreen", () => {
 
     expect(texts(renderer)).toEqual(expect.arrayContaining([copy.teamMatchChallengeTitle, copy.teamMatchEmpty]));
     expect(buttons(renderer, "Mouse Masters", "radio")).toHaveLength(0);
-    expect(button(renderer, copy.teamMatchSendChallenge).props.accessibilityState.disabled).toBe(true);
+    // Sending without an opponent says what is missing instead of a dead button.
+    await press(renderer, copy.teamMatchSendChallenge);
+    expect(mocked.challengeTeam).not.toHaveBeenCalled();
+    expect(texts(renderer)).toContain(copy.teamMatchUi.opponentRequired);
 
     await press(renderer, "Tetovo United", "radio");
     await press(renderer, copy.teamMatchStartSoon, "radio");
     await act(async () => {
-      renderer.root.findByProps({ accessibilityLabel: copy.teamMatchLocation }).props.onChangeText("City park");
+      renderer.root.findAllByProps({ accessibilityLabel: copy.teamMatchLocation })[0].props.onChangeText("City park");
     });
     mocked.listTeamMatches.mockResolvedValue([match({})]);
     await press(renderer, copy.teamMatchSendChallenge);
@@ -222,16 +224,24 @@ describe("TeamMatchScreen", () => {
     expect(texts(renderer)).toContain(copy.errorTeamMatchTimeConflict);
   });
 
-  it("lets the home team assign a referee", async () => {
+  it("lets the home team assign a referee found by name, never by raw ID", async () => {
     mocked.listTeamMatches.mockResolvedValue([match({ status: "CONFIRMED", roster: lockedRoster })]);
     mocked.assignTeamMatchReferee.mockRejectedValueOnce(new ApiError("conflict", 422, "REFEREE_CONFLICT"));
+    mocked.searchPlayers.mockResolvedValue([
+      { id: "ref-1", username: "referee", displayName: "Rexhep Referee", city: "Skopje", bio: null, locale: "en", activitySlugs: [] },
+    ]);
     const renderer = await render();
     expect(texts(renderer)).toContain(copy.teamMatchNoReferee);
+    expect(renderer.root.findAllByProps({ accessibilityLabel: copy.teamMatchRefereeUserId })).toHaveLength(0);
 
     await act(async () => {
-      renderer.root.findByProps({ accessibilityLabel: copy.teamMatchRefereeUserId }).props.onChangeText(" ref-1 ");
+      renderer.root.findAllByProps({ accessibilityLabel: copy.teamMatchUi.refereeLabel })[0].props.onChangeText("rexh");
     });
-    await press(renderer, copy.teamMatchAssignReferee);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 400));
+    });
+    expect(mocked.searchPlayers).toHaveBeenCalledWith("rexh", undefined);
+    await press(renderer, copy.teamMatchUi.assign);
     expect(mocked.assignTeamMatchReferee).toHaveBeenCalledWith("match-1", "ref-1");
     expect(texts(renderer)).toContain(copy.errorRefereeConflict);
 
@@ -239,7 +249,7 @@ describe("TeamMatchScreen", () => {
     mocked.listTeamMatches.mockResolvedValue([
       match({ status: "CONFIRMED", roster: lockedRoster, refereeUserId: "ref-1", refereeUsername: "referee" }),
     ]);
-    await press(renderer, copy.teamMatchAssignReferee);
+    await press(renderer, copy.teamMatchUi.assign);
     expect(texts(renderer)).toContain(copy.teamMatchReferee.replace("{name}", "referee"));
   });
 

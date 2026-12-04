@@ -1,280 +1,599 @@
 import { useCallback, useEffect, useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { getCopy, type Locale } from "@ekipa/i18n";
+import { Share, StyleSheet, View } from "react-native";
+import { getCopy } from "@ekipa/i18n";
 import {
+  ApiError,
   archiveOfficialTeam,
+  cancelOfficialTeamInvitation,
   createOfficialTeam,
+  getTeamCreatorEligibility,
   inviteToOfficialTeam,
-  listOfficialTeams,
+  leaveOfficialTeam,
   listOfficialTeamInvitations,
   listOfficialTeamMembers,
-  respondToOfficialTeamInvitation,
+  listOfficialTeams,
   removeOfficialTeamMember,
+  respondToOfficialTeamInvitation,
   SessionExpiredError,
-  type Activity,
   type OfficialTeam,
   type OfficialTeamInvitation,
   type OfficialTeamMember,
+  type TeamCreatorEligibility,
 } from "../api";
-import { Avatar, PrimaryButton, TeamCard, ThemedInput as TextInput } from "../theme/components";
-import { SportSelector, useSportTheme } from "../theme/sportTheme";
+import { activityName, useApp } from "../app/AppContext";
+import { PlayerPicker } from "../components/PlayerPicker";
+import { describeError } from "../i18n/errorMessages";
 import { ReportButton } from "../moderation/ReportButton";
 import { TeamAvailabilityPanel } from "./TeamAvailabilityPanel";
+import {
+  AppText,
+  Banner,
+  Button,
+  ChipRow,
+  ConfirmDialog,
+  EmptyState,
+  ErrorState,
+  Icon,
+  InlineMessage,
+  ListRow,
+  LoadingState,
+  PlayerRow,
+  Screen,
+  SectionHeader,
+  TeamRow,
+  TextField,
+  fill,
+  iconSize,
+  space,
+  textColor,
+  useToast,
+} from "../theme";
 
-type Props = {
-  locale: Locale;
-  activities: Activity[];
-  selectedActivitySlugs: string[];
-  onClose: () => void;
-  onSessionExpired: () => void;
-  /** Opens team-vs-team matches (challenges, roster lock, check-in). */
-  onOpenTeamMatches?: () => void;
-  /** Opens tournaments (groups, knockout brackets, ranked results). */
-  onOpenTournaments?: () => void;
-};
+export const TEAM_NAME_MIN = 3;
+export const TEAM_NAME_MAX = 100;
+export const TEAM_DESCRIPTION_MAX = 500;
+const ALL = "";
 
-export function OfficialTeamScreen({
-  locale,
-  activities,
-  selectedActivitySlugs,
-  onClose,
-  onSessionExpired,
-  onOpenTeamMatches,
-  onOpenTournaments,
-}: Props) {
+type Eligibility = { status: "loading" } | { status: "ready"; value: TeamCreatorEligibility } | { status: "unknown" };
+
+/**
+ * Teams tab: my teams, invitations, create an official team (only after the eligibility check says how), browse
+ * teams and team availability. A selected team opens its roster, invites and leave/archive.
+ */
+export function OfficialTeamScreen() {
+  const { locale, activities, me, push, onSessionExpired } = useApp();
   const copy = getCopy(locale);
-  const { activeSportId, activeTheme, setActiveSport } = useSportTheme();
-  const [teams, setTeams] = useState<OfficialTeam[]>([]);
+  const t = copy.teamsUi;
+  const toast = useToast();
+  const [teams, setTeams] = useState<OfficialTeam[] | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [invitations, setInvitations] = useState<OfficialTeamInvitation[]>([]);
-  const [roster, setRoster] = useState<Record<string, OfficialTeamMember[]>>({});
-  const [activity, setActivity] = useState(selectedActivitySlugs[0] ?? "");
-  const [filterActivity, setFilterActivity] = useState("");
-  const [name, setName] = useState("");
-  const [description, setDescription] = useState("");
-  const [inviteUserId, setInviteUserId] = useState("");
+  const [eligibility, setEligibility] = useState<Eligibility>({ status: "loading" });
+  const [sportFilter, setSportFilter] = useState<string>(ALL);
   const [query, setQuery] = useState("");
-  const [loading, setLoading] = useState(true);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const selectedActivities = activities.filter((item) => selectedActivitySlugs.includes(item.slug));
-
-  useEffect(() => {
-    if (activeSportId === "all" || !selectedActivitySlugs.includes(activeSportId)) {
-      setFilterActivity("");
-      setActivity((current) =>
-        selectedActivitySlugs.includes(current) ? current : selectedActivitySlugs[0] ?? "",
-      );
-    } else {
-      setActivity(activeSportId);
-      setFilterActivity(activeSportId);
-    }
-  }, [activeSportId, selectedActivitySlugs]);
+  const [selected, setSelected] = useState<OfficialTeam | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [busyInvite, setBusyInvite] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    setLoading(true);
+    setLoadError(null);
+    const [list, invites] = await Promise.allSettled([
+      listOfficialTeams(sportFilter || undefined, query.trim() || undefined, locale),
+      listOfficialTeamInvitations(),
+    ]);
+    if (list.status === "fulfilled") setTeams(list.value);
+    else if (list.reason instanceof SessionExpiredError) onSessionExpired();
+    else setLoadError(describeError(list.reason, copy, t.loadError).message);
+    if (invites.status === "fulfilled") setInvitations(invites.value);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [locale, onSessionExpired, query, sportFilter]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => void load(), 250);
+    return () => clearTimeout(timer);
+  }, [load]);
+
+  const loadEligibility = useCallback(async () => {
+    setEligibility({ status: "loading" });
     try {
-      const [loadedTeams, loadedInvitations] = await Promise.all([
-        listOfficialTeams(filterActivity || undefined, query, locale),
-        listOfficialTeamInvitations(),
-      ]);
-      setTeams(loadedTeams);
-      setInvitations(loadedInvitations);
-      setError("");
-    } catch (caught) {
-      if (caught instanceof SessionExpiredError) return onSessionExpired();
-      setError(copy.officialTeamError);
-    } finally {
-      setLoading(false);
+      setEligibility({ status: "ready", value: await getTeamCreatorEligibility() });
+    } catch (reason) {
+      if (reason instanceof SessionExpiredError) onSessionExpired();
+      // Without an answer the form is shown and the server's error code explains any refusal.
+      else setEligibility({ status: "unknown" });
     }
+  }, [onSessionExpired]);
 
-  }, [copy.officialTeamError, filterActivity, locale, onSessionExpired, query]);
-
-  useEffect(() => { void load(); }, [load]);
-
-  async function create() {
-    if (!activity || name.trim().length < 3) return;
-    setBusy(true);
-    try {
-      await createOfficialTeam({ activitySlug: activity, name: name.trim(), description: description.trim() });
-      setName("");
-      setDescription("");
-      await load();
-    } catch (caught) {
-      if (caught instanceof SessionExpiredError) onSessionExpired();
-      else setError(copy.officialTeamEligibilityError);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function archive(team: OfficialTeam) {
-    setBusy(true);
-    try {
-      await archiveOfficialTeam(team.id);
-      await load();
-    } catch (caught) {
-      if (caught instanceof SessionExpiredError) onSessionExpired();
-      else setError(copy.officialTeamError);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function invite(team: OfficialTeam) {
-      const userId = inviteUserId.trim();
-      if (!userId) return;
-      setBusy(true);
-      try {
-        await inviteToOfficialTeam(team.id, userId);
-        setInviteUserId("");
-        await load();
-      } catch (caught) {
-        if (caught instanceof SessionExpiredError) onSessionExpired();
-        else setError(copy.officialTeamError);
-      } finally {
-        setBusy(false);
-      }
-  }
+  useEffect(() => {
+    void loadEligibility();
+  }, [loadEligibility]);
 
   async function respond(invitation: OfficialTeamInvitation, response: "accept" | "decline") {
-    setBusy(true);
+    setBusyInvite(invitation.id);
+    setActionError(null);
     try {
       await respondToOfficialTeamInvitation(invitation.id, response);
+      if (response === "accept") toast.show(fill(t.joinedTeam, { team: invitation.teamName }));
       await load();
-    } catch (caught) {
-      if (caught instanceof SessionExpiredError) onSessionExpired();
-      else setError(copy.officialTeamError);
+    } catch (reason) {
+      if (reason instanceof SessionExpiredError) onSessionExpired();
+      else setActionError(describeError(reason, copy, t.actionFailed).message);
     } finally {
-      setBusy(false);
+      setBusyInvite(null);
     }
   }
 
-  async function showRoster(team: OfficialTeam) {
-    try {
-      const members = await listOfficialTeamMembers(team.id);
-      setRoster((current) => ({ ...current, [team.id]: members }));
-    } catch (caught) {
-      if (caught instanceof SessionExpiredError) onSessionExpired();
-      else setError(copy.officialTeamError);
-    }
+  if (selected) {
+    return (
+      <TeamDetail
+        team={selected}
+        invitations={invitations.filter((invitation) => invitation.teamId === selected.id && !invitation.incoming && invitation.status === "PENDING")}
+        onClose={() => {
+          setSelected(null);
+          void load();
+        }}
+        onChanged={load}
+      />
+    );
   }
 
-  async function removeMember(team: OfficialTeam, member: OfficialTeamMember) {
+  const myTeams = (teams ?? []).filter((team) => team.viewerStatus !== "NONE" && team.status !== "ARCHIVED");
+  const otherTeams = (teams ?? []).filter((team) => team.viewerStatus === "NONE" && team.status !== "ARCHIVED");
+  const incoming = invitations.filter((invitation) => invitation.incoming && invitation.status === "PENDING");
+  const managed = myTeams.filter((team) => team.viewerStatus === "OWNER" || team.viewerStatus === "CAPTAIN");
+
+  return (
+    <Screen header={{ title: copy.ui.tabTeams }} keyboardAvoiding testID="teams-screen">
+      <View style={styles.sections}>
+        {actionError ? <Banner tone="error" locale={locale} message={actionError} onDismiss={() => setActionError(null)} /> : null}
+
+        {incoming.length > 0 ? (
+          <View style={styles.stack}>
+            <SectionHeader title={t.invitations} />
+            {incoming.map((invitation) => (
+              <ListRow
+                key={invitation.id}
+                title={fill(t.invitationFrom, { name: invitation.inviterUsername, team: invitation.teamName })}
+                subtitle={activityName(activities, invitation.activitySlug)}
+                trailing={
+                  <View style={styles.row}>
+                    <Button size="sm" fullWidth={false} label={t.accept} loading={busyInvite === invitation.id} onPress={() => void respond(invitation, "accept")} />
+                    <Button size="sm" variant="tertiary" fullWidth={false} label={t.decline} onPress={() => void respond(invitation, "decline")} />
+                  </View>
+                }
+              />
+            ))}
+          </View>
+        ) : null}
+
+        <View style={styles.stack}>
+          <SectionHeader title={t.myTeams} />
+          {teams === null && !loadError ? (
+            <LoadingState locale={locale} rows={2} />
+          ) : myTeams.length === 0 ? (
+            <EmptyState
+              title={t.noTeamTitle}
+              body={t.noTeamBody}
+              action={
+                me ? { label: fill(t.shareUsername, { username: me.username }), onPress: () => void Share.share({ message: `@${me.username}` }).catch(() => undefined) } : undefined
+              }
+              secondaryAction={{ label: t.findTeam, onPress: () => push({ name: "search" }) }}
+              testID="teams-empty"
+            />
+          ) : (
+            myTeams.map((team) => (
+              <TeamRow
+                key={team.id}
+                locale={locale}
+                name={team.name}
+                sport={{ slug: team.activitySlug, name: team.activityName }}
+                memberCount={team.memberCount}
+                status={team.status === "ACTIVE" ? "verified" : "pending"}
+                role={roleLabel(team.viewerStatus, t)}
+                onPress={() => setSelected(team)}
+                testID={`my-team-${team.id}`}
+              />
+            ))
+          )}
+          <ListRow singleLine title={t.teamMatches} leading={<Icon name="referee" size={iconSize.header} color={textColor.text} />} onPress={() => push({ name: "teamMatches" })} />
+          <ListRow singleLine title={t.tournaments} leading={<Icon name="tournament" size={iconSize.header} color={textColor.text} />} onPress={() => push({ name: "tournaments" })} />
+        </View>
+
+        <View style={styles.stack}>
+          <SectionHeader title={t.createTitle} />
+          <CreateTeam eligibility={eligibility} onCreated={(team) => {
+            toast.show(t.created);
+            void load();
+            void loadEligibility();
+            setSelected(team);
+          }} />
+        </View>
+
+        <View style={styles.stack}>
+          <SectionHeader title={t.browse} />
+          <TextField
+            label={t.searchLabel}
+            locale={locale}
+            optional
+            value={query}
+            onChangeText={setQuery}
+            placeholder={t.searchPlaceholder}
+            maxLength={100}
+            showCounter="never"
+            testID="teams-search"
+          />
+          <ChipRow
+            options={[{ value: ALL, label: copy.search.sportAll }, ...activities.map((activity) => ({ value: activity.slug, label: activity.name }))]}
+            selected={sportFilter}
+            onToggle={(value) => setSportFilter(value === sportFilter ? ALL : value)}
+            accessibilityLabel={copy.search.sportLabel}
+            locale={locale}
+          />
+          {loadError ? (
+            <ErrorState locale={locale} message={loadError} onRetry={() => void load()} />
+          ) : teams === null ? (
+            <LoadingState locale={locale} rows={3} />
+          ) : otherTeams.length === 0 ? (
+            <AppText color="textSecondary">{t.noTeamsFound}</AppText>
+          ) : (
+            otherTeams.map((team) => (
+              <View key={team.id}>
+                <TeamRow
+                  locale={locale}
+                  name={team.name}
+                  sport={{ slug: team.activitySlug, name: team.activityName }}
+                  memberCount={team.memberCount}
+                  status={team.status === "ACTIVE" ? "verified" : "pending"}
+                  testID={`team-${team.id}`}
+                />
+                <ReportButton locale={locale} targetType="TEAM" targetId={team.id} onSessionExpired={onSessionExpired} />
+              </View>
+            ))
+          )}
+        </View>
+
+        <TeamAvailabilityPanel
+          locale={locale}
+          activitySlug={sportFilter || undefined}
+          managedTeams={managed}
+          onSessionExpired={onSessionExpired}
+        />
+      </View>
+    </Screen>
+  );
+}
+
+function roleLabel(status: OfficialTeam["viewerStatus"] | OfficialTeamMember["role"], t: ReturnType<typeof getCopy>["teamsUi"]): string | undefined {
+  if (status === "OWNER") return t.roleOwner;
+  if (status === "CAPTAIN") return t.roleCaptain;
+  if (status === "MEMBER") return t.roleMember;
+  return undefined;
+}
+
+/** What the user must do before they can create a team, one line per missing requirement. */
+export function EligibilityExplanation({ eligibility }: { eligibility: TeamCreatorEligibility }) {
+  const { locale, push } = useApp();
+  const t = getCopy(locale).teamsUi;
+  return (
+    <View style={styles.stack} testID="team-eligibility">
+      <AppText variant="bodyStrong">{t.notEligibleTitle}</AppText>
+      {eligibility.reasons.includes("EMAIL_NOT_VERIFIED") ? (
+        <InlineMessage tone="warning" message={t.reasonEmail} testID="team-eligibility-email" />
+      ) : null}
+      {eligibility.reasons.includes("TEAM_CREATOR_LICENCE_REQUIRED") ? (
+        <InlineMessage tone="info" message={t.reasonLicence} testID="team-eligibility-licence" />
+      ) : null}
+      {eligibility.reasons.includes("NO_ACTIVITY_ON_PROFILE") ? (
+        <View style={styles.stack}>
+          <InlineMessage tone="info" message={t.reasonSport} testID="team-eligibility-sport" />
+          <Button variant="secondary" fullWidth={false} label={t.addSport} onPress={() => push({ name: "profileSports" })} testID="team-eligibility-add-sport" />
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+function CreateTeam({ eligibility, onCreated }: { eligibility: Eligibility; onCreated: (team: OfficialTeam) => void }) {
+  const { locale, activities, me, onSessionExpired } = useApp();
+  const copy = getCopy(locale);
+  const t = copy.teamsUi;
+  const sports =
+    eligibility.status === "ready" && eligibility.value.activitySlugs.length > 0 ? eligibility.value.activitySlugs : (me?.activitySlugs ?? []);
+  const [sport, setSport] = useState<string | null>(null);
+  const [name, setName] = useState("");
+  const [description, setDescription] = useState("");
+  const [errors, setErrors] = useState<{ sport?: string; name?: string; description?: string }>({});
+  const [formError, setFormError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  if (eligibility.status === "loading") return <AppText color="textSecondary">{t.checkingEligibility}</AppText>;
+  if (eligibility.status === "ready" && !eligibility.value.eligible) return <EligibilityExplanation eligibility={eligibility.value} />;
+
+  const chosen = sport ?? sports[0] ?? null;
+
+  async function submit() {
+    const next: typeof errors = {};
+    if (!chosen) next.sport = copy.matchUi.sportRequired;
+    if (name.trim().length < TEAM_NAME_MIN) next.name = t.nameShort;
+    if (description.trim().length > TEAM_DESCRIPTION_MAX) next.description = copy.errors.fieldTooLong;
+    setErrors(next);
+    setFormError(null);
+    if (Object.keys(next).length > 0 || !chosen) return;
     setBusy(true);
     try {
-      await removeOfficialTeamMember(team.id, member.userId);
-      setRoster((current) => ({
-        ...current,
-        [team.id]: current[team.id]?.filter((rosterMember) => rosterMember.userId !== member.userId) ?? [],
-      }));
-      await load();
-    } catch (caught) {
-      if (caught instanceof SessionExpiredError) onSessionExpired();
-      else setError(copy.officialTeamError);
+      const team = await createOfficialTeam({ activitySlug: chosen, name: name.trim(), description: description.trim() });
+      setName("");
+      setDescription("");
+      onCreated(team);
+    } catch (reason) {
+      if (reason instanceof SessionExpiredError) {
+        onSessionExpired();
+        return;
+      }
+      const described = describeError(reason, copy, t.createFailed);
+      const code = reason instanceof ApiError ? reason.code : undefined;
+      if (code === "TEAM_NAME_TAKEN") setErrors({ name: described.message });
+      else if (described.fieldErrors.name || described.fieldErrors.description || described.fieldErrors.activitySlug) {
+        setErrors({ name: described.fieldErrors.name, description: described.fieldErrors.description, sport: described.fieldErrors.activitySlug });
+      } else setFormError(described.message);
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <ScrollView style={styles.scroll} contentContainerStyle={styles.screen} keyboardShouldPersistTaps="handled">
-      <View style={styles.top}>
-        <Text style={styles.wordmark}>EKIPA</Text>
-        <Pressable onPress={onClose}><Text style={styles.close}>{copy.close}</Text></Pressable>
-      </View>
-      <Text style={styles.title}>{copy.officialTeamsTitle}</Text>
-      <Text style={styles.description}>{copy.officialTeamsDescription}</Text>
-      {onOpenTeamMatches ? (
-        <PrimaryButton label={copy.teamMatchesOpen} secondary icon="sword-cross" onPress={onOpenTeamMatches} style={styles.button} />
-      ) : null}
-      {onOpenTournaments ? (
-        <PrimaryButton label={copy.tournamentsOpen} secondary icon="tournament" onPress={onOpenTournaments} style={styles.button} />
-      ) : null}
-      <SportSelector
-        activities={selectedActivities}
-        selectedSportId={activeSportId}
-        allLabel={copy.allActivities}
-        onSelect={(sportId) => {
-          setActiveSport(sportId);
-          setFilterActivity(sportId === "all" ? "" : sportId);
-          if (selectedActivitySlugs.includes(sportId)) setActivity(sportId);
-        }}
-      />
-      <TextInput value={name} onChangeText={setName} placeholder={copy.officialTeamName} placeholderTextColor="#72796b" style={styles.input} />
-      <TextInput value={description} onChangeText={setDescription} placeholder={copy.officialTeamDescription} placeholderTextColor="#72796b" style={styles.input} />
-      <TextInput value={inviteUserId} onChangeText={setInviteUserId} placeholder={copy.officialTeamInviteUserId} placeholderTextColor="#72796b" style={styles.input} />
-      <PrimaryButton
-        label={copy.officialTeamCreate}
-        onPress={() => void create()}
-        loading={busy}
-        disabled={name.trim().length < 3 || !activity}
-        style={styles.button}
-      />
-      <TextInput value={query} onChangeText={setQuery} onSubmitEditing={() => void load()} placeholder={copy.officialTeamSearch} placeholderTextColor="#72796b" style={styles.input} />
-      {error ? <Text style={styles.error}>{error}</Text> : null}
-      {loading ? <ActivityIndicator color={activeTheme.accent} /> : teams.map((team) => (
-        <TeamCard key={team.id} team={team}>
-          {team.viewerStatus === "OWNER" ? <Pressable disabled={busy} onPress={() => void archive(team)}><Text style={styles.action}>{copy.officialTeamArchive}</Text></Pressable> : null}
-          {team.viewerStatus === "OWNER" || team.viewerStatus === "CAPTAIN" ? <Pressable disabled={busy} onPress={() => void invite(team)}><Text style={styles.action}>{copy.officialTeamInvite}</Text></Pressable> : null}
-          <Pressable onPress={() => void showRoster(team)}><Text style={styles.action}>{copy.officialTeamRoster}</Text></Pressable>
-          {team.viewerStatus !== "OWNER" ? (
-            <ReportButton locale={locale} targetType="TEAM" targetId={team.id} onSessionExpired={onSessionExpired} />
-          ) : null}
-          {roster[team.id]?.map((member) => (
-            <View key={member.userId} style={styles.activityRow}>
-              <View style={styles.memberIdentity}>
-                <Avatar name={member.displayName} locale={locale} size={34} />
-                <View>
-                  <Text style={styles.meta}>{member.displayName} · {member.role}</Text>
-                  <Text style={styles.subtleMeta}>@{member.username}</Text>
-                </View>
-              </View>
-              {(team.viewerStatus === "OWNER" && member.role !== "OWNER"
-                || team.viewerStatus === "CAPTAIN" && member.role === "MEMBER") ? (
-                <Pressable disabled={busy} onPress={() => void removeMember(team, member)}>
-                  <Text style={styles.action}>{copy.officialTeamRemoveMember}</Text>
-                </Pressable>
-              ) : null}
-            </View>
-          ))}
-        </TeamCard>
-      ))}
-      {invitations.filter((item) => item.incoming && item.status === "PENDING").map((invitation) => (
-        <View key={invitation.id} style={styles.card}>
-          <Text style={styles.teamName}>{invitation.teamName}</Text>
-          <Text style={styles.meta}>{invitation.inviterUsername}</Text>
-          <View style={styles.activityRow}>
-            <Pressable disabled={busy} onPress={() => void respond(invitation, "accept")}><Text style={styles.action}>{copy.officialTeamAccept}</Text></Pressable>
-            <Pressable disabled={busy} onPress={() => void respond(invitation, "decline")}><Text style={styles.action}>{copy.officialTeamDecline}</Text></Pressable>
+    <View style={styles.stack} testID="team-create-form">
+      {formError ? <Banner tone="error" locale={locale} message={formError} testID="team-create-error" /> : null}
+      {sports.length === 0 ? (
+        <EligibilityExplanation eligibility={{ eligible: false, reasons: ["NO_ACTIVITY_ON_PROFILE"], activitySlugs: [] }} />
+      ) : (
+        <>
+          <View style={styles.field}>
+            <AppText variant="label">{t.sportLabel}</AppText>
+            <ChipRow
+              options={sports.map((slug) => ({ value: slug, label: activityName(activities, slug) }))}
+              selected={chosen ?? ""}
+              onToggle={setSport}
+              accessibilityLabel={t.sportLabel}
+              locale={locale}
+            />
+            <AppText variant="caption" color={errors.sport ? "error" : "textSecondary"}>
+              {errors.sport ?? t.sportHelper}
+            </AppText>
           </View>
+          <TextField
+            label={t.nameLabel}
+            locale={locale}
+            value={name}
+            onChangeText={setName}
+            placeholder={t.namePlaceholder}
+            helper={t.nameHelper}
+            maxLength={TEAM_NAME_MAX}
+            error={errors.name}
+            testID="team-name"
+          />
+          <TextField
+            label={t.descriptionLabel}
+            locale={locale}
+            optional
+            multiline
+            value={description}
+            onChangeText={setDescription}
+            helper={t.descriptionHelper}
+            maxLength={TEAM_DESCRIPTION_MAX}
+            showCounter="always"
+            error={errors.description}
+            testID="team-description"
+          />
+          <Button label={t.create} onPress={submit} loading={busy} loadingLabel={t.creating} testID="team-create-submit" />
+        </>
+      )}
+    </View>
+  );
+}
+
+function TeamDetail({
+  team,
+  invitations,
+  onClose,
+  onChanged,
+}: {
+  team: OfficialTeam;
+  invitations: OfficialTeamInvitation[];
+  onClose: () => void;
+  onChanged: () => Promise<void>;
+}) {
+  const { locale, me, onSessionExpired } = useApp();
+  const copy = getCopy(locale);
+  const t = copy.teamsUi;
+  const toast = useToast();
+  const [members, setMembers] = useState<OfficialTeamMember[] | null>(null);
+  const [rosterError, setRosterError] = useState<string | null>(null);
+  const [pending, setPending] = useState(invitations);
+  const [confirm, setConfirm] = useState<{ kind: "remove"; member: OfficialTeamMember } | { kind: "leave" } | { kind: "archive" } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const manager = team.viewerStatus === "OWNER" || team.viewerStatus === "CAPTAIN";
+
+  const loadMembers = useCallback(async () => {
+    try {
+      setMembers(await listOfficialTeamMembers(team.id));
+      setRosterError(null);
+    } catch (reason) {
+      if (reason instanceof SessionExpiredError) onSessionExpired();
+      else setRosterError(describeError(reason, getCopy(locale), getCopy(locale).teamsUi.rosterError).message);
+    }
+  }, [locale, onSessionExpired, team.id]);
+
+  useEffect(() => {
+    void loadMembers();
+  }, [loadMembers]);
+
+  async function run(action: () => Promise<void>) {
+    setBusy(true);
+    setActionError(null);
+    try {
+      await action();
+    } catch (reason) {
+      if (reason instanceof SessionExpiredError) onSessionExpired();
+      else setActionError(describeError(reason, copy, t.actionFailed).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const confirmText =
+    confirm?.kind === "remove"
+      ? { title: fill(t.removeTitle, { name: confirm.member.username, team: team.name }), body: t.removeBody, label: t.remove, loading: t.removing }
+      : confirm?.kind === "leave"
+        ? { title: fill(t.leaveTitle, { team: team.name }), body: t.leaveBody, label: t.leave, loading: t.leaving }
+        : { title: fill(t.archiveTitle, { team: team.name }), body: t.archiveBody, label: t.archive, loading: t.archiving };
+
+  function onConfirm() {
+    if (!confirm) return;
+    void run(async () => {
+      if (confirm.kind === "remove") {
+        await removeOfficialTeamMember(team.id, confirm.member.userId);
+        toast.show(t.removed);
+        setConfirm(null);
+        await loadMembers();
+        return;
+      }
+      if (confirm.kind === "leave") {
+        await leaveOfficialTeam(team.id);
+        toast.show(t.left);
+      } else {
+        await archiveOfficialTeam(team.id);
+        toast.show(t.archived);
+      }
+      setConfirm(null);
+      onClose();
+    });
+  }
+
+  return (
+    <Screen
+      header={{ title: team.name, back: { onPress: onClose, accessibilityLabel: fill(copy.ui.backTo, { parent: copy.ui.tabTeams }) } }}
+      bottom="safeArea"
+      keyboardAvoiding
+      testID="team-detail"
+    >
+      <View style={styles.sections}>
+        <TeamRow
+          locale={locale}
+          name={team.name}
+          sport={{ slug: team.activitySlug, name: team.activityName }}
+          memberCount={team.memberCount}
+          status={team.status === "ACTIVE" ? "verified" : "pending"}
+          role={roleLabel(team.viewerStatus, t)}
+        />
+        {team.description ? <AppText>{team.description}</AppText> : null}
+        {actionError ? <Banner tone="error" locale={locale} message={actionError} onDismiss={() => setActionError(null)} /> : null}
+
+        <View style={styles.stack}>
+          <SectionHeader title={t.roster} />
+          {rosterError ? (
+            <ErrorState locale={locale} message={rosterError} onRetry={() => void loadMembers()} />
+          ) : members === null ? (
+            <LoadingState locale={locale} rows={3} />
+          ) : (
+            members.map((member) => (
+              <PlayerRow
+                key={member.userId}
+                locale={locale}
+                displayName={member.displayName}
+                username={member.username}
+                detail={roleLabel(member.role, t)}
+                trailing={
+                  manager && member.role !== "OWNER" && member.userId !== me?.id ? (
+                    <Button variant="destructiveSecondary" size="sm" fullWidth={false} label={t.remove} onPress={() => setConfirm({ kind: "remove", member })} />
+                  ) : undefined
+                }
+              />
+            ))
+          )}
         </View>
-      ))}
-      <TeamAvailabilityPanel
-        locale={locale}
-        activitySlug={filterActivity || undefined}
-        managedTeams={teams.filter((team) => team.viewerStatus === "OWNER" || team.viewerStatus === "CAPTAIN")}
-        onSessionExpired={onSessionExpired}
+
+        {manager ? (
+          <View style={styles.stack}>
+            <SectionHeader title={t.inviteTitle} />
+            <PlayerPicker
+              locale={locale}
+              activitySlug={team.activitySlug}
+              actionLabel={t.invite}
+              excludeIds={[...(members ?? []).map((member) => member.userId), ...pending.map((invitation) => invitation.inviteeUserId)]}
+              onSessionExpired={onSessionExpired}
+              onPick={async (player) => {
+                try {
+                  const invitation = await inviteToOfficialTeam(team.id, player.id);
+                  setPending((current) => [...current, invitation]);
+                  toast.show(fill(t.invited, { name: player.username }));
+                } catch (reason) {
+                  if (reason instanceof SessionExpiredError) onSessionExpired();
+                  else setActionError(describeError(reason, copy, t.actionFailed).message);
+                }
+              }}
+              testID="team-invite-picker"
+            />
+            {pending.length > 0 ? (
+              <View style={styles.stack}>
+                <AppText variant="label" color="textSecondary">
+                  {t.pendingInvites}
+                </AppText>
+                {pending.map((invitation) => (
+                  <ListRow
+                    key={invitation.id}
+                    singleLine
+                    title={`@${invitation.inviteeUsername}`}
+                    trailing={
+                      <Button
+                        variant="tertiary"
+                        size="sm"
+                        fullWidth={false}
+                        label={t.cancelInvite}
+                        onPress={() =>
+                          void run(async () => {
+                            await cancelOfficialTeamInvitation(invitation.id);
+                            setPending((current) => current.filter((item) => item.id !== invitation.id));
+                            toast.show(t.inviteCancelled);
+                            await onChanged();
+                          })
+                        }
+                      />
+                    }
+                  />
+                ))}
+              </View>
+            ) : null}
+          </View>
+        ) : null}
+
+        {team.viewerStatus === "OWNER" ? (
+          <Button variant="destructiveSecondary" label={t.archive} onPress={() => setConfirm({ kind: "archive" })} testID="team-archive" />
+        ) : team.viewerStatus !== "NONE" ? (
+          <Button variant="destructiveSecondary" label={t.leave} onPress={() => setConfirm({ kind: "leave" })} testID="team-leave" />
+        ) : null}
+      </View>
+      <ConfirmDialog
+        visible={confirm !== null}
+        title={confirmText.title}
+        body={confirmText.body}
+        confirmLabel={confirmText.label}
+        cancelLabel={t.keep}
+        destructive
+        loading={busy}
+        loadingLabel={confirmText.loading}
+        onConfirm={onConfirm}
+        onCancel={() => setConfirm(null)}
+        testID="team-confirm"
       />
-    </ScrollView>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  scroll: { flex: 1 },
-  screen: { width: "100%", maxWidth: 760, alignSelf: "center", padding: 20, paddingTop: 24, paddingBottom: 48, gap: 14, backgroundColor: "transparent", flexGrow: 1 },
-  top: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  wordmark: { color: "#FFFFFF", fontSize: 22, fontWeight: "800" },
-  close: { color: "#A78BFA", fontWeight: "700", minHeight: 40, textAlignVertical: "center" },
-  title: { color: "#FFFFFF", fontSize: 28, fontWeight: "800" },
-  description: { color: "#9CA3AF", lineHeight: 20 },
-  input: { minHeight: 48, backgroundColor: "#141D29", color: "#FFFFFF", borderColor: "#344153", borderWidth: 1, borderRadius: 12, padding: 13 },
-  activityRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  memberIdentity: { flexDirection: "row", alignItems: "center", gap: 9 },
-  button: { padding: 14, borderRadius: 12 },
-  error: { color: "#FCA5A5" },
-  card: { backgroundColor: "#141D29", borderColor: "#283445", borderWidth: 1, borderRadius: 16, padding: 15, gap: 10 },
-  teamName: { color: "#FFFFFF", fontSize: 18, fontWeight: "700" },
-  meta: { color: "#9CA3AF" },
-  subtleMeta: { color: "#64748B", fontSize: 11 },
-  action: { color: "#A78BFA", fontWeight: "700", minHeight: 40, textAlignVertical: "center" },
+  sections: { gap: space[8], paddingTop: space[2] },
+  stack: { gap: space[3] },
+  field: { gap: space[2] },
+  row: { flexDirection: "row", gap: space[1] },
 });
