@@ -1,142 +1,170 @@
 import { getCopy, type Locale } from "@ekipa/i18n";
-import { ApiError, register } from "../../api";
 import fs from "node:fs";
 import path from "node:path";
-import { errorMessage, MESSAGE_KEYS, type ApiErrorCode } from "../errorMessages";
+import { ApiError, MalformedResponseError, NetworkError, getMatch, register } from "../../api";
+import { describeError, ERROR_MESSAGES, errorMessage } from "../errorMessages";
 
 jest.mock("expo-secure-store", () => ({
-  getItemAsync: jest.fn(async () => null),
+  getItemAsync: jest.fn(async () =>
+    JSON.stringify({
+      sessionId: "s",
+      accessToken: "a",
+      refreshToken: "r",
+      accessExpiresAt: "2030-01-01T00:00:00Z",
+      refreshExpiresAt: "2030-01-01T00:00:00Z",
+    }),
+  ),
   setItemAsync: jest.fn(async () => undefined),
   deleteItemAsync: jest.fn(async () => undefined),
 }));
 
 const LOCALES: Locale[] = ["sq", "mk", "en"];
 
-describe("server error codes", () => {
-  const originalFetch = global.fetch;
+function serverCodes(): string[] {
+  const source = fs.readFileSync(
+    path.resolve(__dirname, "../../../../../services/api/src/main/java/app/ekipa/api/error/ErrorCode.java"),
+    "utf8",
+  );
+  const enumStart = source.indexOf("{", source.indexOf("enum ErrorCode"));
+  const body = source.slice(enumStart + 1, source.lastIndexOf("}"));
+  return body
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/\/\/.*$/gm, "")
+    .split(/[,;]/)
+    .map((part) => part.trim())
+    .filter((part) => /^[A-Z][A-Z0-9_]*$/.test(part));
+}
 
-  afterAll(() => {
+const CONTRACT_CODES = [
+  "VALIDATION_FAILED",
+  "UNAUTHENTICATED",
+  "EMAIL_NOT_VERIFIED",
+  "INVALID_CREDENTIALS",
+  "EMAIL_TAKEN",
+  "USERNAME_TAKEN",
+  "FORBIDDEN",
+  "NOT_FOUND",
+  "RATE_LIMITED",
+  "TEAM_CREATOR_LICENCE_REQUIRED",
+  "ACTIVITY_NOT_ON_PROFILE",
+  "TEAM_NAME_TAKEN",
+  "MATCH_FULL",
+  "MATCH_STARTED",
+  "CONFLICT",
+];
+
+function jsonResponse(status: number, body: unknown, headers: Record<string, string> = {}): Response {
+  const all: Record<string, string> = { "content-type": "application/problem+json", ...headers };
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    headers: { get: (name: string) => all[name.toLowerCase()] ?? null },
+    json: async () => body,
+  } as unknown as Response;
+}
+
+describe("error mapping", () => {
+  const originalFetch = global.fetch;
+  afterEach(() => {
     global.fetch = originalFetch;
   });
 
-  it("maps every stable server error code to translated text in each language", () => {
-    const expected: Record<ApiErrorCode, keyof ReturnType<typeof getCopy>> = {
-      EMAIL_NOT_CONFIGURED: "emailUnavailable",
-      SMS_NOT_CONFIGURED: "smsUnavailable",
-      SMS_RATE_LIMITED: "smsRateLimited",
-      PHONE_CODE_INVALID: "phoneCodeInvalid",
-      TOO_MANY_ATTEMPTS: "errorTooManyAttempts",
-      TEAM_MATCH_TIME_CONFLICT: "errorTeamMatchTimeConflict",
-      TEAM_ROSTER_LOCKED: "errorTeamRosterLocked",
-      TEAM_MEMBERSHIP_EXISTS: "errorTeamMembershipExists",
-      REFEREE_CONFLICT: "errorRefereeConflict",
-      REFEREE_NOT_ASSIGNED: "errorRefereeNotAssigned",
-      CHECK_IN_UNAVAILABLE: "errorCheckInUnavailable",
-      CHECK_IN_WINDOW_CLOSED: "errorCheckInWindowClosed",
-      CHECK_IN_TOKEN_INVALID: "errorCheckInTokenInvalid",
-      CHECK_IN_TOKEN_EXPIRED: "errorCheckInTokenExpired",
-      CHECK_IN_TOKEN_USED: "errorCheckInTokenUsed",
-      NOT_MATCH_PARTICIPANT: "errorNotMatchParticipant",
-      NOT_ON_ROSTER: "errorNotOnRoster",
-      NO_SHOW_REPORT_WINDOW_CLOSED: "errorNoShowWindowClosed",
-      NO_SHOW_PLAYER_CHECKED_IN: "errorNoShowCheckedIn",
-      NO_SHOW_ALREADY_REPORTED: "errorNoShowAlreadyReported",
-      TOURNAMENT_ORGANISER_ONLY: "errorTournamentOrganiserOnly",
-      TOURNAMENT_NOT_OPEN: "errorTournamentNotOpen",
-      TOURNAMENT_SETUP_INVALID: "errorTournamentSetupInvalid",
-      TOURNAMENT_CANCELLED: "errorTournamentCancelled",
-      FIXTURE_NOT_READY: "errorFixtureNotReady",
-      FIXTURE_OFFICIALS_ONLY: "errorFixtureOfficialsOnly",
-      RESULT_CONFIRM_FORBIDDEN: "errorResultConfirmForbidden",
-      OFFICIAL_PLAYS_IN_FIXTURE: "errorOfficialPlaysInFixture",
-      DISPUTE_TEAMS_ONLY: "errorDisputeTeamsOnly",
-      RESULT_ALREADY_SUBMITTED: "errorResultAlreadySubmitted",
-      RESULT_NOT_SUBMITTED: "errorResultNotSubmitted",
-      RESULT_DISPUTED: "errorResultDisputed",
-      RESULT_ALREADY_VERIFIED: "errorResultAlreadyVerified",
-      KNOCKOUT_DRAW_NOT_ALLOWED: "errorKnockoutDrawNotAllowed",
-      DISPUTE_ALREADY_OPENED: "errorDisputeAlreadyOpened",
-      DISPUTE_INVALID_TRANSITION: "errorDisputeInvalidTransition",
-      NO_ACTIVE_SEASON: "errorNoActiveSeason",
-      SEASON_ALREADY_ENDED: "errorSeasonAlreadyEnded",
-      STEAM_UNAVAILABLE: "errorSteamUnavailable",
-      STEAM_ALREADY_LINKED: "errorSteamAlreadyLinked",
-      STEAM_ACCOUNT_IN_USE: "errorSteamAccountInUse",
-      STEAM_LINK_INVALID: "errorSteamLinkInvalid",
-      STEAM_LINK_EXPIRED: "errorSteamLinkExpired",
-      STEAM_VERIFICATION_FAILED: "errorSteamVerificationFailed",
-      STEAM_REDIRECT_NOT_ALLOWED: "errorSteamRedirectNotAllowed",
-      IDENTITY_VERIFICATION_UNAVAILABLE: "errorIdentityVerificationUnavailable",
-      ACCOUNT_SUSPENDED: "errorAccountSuspended",
-      ACCOUNT_MUTED: "errorAccountMuted",
-      REPORT_SELF_NOT_ALLOWED: "errorReportSelf",
-      REPORT_ALREADY_OPEN: "errorReportAlreadyOpen",
-      REPORT_ALREADY_CLOSED: "errorReportAlreadyClosed",
-      APPEAL_ALREADY_FILED: "errorAppealAlreadyFiled",
-      APPEAL_NOT_ALLOWED: "errorAppealNotAllowed",
-      APPEAL_ALREADY_DECIDED: "errorAppealAlreadyDecided",
-      APPEAL_REVIEWER_CONFLICT: "errorAppealReviewerConflict",
-      ACCOUNT_DELETION_ALREADY_REQUESTED: "errorAccountDeletionAlreadyRequested",
-      ACCOUNT_DELETION_NOT_REQUESTED: "errorAccountDeletionNotRequested",
-      PASSWORD_CONFIRMATION_FAILED: "errorPasswordConfirmationFailed",
-    };
+  it("knows every error code the server can send and the contract codes", () => {
+    const known = Object.keys(ERROR_MESSAGES);
+    const server = serverCodes();
+    expect(server.length).toBeGreaterThan(4);
+    for (const code of server) expect(known).toContain(code);
+    for (const code of CONTRACT_CODES) expect(known).toContain(code);
+    for (const code of known) expect([...server, ...CONTRACT_CODES]).toContain(code);
+  });
+
+  it("maps each code to non-empty translated text, never the server's detail", () => {
     for (const locale of LOCALES) {
       const copy = getCopy(locale);
-      for (const [code, key] of Object.entries(expected)) {
-        expect(errorMessage(new ApiError("ignored English detail", 400, code), copy, copy.authError)).toBe(
-          copy[key],
-        );
+      for (const code of Object.keys(ERROR_MESSAGES)) {
+        const message = errorMessage(new ApiError("ignored English detail", 409, code), copy, "fallback");
+        expect(message).not.toBe("ignored English detail");
+        expect(message.length).toBeGreaterThan(3);
       }
     }
-    expect(getCopy("sq").smsRateLimited).not.toBe(getCopy("mk").smsRateLimited);
-    expect(getCopy("mk").smsRateLimited).not.toBe(getCopy("en").smsRateLimited);
-  });
-
-  it("knows every error code the server can send (ErrorCode.java)", () => {
-    const source = fs.readFileSync(
-      path.resolve(__dirname, "../../../../../services/api/src/main/java/app/ekipa/api/error/ErrorCode.java"),
-      "utf8",
+    const sq = getCopy("sq");
+    expect(errorMessage(new ApiError("x", 422, "TEAM_CREATOR_LICENCE_REQUIRED"), sq)).toBe(
+      sq.errors.teamCreatorLicenceRequired,
     );
-    const enumStart = source.indexOf("{", source.indexOf("enum ErrorCode"));
-    const body = source.slice(enumStart + 1, source.lastIndexOf("}"));
-    const serverCodes = body
-      .replace(/\/\*[\s\S]*?\*\//g, "")
-      .replace(/\/\/.*$/gm, "")
-      .split(/[,;]/)
-      .map((part) => part.trim())
-      .filter((part) => /^[A-Z][A-Z0-9_]*$/.test(part));
-    expect(serverCodes.length).toBeGreaterThan(4);
-    expect([...serverCodes].sort()).toEqual(Object.keys(MESSAGE_KEYS).sort());
+    expect(errorMessage(new ApiError("x", 409, "MATCH_FULL"), getCopy("mk"))).toBe(getCopy("mk").errors.matchFull);
   });
 
-  it("falls back to the given translated text and never shows server text", () => {
-    const copy = getCopy("mk");
-    expect(errorMessage(new ApiError("Server said no", 500), copy, copy.authError)).toBe(copy.authError);
-    expect(errorMessage(new ApiError("Server said no", 400, "UNKNOWN_CODE"), copy, copy.authError)).toBe(
-      copy.authError,
-    );
-    expect(errorMessage(new Error("network"), copy, copy.authError)).toBe(copy.authError);
+  it("falls back to the HTTP status when the code is unknown or missing", () => {
+    const en = getCopy("en");
+    expect(errorMessage(new ApiError("x", 404, "SOMETHING_NEW"), en, "fallback")).toBe(en.errors.notFound);
+    expect(errorMessage(new ApiError("x", 403), en)).toBe(en.errors.forbidden);
+    expect(errorMessage(new ApiError("x", 500), en)).toBe(en.errors.server);
+    expect(errorMessage(new ApiError("x", 503), en)).toBe(en.errors.serviceUnavailable);
+    expect(errorMessage(new ApiError("x", 400), en, "Screen sentence")).toBe("Screen sentence");
+    expect(errorMessage(new ApiError("x", 400), en)).toBe(en.errors.generic);
   });
 
-  it("reads the code from a problem+json response", async () => {
-    global.fetch = jest.fn(async () => ({
-      ok: false,
-      status: 503,
-      headers: { get: () => "application/problem+json" },
-      json: async () => ({ title: "Service Unavailable", status: 503, code: "EMAIL_NOT_CONFIGURED" }),
-    }) as unknown as Response) as typeof fetch;
+  it("tells offline, malformed and server failures apart", () => {
+    const en = getCopy("en");
+    const offline = describeError(new NetworkError(), en);
+    const malformed = describeError(new MalformedResponseError(), en);
+    const server = describeError(new ApiError("x", 500), en);
+    expect(offline.kind).toBe("offline");
+    expect(offline.message).toBe(en.errors.offline);
+    expect(malformed.kind).toBe("malformed");
+    expect(malformed.message).toBe(en.errors.malformed);
+    expect(server.kind).toBe("server");
+    expect(new Set([offline.message, malformed.message, server.message]).size).toBe(3);
+  });
 
-    const failure = await register({
+  it("puts field errors on the right field", () => {
+    const sq = getCopy("sq");
+    const failure = new ApiError("x", 400, "VALIDATION_FAILED", [
+      { field: "name", code: "TOO_SHORT" },
+      { field: "description", code: "TOO_LONG" },
+    ]);
+    const described = describeError(failure, sq);
+    expect(described.message).toBe(sq.errors.validation);
+    expect(described.fieldErrors).toEqual({ name: sq.errors.fieldTooShort, description: sq.errors.fieldTooLong });
+  });
+
+  it("reads code, field errors and Retry-After from a problem+json response", async () => {
+    global.fetch = jest.fn(async () =>
+      jsonResponse(429, { title: "Too Many Requests", code: "RATE_LIMITED" }, { "retry-after": "42" }),
+    ) as typeof fetch;
+    const failure = await getMatch("m1").catch((reason: unknown) => reason);
+    expect(failure).toBeInstanceOf(ApiError);
+    expect((failure as ApiError).retryAfterSeconds).toBe(42);
+    expect(errorMessage(failure, getCopy("en"))).toBe("Too many tries. Try again in 42 seconds.");
+
+    global.fetch = jest.fn(async () =>
+      jsonResponse(400, { code: "VALIDATION_FAILED", fieldErrors: [{ field: "username", code: "REQUIRED" }] }),
+    ) as typeof fetch;
+    const invalid = await register({
       email: "player@example.test",
       password: "Secure-test-password-2026",
-      username: "player",
+      username: "",
       displayName: "Player",
       locale: "sq",
       ageConfirmed: true,
     }).catch((reason: unknown) => reason);
+    expect((invalid as ApiError).fieldErrors).toEqual([{ field: "username", code: "REQUIRED" }]);
+  });
 
-    expect(failure).toBeInstanceOf(ApiError);
-    expect((failure as ApiError).code).toBe("EMAIL_NOT_CONFIGURED");
-    expect(errorMessage(failure, getCopy("sq"), getCopy("sq").authError)).toBe(getCopy("sq").emailUnavailable);
+  it("turns a failed fetch into NetworkError and an unreadable body into MalformedResponseError", async () => {
+    global.fetch = jest.fn(async () => {
+      throw new TypeError("Network request failed");
+    }) as typeof fetch;
+    await expect(getMatch("m1")).rejects.toBeInstanceOf(NetworkError);
+
+    global.fetch = jest.fn(async () => ({
+      ok: true,
+      status: 200,
+      headers: { get: () => "application/json" },
+      json: async () => {
+        throw new SyntaxError("Unexpected token <");
+      },
+    }) as unknown as Response) as typeof fetch;
+    await expect(getMatch("m1")).rejects.toBeInstanceOf(MalformedResponseError);
   });
 });

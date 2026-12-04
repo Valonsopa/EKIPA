@@ -157,6 +157,11 @@ export type Match = {
   resultText: string | null;
   resultSubmittedAt: string | null;
   createdAt: string;
+  /** Contract section 3: where and in which format the match is played (null on older matches). */
+  city?: string | null;
+  place?: string | null;
+  venueId?: string | null;
+  format?: string | null;
 };
 
 export type MatchParticipant = {
@@ -339,15 +344,41 @@ export type OfficialTeamMember = {
   joinedAt: string;
 };
 
+/** A bean-validation failure for one request field (contract section 1). */
+export type FieldErrorCode = "REQUIRED" | "TOO_SHORT" | "TOO_LONG" | "INVALID_FORMAT" | "INVALID";
+export type FieldError = { field: string; code: FieldErrorCode };
+
+const FIELD_ERROR_CODES: readonly string[] = ["REQUIRED", "TOO_SHORT", "TOO_LONG", "INVALID_FORMAT", "INVALID"];
+
 export class ApiError extends Error {
   constructor(
     message: string,
     readonly status: number,
     /** Stable machine-readable error code from the server, when it sends one. */
     readonly code?: string,
+    /** VALIDATION_FAILED: which request fields were rejected and why. */
+    readonly fieldErrors: readonly FieldError[] = [],
+    /** RATE_LIMITED / TOO_MANY_ATTEMPTS: seconds from the Retry-After header. */
+    readonly retryAfterSeconds?: number,
   ) {
     super(message);
     this.name = "ApiError";
+  }
+}
+
+/** The request never reached the server (offline, DNS, connection refused, timeout). */
+export class NetworkError extends Error {
+  constructor(message = "Network request failed") {
+    super(message);
+    this.name = "NetworkError";
+  }
+}
+
+/** The server answered 2xx but the body was not the JSON we expected. */
+export class MalformedResponseError extends Error {
+  constructor(message = "Malformed response") {
+    super(message);
+    this.name = "MalformedResponseError";
   }
 }
 
@@ -395,26 +426,75 @@ export async function clearSession(): Promise<void> {
   await SecureStore.deleteItemAsync(SESSION_KEY);
 }
 
-async function errorFrom(response: Response): Promise<ApiError> {
+function parseFieldErrors(value: unknown): FieldError[] {
+  if (!Array.isArray(value)) return [];
+  const result: FieldError[] = [];
+  for (const item of value) {
+    if (typeof item !== "object" || item === null) continue;
+    const field: unknown = (item as { field?: unknown }).field;
+    const code: unknown = (item as { code?: unknown }).code;
+    if (typeof field !== "string") continue;
+    result.push({
+      field,
+      code: typeof code === "string" && FIELD_ERROR_CODES.includes(code) ? (code as FieldErrorCode) : "INVALID",
+    });
+  }
+  return result;
+}
+
+function retryAfterFrom(response: Response): number | undefined {
+  const header = response.headers.get("retry-after");
+  if (!header) return undefined;
+  const seconds = Number.parseInt(header, 10);
+  return Number.isFinite(seconds) && seconds > 0 ? seconds : undefined;
+}
+
+/** Exported for tests. Turns a non-2xx response into an ApiError; a broken error body still yields one. */
+export async function errorFrom(response: Response): Promise<ApiError> {
   let detail = `Request failed (${response.status})`;
   let code: string | undefined;
+  let fieldErrors: FieldError[] = [];
   // Matches application/json and application/problem+json.
   if (response.headers.get("content-type")?.includes("json")) {
-    const body = (await response.json()) as { detail?: string; title?: string; code?: unknown };
-    detail = body.detail ?? body.title ?? detail;
-    if (typeof body.code === "string") code = body.code;
+    try {
+      const body = (await response.json()) as { detail?: unknown; title?: unknown; code?: unknown; fieldErrors?: unknown };
+      if (typeof body.detail === "string") detail = body.detail;
+      else if (typeof body.title === "string") detail = body.title;
+      if (typeof body.code === "string") code = body.code;
+      fieldErrors = parseFieldErrors(body.fieldErrors);
+    } catch {
+      // An unreadable error body still is an error with this status.
+    }
   }
-  return new ApiError(detail, response.status, code);
+  return new ApiError(detail, response.status, code, fieldErrors, retryAfterFrom(response));
+}
+
+/** fetch() rejects only when the request could not be sent or answered (no connection). */
+async function send(url: string, init?: RequestInit): Promise<Response> {
+  try {
+    return await fetch(url, init);
+  } catch (error) {
+    throw new NetworkError(error instanceof Error ? error.message : undefined);
+  }
+}
+
+async function readJson<T>(response: Response): Promise<T> {
+  try {
+    return (await response.json()) as T;
+  } catch {
+    throw new MalformedResponseError();
+  }
 }
 
 async function publicRequest<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(`${API_URL}${path}`, init);
+  const response = await send(`${API_URL}${path}`, init);
   if (!response.ok) throw await errorFrom(response);
-  return (await response.json()) as T;
+  if (response.status === 204) return undefined as T;
+  return readJson<T>(response);
 }
 
 async function refreshSession(refreshToken: string): Promise<SessionTokens> {
-  const response = await fetch(`${API_URL}/v1/auth/refresh`, {
+  const response = await send(`${API_URL}/v1/auth/refresh`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ refreshToken }),
@@ -423,7 +503,7 @@ async function refreshSession(refreshToken: string): Promise<SessionTokens> {
     await clearSession();
     throw new SessionExpiredError();
   }
-  const tokens = (await response.json()) as SessionTokens;
+  const tokens = await readJson<SessionTokens>(response);
   await saveSession(tokens);
   return tokens;
 }
@@ -435,8 +515,8 @@ async function authorizedRequest<T>(
   const session = await readSession();
   if (!session) throw new SessionExpiredError();
 
-  const send = (accessToken: string) =>
-    fetch(`${API_URL}${path}`, {
+  const sendWith = (accessToken: string) =>
+    send(`${API_URL}${path}`, {
       ...init,
       headers: {
         "Content-Type": "application/json",
@@ -445,10 +525,10 @@ async function authorizedRequest<T>(
       },
     });
 
-  let response = await send(session.accessToken);
+  let response = await sendWith(session.accessToken);
   if (response.status === 401) {
     const refreshed = await refreshSession(session.refreshToken);
-    response = await send(refreshed.accessToken);
+    response = await sendWith(refreshed.accessToken);
     if (response.status === 401) {
       await clearSession();
       throw new SessionExpiredError();
@@ -456,7 +536,7 @@ async function authorizedRequest<T>(
   }
   if (!response.ok) throw await errorFrom(response);
   if (response.status === 204) return undefined as T;
-  return (await response.json()) as T;
+  return readJson<T>(response);
 }
 
 export async function fetchActivities(locale: string): Promise<Activity[]> {
@@ -611,22 +691,48 @@ export async function cancelAvailabilityInvitation(invitationId: string): Promis
   );
 }
 
-export async function listMatches(activitySlug?: string, query?: string): Promise<Match[]> {
+export type MatchListFilters = {
+  activitySlug?: string;
+  query?: string;
+  /** Canonical city name (contract section 3). */
+  city?: string;
+  /** ISO-8601 instants. */
+  from?: string;
+  to?: string;
+  openOnly?: boolean;
+};
+
+/** GET /v1/matches, ordered by start time (contract section 3). */
+export async function listMatches(filters: MatchListFilters = {}): Promise<Match[]> {
   const params = new URLSearchParams();
-  if (activitySlug) params.set("activity", activitySlug);
-  if (query?.trim()) params.set("q", query.trim());
-  const suffix = params.size > 0 ? `?${params.toString()}` : "";
-  return authorizedRequest<Match[]>(`/v1/matches${suffix}`);
+  if (filters.activitySlug) params.set("activity", filters.activitySlug);
+  if (filters.query?.trim()) params.set("q", filters.query.trim());
+  if (filters.city?.trim()) params.set("city", filters.city.trim());
+  if (filters.from) params.set("from", filters.from);
+  if (filters.to) params.set("to", filters.to);
+  if (filters.openOnly) params.set("openOnly", "true");
+  const query = params.toString();
+  return authorizedRequest<Match[]>(`/v1/matches${query ? `?${query}` : ""}`);
 }
 
-export async function createMatch(input: {
+export async function getMatch(matchId: string): Promise<Match> {
+  return authorizedRequest<Match>(`/v1/matches/${encodeURIComponent(matchId)}`);
+}
+
+export type MatchCreateInput = {
   activitySlug: string;
   title: string;
-  description: string;
+  description?: string;
   startAt: string;
   endAt: string;
   maxPlayers: number;
-}): Promise<Match> {
+  city?: string;
+  place?: string;
+  venueId?: string;
+  format?: string;
+};
+
+export async function createMatch(input: MatchCreateInput): Promise<Match> {
   return authorizedRequest<Match>("/v1/matches", {
     method: "POST",
     body: JSON.stringify(input),
@@ -782,6 +888,30 @@ export async function createOfficialTeam(input: {
     method: "POST",
     body: JSON.stringify(input),
   });
+}
+
+export type TeamCreatorIneligibleReason = "EMAIL_NOT_VERIFIED" | "TEAM_CREATOR_LICENCE_REQUIRED" | "NO_ACTIVITY_ON_PROFILE";
+
+export type TeamCreatorEligibility = {
+  eligible: boolean;
+  reasons: TeamCreatorIneligibleReason[];
+  /** Profile sports the user may create a team for (empty when not eligible). */
+  activitySlugs: string[];
+};
+
+/** Contract section 2: may the caller create an official team, and if not, why. */
+export async function getTeamCreatorEligibility(activitySlug?: string): Promise<TeamCreatorEligibility> {
+  const query = activitySlug ? `?activity=${encodeURIComponent(activitySlug)}` : "";
+  const value = await authorizedRequest<Partial<TeamCreatorEligibility>>(`/v1/teams/creator-eligibility${query}`);
+  return {
+    eligible: value.eligible === true,
+    reasons: Array.isArray(value.reasons) ? value.reasons : [],
+    activitySlugs: Array.isArray(value.activitySlugs) ? value.activitySlugs : [],
+  };
+}
+
+export async function leaveOfficialTeam(teamId: string): Promise<void> {
+  await authorizedRequest<void>(`/v1/teams/${encodeURIComponent(teamId)}/leave`, { method: "POST" });
 }
 
 export async function archiveOfficialTeam(teamId: string): Promise<void> {
@@ -981,6 +1111,15 @@ export async function verifyEmail(email: string, code: string): Promise<void> {
   });
 }
 
+/** Sends a new email verification code (the previous one stops working). */
+export async function resendVerification(email: string): Promise<{ accepted: boolean; debugVerificationCode?: string }> {
+  return publicRequest("/v1/auth/resend-verification", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email }),
+  });
+}
+
 export async function requestPasswordReset(
   email: string,
 ): Promise<{ accepted: boolean; debugVerificationCode?: string }> {
@@ -996,7 +1135,7 @@ export async function resetPassword(
   code: string,
   newPassword: string,
 ): Promise<void> {
-  const response = await fetch(`${API_URL}/v1/auth/reset-password`, {
+  const response = await send(`${API_URL}/v1/auth/reset-password`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ email, code, newPassword }),
