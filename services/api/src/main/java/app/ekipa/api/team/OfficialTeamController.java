@@ -2,7 +2,6 @@ package app.ekipa.api.team;
 
 import app.ekipa.api.profile.UserRateLimitService;
 import app.ekipa.api.security.AuthPrincipal;
-import jakarta.validation.Valid;
 import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
@@ -43,6 +42,15 @@ public class OfficialTeamController {
             @RequestParam(value = "locale", defaultValue = "sq") String locale) {
         rateLimitService.consume(principal.userId(), "team-search", 30, Duration.ofMinutes(1));
         return teamService.list(principal.userId(), activitySlug, query, locale);
+    }
+
+    /** Whether the caller may create an official team, so the app can explain what is missing before the form. */
+    @GetMapping("/creator-eligibility")
+    public TeamCreatorEligibilityResponse creatorEligibility(
+            @AuthenticationPrincipal AuthPrincipal principal,
+            @RequestParam(value = "activity", required = false) String activitySlug) {
+        rateLimitService.consume(principal.userId(), "team-creator-eligibility", 30, Duration.ofMinutes(1));
+        return teamService.creatorEligibility(principal.userId(), activitySlug);
     }
 
     @PostMapping

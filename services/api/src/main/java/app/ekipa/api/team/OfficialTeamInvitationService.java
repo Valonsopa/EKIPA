@@ -15,7 +15,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class OfficialTeamInvitationService {
@@ -33,7 +32,7 @@ public class OfficialTeamInvitationService {
     @Transactional
     public OfficialTeamInvitationResponse invite(UUID inviterId, UUID teamId, UUID inviteeId) {
         if (inviterId.equals(inviteeId)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cannot invite yourself");
+            throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.BAD_REQUEST, "Cannot invite yourself");
         }
         List<TeamDetails> teams = jdbcTemplate.query("""
                 SELECT t.activity_slug, t.owner_user_id,
@@ -47,24 +46,23 @@ public class OfficialTeamInvitationService {
                 rs.getObject("owner_user_id", UUID.class),
                 rs.getString("inviter_role")), inviterId, teamId);
         if (teams.isEmpty()) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Team not found or not managed by user");
+            throw new ApiException(HttpStatus.NOT_FOUND, ErrorCode.NOT_FOUND, "Team not found or not managed by user");
         }
         TeamDetails team = teams.get(0);
         if (!inviterId.equals(team.ownerId())
                 && !"CAPTAIN".equals(team.inviterRole())
                 && !"OWNER".equals(team.inviterRole())) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only team owners and captains can invite");
+            throw new ApiException(HttpStatus.FORBIDDEN, ErrorCode.FORBIDDEN, "Only team owners and captains can invite");
         }
         String activity = team.activitySlug();
         if (!userExists(inviteeId)) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found");
+            throw new ApiException(HttpStatus.NOT_FOUND, ErrorCode.NOT_FOUND, "User not found");
         }
         if (blockService.isBlocked(inviterId, inviteeId) || blockService.isBlocked(team.ownerId(), inviteeId)) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Invitation is not allowed");
+            throw new ApiException(HttpStatus.FORBIDDEN, ErrorCode.FORBIDDEN, "Invitation is not allowed");
         }
         if (hasMembership(inviteeId, activity)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "User already has an official team for this activity");
+            throw new ApiException(HttpStatus.CONFLICT, ErrorCode.CONFLICT, "User already has an official team for this activity");
         }
 
         Timestamp now = Timestamp.from(clock.instant());
@@ -80,7 +78,7 @@ public class OfficialTeamInvitationService {
                         VALUES (?, ?, ?, ?, 'PENDING', ?, ?, ?)
                         """, invitationId, teamId, inviterId, inviteeId, expires, now, now);
             } catch (DuplicateKeyException exception) {
-                throw new ResponseStatusException(HttpStatus.CONFLICT, "Invitation already exists");
+                throw new ApiException(HttpStatus.CONFLICT, ErrorCode.CONFLICT, "Invitation already exists");
             }
         } else {
             jdbcTemplate.update("""
@@ -92,7 +90,9 @@ public class OfficialTeamInvitationService {
         return findById(invitationId, inviterId);
     }
 
-    @Transactional(readOnly = true)
+    // Not readOnly: expireDue() runs an UPDATE first, and PostgreSQL refuses writes in a READ ONLY transaction
+    // (H2 ignores the flag, so only OfficialTeamInvitationPostgresTest catches this).
+    @Transactional
     public List<OfficialTeamInvitationResponse> list(UUID userId) {
         expireDue();
         return jdbcTemplate.query(BlockService.sql("""
@@ -121,26 +121,26 @@ public class OfficialTeamInvitationService {
         jdbcTemplate.queryForList("SELECT id FROM users WHERE id = ? FOR UPDATE", UUID.class, userId);
         OfficialTeamInvitationResponse invitation = findById(invitationId, userId);
         if (!invitation.incoming()) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Invitation not found");
+            throw new ApiException(HttpStatus.NOT_FOUND, ErrorCode.NOT_FOUND, "Invitation not found");
         }
         UUID ownerId = jdbcTemplate.queryForObject(
                 "SELECT owner_user_id FROM official_teams WHERE id = ?", UUID.class, invitation.teamId());
         if (blockService.isBlocked(invitation.inviterUserId(), userId) || blockService.isBlocked(ownerId, userId)) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Invitation not found");
+            throw new ApiException(HttpStatus.NOT_FOUND, ErrorCode.NOT_FOUND, "Invitation not found");
         }
         if (!"PENDING".equals(invitation.status())) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Invitation is no longer pending");
+            throw new ApiException(HttpStatus.CONFLICT, ErrorCode.CONFLICT, "Invitation is no longer pending");
         }
         if (invitation.expiresAt().isBefore(clock.instant())) {
             expire(invitationId);
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Invitation expired");
+            throw new ApiException(HttpStatus.CONFLICT, ErrorCode.CONFLICT, "Invitation expired");
         }
         if ("decline".equals(response)) {
             updateStatus(invitationId, "DECLINED");
             return;
         }
         if (!"accept".equals(response)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unsupported invitation response");
+            throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.BAD_REQUEST, "Unsupported invitation response");
         }
         String activity = jdbcTemplate.queryForObject(
                 "SELECT activity_slug FROM official_teams WHERE id = ?", String.class, invitation.teamId());
@@ -167,7 +167,7 @@ public class OfficialTeamInvitationService {
                 WHERE id = ? AND inviter_user_id = ? AND status = 'PENDING'
                 """, Timestamp.from(clock.instant()), invitationId, userId);
         if (updated == 0) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Pending invitation not found");
+            throw new ApiException(HttpStatus.NOT_FOUND, ErrorCode.NOT_FOUND, "Pending invitation not found");
         }
     }
 
@@ -185,7 +185,7 @@ public class OfficialTeamInvitationService {
                 WHERE i.id = ? AND (i.inviter_user_id = ? OR i.invitee_user_id = ?)
                 """, this::map, viewerId, invitationId, viewerId, viewerId);
         return rows.stream().findFirst().orElseThrow(
-                () -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Invitation not found"));
+                () -> new ApiException(HttpStatus.NOT_FOUND, ErrorCode.NOT_FOUND, "Invitation not found"));
     }
 
     private void expireDue() {
