@@ -125,7 +125,7 @@ const adminOperationsCopy = {
       activityPlaceholder: "Zgjidh një sport",
       expiresAt: "Data e përfundimit (opsionale)",
       expiresHelp: "Lëre bosh për licencë pa afat. Licenca mbaron në fund të kësaj dite (UTC).",
-      reason: "Arsyeja (ruhet në regjistrin e auditimit)",
+      reason: "Pse i jepet licenca (ruhet në regjistrin e auditimit)",
       reasonHelp: "P.sh.: kapiteni i klubit, konfirmuar me telefon.",
       grant: "Jep licencën",
       summary: "{name} do të mund të krijojë ekipe zyrtare për {activity}.",
@@ -172,7 +172,6 @@ const adminOperationsCopy = {
       },
     },
     dashboard: {
-      eyebrow: "OPERACIONET EKIPA",
       title: "Paneli",
       description: "Gjendja e platformës dhe çfarë kërkon vëmendje tani.",
       health: "Gjendja e serverit",
@@ -198,7 +197,6 @@ const adminOperationsCopy = {
       countsTitle: "Çfarë kërkon vëmendje",
     },
     users: {
-      eyebrow: "PËRDORUESIT",
       title: "Përdoruesit",
       description: "Gjej një përdorues, shiko historikun e tij dhe pezulloje ose riktheje me një arsye.",
       searchPlaceholder: "Emri i përdoruesit, emri ose ID",
@@ -236,7 +234,6 @@ const adminOperationsCopy = {
       grantLicense: "Jep licencë për ekip",
     },
     content: {
-      eyebrow: "PËRMBAJTJA",
       title: "Postimet “Kërkoj lojë”",
       description: "Shqyrto postimet publike dhe hiq ato që shkelin rregullat. Autori nuk mund ta rihapë një postim të hequr.",
       searchPlaceholder: "Teksti ose përdoruesi",
@@ -259,7 +256,6 @@ const adminOperationsCopy = {
       removeConfirm: "Hiq postimin",
     },
     matches: {
-      eyebrow: "NDESHJET",
       title: "Ndeshjet e rastit",
       description: "Shiko ndeshjet, lojtarët e tyre dhe anulo një ndeshje kur është e nevojshme.",
       searchPlaceholder: "Titulli ose organizatori",
@@ -285,7 +281,6 @@ const adminOperationsCopy = {
       cancelConfirm: "Anulo ndeshjen",
     },
     tournaments: {
-      eyebrow: "TURNETË",
       title: "Turnetë",
       description: "Shiko turnetë dhe anulo një turne. Pas anulimit asgjë në të nuk mund të ndryshohet.",
       searchPlaceholder: "Emri ose organizatori",
@@ -437,7 +432,7 @@ const adminOperationsCopy = {
       activityPlaceholder: "Избери спорт",
       expiresAt: "Датум на истекување (изборно)",
       expiresHelp: "Остави празно за лиценца без рок. Лиценцата истекува на крајот од овој ден (UTC).",
-      reason: "Причина (се зачувува во ревизорскиот дневник)",
+      reason: "Зошто се доделува лиценцата (се зачувува во ревизорскиот дневник)",
       reasonHelp: "На пр.: капитен на клуб, потврдено по телефон.",
       grant: "Додели лиценца",
       summary: "{name} ќе може да создава официјални тимови за {activity}.",
@@ -484,7 +479,6 @@ const adminOperationsCopy = {
       },
     },
     dashboard: {
-      eyebrow: "EKIPA ОПЕРАЦИИ",
       title: "Преглед",
       description: "Состојбата на платформата и што бара внимание сега.",
       health: "Состојба на серверот",
@@ -510,7 +504,6 @@ const adminOperationsCopy = {
       countsTitle: "Што бара внимание",
     },
     users: {
-      eyebrow: "КОРИСНИЦИ",
       title: "Корисници",
       description: "Најди корисник, види ја неговата историја и суспендирај го или врати го со причина.",
       searchPlaceholder: "Корисничко име, име или ID",
@@ -548,7 +541,6 @@ const adminOperationsCopy = {
       grantLicense: "Додели лиценца за тим",
     },
     content: {
-      eyebrow: "СОДРЖИНА",
       title: "Објави „Барам игра“",
       description: "Прегледај ги јавните објави и отстрани ги оние што ги кршат правилата. Авторот не може повторно да ја отвори отстранетата објава.",
       searchPlaceholder: "Текст или корисник",
@@ -571,7 +563,6 @@ const adminOperationsCopy = {
       removeConfirm: "Отстрани ја објавата",
     },
     matches: {
-      eyebrow: "НАТПРЕВАРИ",
       title: "Пријателски натпревари",
       description: "Види ги натпреварите и нивните играчи и откажи натпревар кога е потребно.",
       searchPlaceholder: "Наслов или организатор",
@@ -597,7 +588,6 @@ const adminOperationsCopy = {
       cancelConfirm: "Откажи го натпреварот",
     },
     tournaments: {
-      eyebrow: "ТУРНИРИ",
       title: "Турнири",
       description: "Види ги турнирите и откажи турнир. По откажувањето ништо во него не може да се менува.",
       searchPlaceholder: "Име или организатор",
@@ -749,7 +739,7 @@ const adminOperationsCopy = {
       activityPlaceholder: "Choose a sport",
       expiresAt: "End date (optional)",
       expiresHelp: "Leave empty for a licence with no end date. The licence ends at the end of this day (UTC).",
-      reason: "Reason (saved in the audit log)",
+      reason: "Why this person gets a licence (saved in the audit log)",
       reasonHelp: "For example: club captain, confirmed by phone.",
       grant: "Grant licence",
       summary: "{name} will be able to create official {activity} teams.",
@@ -796,7 +786,6 @@ const adminOperationsCopy = {
       },
     },
     dashboard: {
-      eyebrow: "EKIPA OPERATIONS",
       title: "Dashboard",
       description: "How the platform is doing and what needs attention now.",
       health: "Server status",
@@ -822,7 +811,6 @@ const adminOperationsCopy = {
       countsTitle: "What needs attention",
     },
     users: {
-      eyebrow: "USERS",
       title: "Users",
       description: "Find a user, see their history, and suspend or restore them with a reason.",
       searchPlaceholder: "Username, name or ID",
@@ -860,7 +848,6 @@ const adminOperationsCopy = {
       grantLicense: "Grant team licence",
     },
     content: {
-      eyebrow: "CONTENT",
       title: "“Looking to Play” posts",
       description: "Review public posts and remove the ones that break the rules. The author cannot reopen a removed post.",
       searchPlaceholder: "Text or user",
@@ -883,7 +870,6 @@ const adminOperationsCopy = {
       removeConfirm: "Remove post",
     },
     matches: {
-      eyebrow: "MATCHES",
       title: "Casual matches",
       description: "See matches and their players, and cancel a match when needed.",
       searchPlaceholder: "Title or organiser",
@@ -909,7 +895,6 @@ const adminOperationsCopy = {
       cancelConfirm: "Cancel match",
     },
     tournaments: {
-      eyebrow: "TOURNAMENTS",
       title: "Tournaments",
       description: "See tournaments and cancel one. Once cancelled, nothing about it can change.",
       searchPlaceholder: "Name or organiser",
