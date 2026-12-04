@@ -1,13 +1,13 @@
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { getCopy, type Locale } from "@ekipa/i18n";
 import type { TournamentFixture } from "../api";
-import { getSportTheme } from "../theme/sportTheme";
+import { AppText, color, control, radius, space, type TextColorName } from "../theme";
 
 type Props = {
   locale: Locale;
   fixtures: TournamentFixture[];
-  /** The tournament's activity, for the sport accent colour. */
-  activitySlug: string;
+  /** The tournament's activity (kept for callers; the bracket uses the shared tokens). */
+  activitySlug?: string;
   selectedFixtureId?: string | null;
   onSelectFixture?: (fixture: TournamentFixture) => void;
 };
@@ -53,18 +53,19 @@ export function fixtureStatusLabel(copy: Copy, fixture: TournamentFixture): stri
 }
 
 /** The knockout bracket: one column per round, byes and winners marked. Pure: renders the fixtures it is given. */
-export function BracketView({ locale, fixtures, activitySlug, selectedFixtureId, onSelectFixture }: Props) {
+export function BracketView({ locale, fixtures, selectedFixtureId, onSelectFixture }: Props) {
   const copy = getCopy(locale);
-  const accent = getSportTheme(activitySlug).accent;
   const rounds = knockoutRounds(fixtures);
   if (rounds.length === 0) return null;
   return (
     <View style={styles.wrapper}>
-      <Text style={styles.heading}>{copy.bracketTitle}</Text>
+      <AppText variant="sectionLabel">{copy.bracketTitle}</AppText>
       <ScrollView horizontal contentContainerStyle={styles.rounds}>
         {rounds.map((games, index) => (
           <View key={games[0].round} style={styles.round} testID={`bracket-round-${games[0].round}`}>
-            <Text style={[styles.roundTitle, { color: accent }]}>{roundLabel(copy, games[0].round, rounds.length)}</Text>
+            <AppText variant="dayLabel" color="textSecondary">
+              {roundLabel(copy, games[0].round, rounds.length)}
+            </AppText>
             {games.map((fixture) => (
               <Pressable
                 key={fixture.id}
@@ -76,28 +77,30 @@ export function BracketView({ locale, fixtures, activitySlug, selectedFixtureId,
                 style={[
                   styles.fixture,
                   index > 0 && styles.laterRound,
-                  fixture.id === selectedFixtureId && { borderColor: accent },
+                  fixture.id === selectedFixtureId && styles.selected,
                 ]}
               >
                 <TeamLine
                   name={fixture.homeTeamName ?? copy.bracketToBeDecided}
                   score={fixture.status === "COMPLETED" ? fixture.homeScore : null}
                   winner={fixture.winnerTeamId !== null && fixture.winnerTeamId === fixture.homeTeamId}
-                  accent={accent}
                   lineId={`bracket-fixture-${fixture.round}-${fixture.slot}-home`}
                 />
                 {fixture.status === "BYE" ? (
-                  <Text style={styles.bye}>{copy.bracketBye}</Text>
+                  <AppText variant="caption" color="textTertiary">
+                    {copy.bracketBye}
+                  </AppText>
                 ) : (
                   <TeamLine
                     name={fixture.awayTeamName ?? copy.bracketToBeDecided}
                     score={fixture.status === "COMPLETED" ? fixture.awayScore : null}
                     winner={fixture.winnerTeamId !== null && fixture.winnerTeamId === fixture.awayTeamId}
-                    accent={accent}
-                    lineId={`bracket-fixture-${fixture.round}-${fixture.slot}-away`}
+                      lineId={`bracket-fixture-${fixture.round}-${fixture.slot}-away`}
                   />
                 )}
-                <Text style={styles.status}>{fixtureStatusLabel(copy, fixture)}</Text>
+                <AppText variant="caption" color="textSecondary">
+                  {fixtureStatusLabel(copy, fixture)}
+                </AppText>
               </Pressable>
             ))}
           </View>
@@ -111,37 +114,44 @@ function TeamLine({
   name,
   score,
   winner,
-  accent,
   lineId,
 }: {
   name: string;
   score: number | null;
   winner: boolean;
-  accent: string;
   /** Test id of the line; the winner's line is marked as selected for screen readers. */
   lineId: string;
 }) {
+  const tone: TextColorName = winner ? "brandStrong" : "text";
   return (
     <View style={styles.teamLine} testID={lineId} accessibilityState={{ selected: winner }}>
-      <Text style={[styles.teamName, winner && { color: accent }]} numberOfLines={1}>
+      <AppText variant={winner ? "bodyStrong" : "body"} color={tone} numberOfLines={1} style={styles.teamName}>
         {name}
-      </Text>
-      {score === null ? null : <Text style={[styles.score, winner && { color: accent }]}>{score}</Text>}
+      </AppText>
+      {score === null ? null : (
+        <AppText variant="labelStrong" color={tone}>
+          {String(score)}
+        </AppText>
+      )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  wrapper: { gap: 8 },
-  heading: { color: "#FFFFFF", fontSize: 15, fontWeight: "800" },
-  rounds: { gap: 12, paddingBottom: 4 },
-  round: { width: 190, gap: 10, justifyContent: "space-around" },
-  roundTitle: { fontWeight: "800", textTransform: "uppercase", fontSize: 12 },
-  fixture: { borderWidth: 1, borderColor: "#344153", borderRadius: 12, padding: 10, gap: 4, backgroundColor: "#111827" },
-  laterRound: { marginVertical: 6 },
-  teamLine: { flexDirection: "row", justifyContent: "space-between", gap: 8 },
-  teamName: { color: "#E5E7EB", fontWeight: "700", flexShrink: 1 },
-  score: { color: "#E5E7EB", fontWeight: "800" },
-  bye: { color: "#9CA3AF", fontStyle: "italic" },
-  status: { color: "#9CA3AF", fontSize: 12 },
+  wrapper: { gap: space[2] },
+  rounds: { gap: space[3], paddingBottom: space[1] },
+  round: { width: 190, gap: space[2], justifyContent: "space-around" },
+  fixture: {
+    borderWidth: control.borderWidth,
+    borderColor: color.divider,
+    borderRadius: radius.md,
+    padding: space[2],
+    gap: space[1],
+    backgroundColor: color.surface,
+    minHeight: control.iconButton,
+  },
+  selected: { borderColor: color.focus },
+  laterRound: { marginVertical: space[1] },
+  teamLine: { flexDirection: "row", justifyContent: "space-between", gap: space[2] },
+  teamName: { flexShrink: 1 },
 });

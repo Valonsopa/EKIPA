@@ -3,7 +3,6 @@ import { Text, TextInput } from "react-native";
 import { getCopy } from "@ekipa/i18n";
 import * as api from "../../api";
 import { ApiError } from "../../api";
-import { SportThemeProvider } from "../../theme/sportTheme";
 import { parseScore, TournamentScreen } from "../TournamentScreen";
 import { fixture, tournament } from "../__fixtures__/tournamentData";
 
@@ -56,6 +55,13 @@ function input(renderer: ReactTestRenderer, label: string): ReactTestInstance {
   return renderer.root.findAll((node) => node.type === TextInput && node.props.accessibilityLabel === label)[0];
 }
 
+/** The pressable inside the element with this test id (rows put the id on their wrapper). */
+function tappable(renderer: ReactTestRenderer, testID: string): ReactTestInstance {
+  const holder = renderer.root.findAll((node) => node.props.testID === testID)[0];
+  if (typeof holder.props.onPress === "function") return holder;
+  return holder.findAll((node) => typeof node.props.onPress === "function")[0];
+}
+
 async function press(node: ReactTestInstance) {
   await act(async () => {
     node.props.onPress();
@@ -72,19 +78,11 @@ async function openCup(): Promise<ReactTestRenderer> {
   let renderer: ReactTestRenderer | undefined;
   await act(async () => {
     renderer = create(
-      <SportThemeProvider>
-        <TournamentScreen
-          locale="en"
-          activities={[]}
-          selectedActivitySlugs={[]}
-          onClose={jest.fn()}
-          onSessionExpired={jest.fn()}
-        />
-      </SportThemeProvider>,
+      <TournamentScreen locale="en" activities={[]} selectedActivitySlugs={[]} onClose={jest.fn()} onSessionExpired={jest.fn()} />,
     );
   });
   if (!renderer) throw new Error("Screen did not render");
-  await press(renderer.root.findByProps({ testID: "tournament-cup-1" }));
+  await press(tappable(renderer, "tournament-cup-1"));
   return renderer;
 }
 
@@ -127,10 +125,12 @@ describe("TournamentScreen", () => {
     getTournament.mockResolvedValue(tournament());
     submitFixtureResult.mockResolvedValue(fixture({ id: "gB1" }));
     const renderer = await openCup();
-    await press(renderer.root.findByProps({ testID: "group-fixture-gB1" }));
+    await press(tappable(renderer, "group-fixture-gB1"));
 
-    const submit = button(renderer, copy.fixtureSubmitScore);
-    expect(submit.props.disabled).toBe(true);
+    // Submitting without scores says what is missing instead of a dead button.
+    await press(button(renderer, copy.fixtureSubmitScore));
+    expect(submitFixtureResult).not.toHaveBeenCalled();
+    expect(texts(renderer)).toContain(copy.tournamentUi.scoreInvalid);
     await type(input(renderer, copy.fixtureHomeScore), "2");
     await type(input(renderer, copy.fixtureAwayScore), "1");
     await press(button(renderer, copy.fixtureSubmitScore));
@@ -170,7 +170,7 @@ describe("TournamentScreen", () => {
     getTournament.mockResolvedValue(submitted);
     disputeFixtureResult.mockRejectedValue(new ApiError("ignored", 409, "RESULT_ALREADY_VERIFIED"));
     const renderer = await openCup();
-    await press(renderer.root.findByProps({ testID: "group-fixture-gB1" }));
+    await press(tappable(renderer, "group-fixture-gB1"));
     expect(texts(renderer)).toContain(copy.fixtureResultSubmitted.replace("{home}", "3").replace("{away}", "1"));
 
     await type(input(renderer, copy.fixtureDisputeReason), "It was 1-3");
@@ -211,7 +211,7 @@ describe("TournamentScreen", () => {
     getTournament.mockResolvedValue(withReferee);
     confirmFixtureResult.mockResolvedValue(withReferee.fixtures[0]);
     const renderer = await openCup();
-    await press(renderer.root.findByProps({ testID: "bracket-fixture-1-1" }));
+    await press(tappable(renderer, "bracket-fixture-1-1"));
     expect(texts(renderer)).toContain(copy.teamMatchReferee.replace("{name}", "ref"));
     await press(button(renderer, copy.fixtureConfirm));
     expect(confirmFixtureResult).toHaveBeenCalledWith("cup-1", "final");

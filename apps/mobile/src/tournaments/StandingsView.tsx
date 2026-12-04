@@ -1,18 +1,18 @@
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { getCopy, type Locale } from "@ekipa/i18n";
 import type { GroupStandings } from "../api";
-import { getSportTheme } from "../theme/sportTheme";
+import { AppText, color, control, radius, space } from "../theme";
 
 type Props = {
   locale: Locale;
   groups: GroupStandings[];
-  activitySlug: string;
+  /** Kept for callers; the tables use the shared tokens. */
+  activitySlug?: string;
 };
 
 /** Group tables as the server computed them (order and tie-breakers come from the server). Pure. */
-export function StandingsView({ locale, groups, activitySlug }: Props) {
+export function StandingsView({ locale, groups }: Props) {
   const copy = getCopy(locale);
-  const accent = getSportTheme(activitySlug).accent;
   if (groups.length === 0) return null;
   const columns = [
     copy.standingsPlayed,
@@ -24,37 +24,47 @@ export function StandingsView({ locale, groups, activitySlug }: Props) {
   ];
   return (
     <View style={styles.wrapper}>
-      <Text style={styles.heading}>{copy.tournamentStandingsTitle}</Text>
+      <AppText variant="sectionLabel">{copy.tournamentStandingsTitle}</AppText>
       {groups.map((group) => (
         <View key={group.label} style={styles.group} testID={`standings-group-${group.label}`}>
-          <Text style={[styles.groupTitle, { color: accent }]}>{copy.tournamentGroup.replace("{label}", group.label)}</Text>
+          <AppText variant="bodyStrong" style={styles.groupTitle}>
+            {copy.tournamentGroup.replace("{label}", group.label)}
+          </AppText>
           <View style={styles.row}>
-            <Text style={[styles.cell, styles.position]}>#</Text>
-            <Text style={[styles.cell, styles.team, styles.header]}>{copy.standingsTeam}</Text>
+            <AppText variant="caption" color="textSecondary" style={styles.position}>
+              #
+            </AppText>
+            <AppText variant="caption" color="textSecondary" style={styles.team}>
+              {copy.standingsTeam}
+            </AppText>
             {columns.map((column) => (
-              <Text key={column} style={[styles.cell, styles.number, styles.header]}>
+              <AppText key={column} variant="caption" color="textSecondary" align="right" style={styles.number}>
                 {column}
-              </Text>
+              </AppText>
             ))}
           </View>
           {group.rows.map((row) => (
             <View
               key={row.teamId}
-              style={[styles.row, row.qualifies && { borderLeftColor: accent }]}
+              style={[styles.row, row.qualifies && styles.qualifies]}
               testID={`standings-row-${group.label}-${row.position}`}
               accessibilityLabel={row.qualifies ? copy.standingsQualifies : undefined}
             >
-              <Text style={[styles.cell, styles.position]}>{row.position}</Text>
-              <Text style={[styles.cell, styles.team]} numberOfLines={1}>
+              <AppText variant="labelStrong" color="textSecondary" style={styles.position}>
+                {String(row.position)}
+              </AppText>
+              <AppText variant="bodyStrong" numberOfLines={1} style={styles.team}>
                 {row.teamName}
-              </Text>
+              </AppText>
               {[row.played, row.won, row.drawn, row.lost, row.goalDifference, row.points].map((value, index) => (
-                <Text
+                <AppText
                   key={columns[index]}
-                  style={[styles.cell, styles.number, index === columns.length - 1 && styles.points]}
+                  variant={index === columns.length - 1 ? "labelStrong" : "label"}
+                  align="right"
+                  style={styles.number}
                 >
-                  {index === 4 && value > 0 ? `+${value}` : value}
-                </Text>
+                  {index === 4 && value > 0 ? `+${value}` : String(value)}
+                </AppText>
               ))}
             </View>
           ))}
@@ -65,22 +75,26 @@ export function StandingsView({ locale, groups, activitySlug }: Props) {
 }
 
 const styles = StyleSheet.create({
-  wrapper: { gap: 10 },
-  heading: { color: "#FFFFFF", fontSize: 15, fontWeight: "800" },
-  group: { gap: 4, borderWidth: 1, borderColor: "#344153", borderRadius: 12, padding: 10, backgroundColor: "#111827" },
-  groupTitle: { fontWeight: "800", marginBottom: 4 },
+  wrapper: { gap: space[3] },
+  group: {
+    gap: space[1],
+    borderWidth: control.borderWidth,
+    borderColor: color.divider,
+    borderRadius: radius.md,
+    padding: space[3],
+    backgroundColor: color.surface,
+  },
+  groupTitle: { marginBottom: space[1] },
   row: {
     flexDirection: "row",
     alignItems: "center",
-    paddingVertical: 4,
-    borderLeftWidth: 3,
-    borderLeftColor: "transparent",
-    paddingLeft: 4,
+    paddingVertical: space[1],
+    borderLeftWidth: control.focusWidth,
+    borderLeftColor: color.transparent,
+    paddingLeft: space[1],
   },
-  cell: { color: "#E5E7EB" },
-  header: { color: "#9CA3AF", fontWeight: "700" },
-  position: { width: 22, color: "#9CA3AF" },
-  team: { flex: 1, fontWeight: "700" },
-  number: { width: 32, textAlign: "right" },
-  points: { fontWeight: "800" },
+  qualifies: { borderLeftColor: color.status.success.fg },
+  position: { width: space[6] },
+  team: { flex: 1 },
+  number: { width: space[8] },
 });
