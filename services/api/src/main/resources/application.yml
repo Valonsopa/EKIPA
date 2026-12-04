@@ -14,10 +14,12 @@ spring:
     properties:
       "[mail.smtp.auth]": ${SMTP_AUTH:true}
       "[mail.smtp.starttls.enable]": ${SMTP_STARTTLS:true}
+  # Secrets come only from the environment (T08): no defaults here. The dev profile points at the local
+  # docker-compose database; production refuses to start without real values (ProductionSecretsCheck).
   datasource:
-    url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/ekipa}
-    username: ${DATABASE_USERNAME:ekipa}
-    password: ${DATABASE_PASSWORD:ekipa}
+    url: ${DATABASE_URL:}
+    username: ${DATABASE_USERNAME:}
+    password: ${DATABASE_PASSWORD:}
   flyway:
     enabled: true
   jackson:
@@ -25,6 +27,13 @@ spring:
       fail-on-unknown-properties: true
 server:
   port: ${PORT:8080}
+  # Behind a TLS-terminating reverse proxy: trust X-Forwarded-For/-Proto only from the proxies matched by
+  # server.tomcat.remoteip.internal-proxies (private and loopback addresses by default), so the rate limits see
+  # the real client address and HSTS is sent on https requests. See docs/runbooks/deploy.md.
+  forward-headers-strategy: ${SERVER_FORWARD_HEADERS_STRATEGY:native}
+  error:
+    include-stacktrace: never
+    include-message: never
 # Monitoring (T07): see docs/runbooks/monitoring-and-logs.md.
 management:
   endpoints:
@@ -57,6 +66,34 @@ logging:
     format:
       console: logstash
 app:
+  # Cross-origin browser access (T08). The phone app and the admin site (it calls the API from its own server)
+  # need none, so the default is no origin at all. Comma-separated https origins, e.g. https://admin.example.org.
+  cors:
+    allowed-origins: ${APP_CORS_ALLOWED_ORIGINS:}
+  # Sign-in and one-time-code limits (T08, PROPOSED values): max requests per window, counted per client address,
+  # email or phone in PostgreSQL. Answered with 429 TOO_MANY_ATTEMPTS and Retry-After. See docs/security-review.md.
+  rate-limit:
+    login-per-ip:
+      max: 30
+      window: PT15M
+    login-per-account:
+      max: 10
+      window: PT15M
+    otp-start-per-ip:
+      max: 10
+      window: PT1H
+    otp-start-per-phone:
+      max: 5
+      window: PT1H
+    otp-verify-per-ip:
+      max: 30
+      window: PT15M
+    otp-verify-per-phone:
+      max: 10
+      window: PT1H
+    account-recovery-per-ip:
+      max: 30
+      window: PT15M
   monitoring:
     # Optional token a Prometheus scraper sends as "Authorization: Bearer <token>" to read /actuator/prometheus and
     # /actuator/metrics. At least 32 characters; unset means only signed-in staff can read the metrics.

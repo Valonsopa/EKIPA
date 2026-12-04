@@ -1,5 +1,7 @@
+# Production (the default profile). Every value comes from the environment; ProductionSecretsCheck refuses to start
+# when one of these is missing or still a default (see infra/.env.example and docs/runbooks/deploy.md).
 spring:
   datasource:
-    url: ${DATABASE_URL}
-    username: ${DATABASE_USERNAME}
-    password: ${DATABASE_PASSWORD}
+    url: ${DATABASE_URL:}
+    username: ${DATABASE_USERNAME:}
+    password: ${DATABASE_PASSWORD:}

@@ -9,6 +9,7 @@ export type ApiErrorCode =
   | "SMS_NOT_CONFIGURED"
   | "SMS_RATE_LIMITED"
   | "PHONE_CODE_INVALID"
+  | "TOO_MANY_ATTEMPTS"
   | "TEAM_MATCH_TIME_CONFLICT"
   | "TEAM_ROSTER_LOCKED"
   | "TEAM_MEMBERSHIP_EXISTS"
@@ -68,6 +69,7 @@ export const MESSAGE_KEYS: Record<ApiErrorCode, keyof Copy> = {
   SMS_NOT_CONFIGURED: "smsUnavailable",
   SMS_RATE_LIMITED: "smsRateLimited",
   PHONE_CODE_INVALID: "phoneCodeInvalid",
+  TOO_MANY_ATTEMPTS: "errorTooManyAttempts",
   TEAM_MATCH_TIME_CONFLICT: "errorTeamMatchTimeConflict",
   TEAM_ROSTER_LOCKED: "errorTeamRosterLocked",
   TEAM_MEMBERSHIP_EXISTS: "errorTeamMembershipExists",

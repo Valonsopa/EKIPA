@@ -20,7 +20,8 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * One-time SMS codes for phone sign-in. Only a hash of each code is stored.
  * Limits (PROPOSED): a code expires after 10 minutes, allows 5 guesses, and a new code
- * can be requested for the same phone once a minute.
+ * can be requested for the same phone once a minute. On top of that, AuthController caps codes and guesses per
+ * phone and per client address over longer windows (AuthRateLimiter, app.rate-limit.otp-*).
  */
 @Service
 public class PhoneOtpService {

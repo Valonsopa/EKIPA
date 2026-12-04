@@ -13,6 +13,12 @@ app:
     # Development only: without APP_CHECKIN_TOKEN_SECRET a random per-process secret is used.
     allow-ephemeral-secret: true
 spring:
+  # The local database from infra/docker-compose.yml. Production never uses these values: it refuses to start
+  # with them (ProductionSecretsCheck).
+  datasource:
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/ekipa}
+    username: ${DATABASE_USERNAME:ekipa}
+    password: ${DATABASE_PASSWORD:ekipa}
   flyway:
     locations: classpath:db/migration,classpath:db/dev-seed
 logging:

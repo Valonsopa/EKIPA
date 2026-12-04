@@ -1,0 +1,7 @@
+# Only pom.xml and src/main are needed to build the image (see Dockerfile).
+target/
+src/test/
+.idea/
+*.iml
+.env
+.env.*

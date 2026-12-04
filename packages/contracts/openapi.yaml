@@ -103,6 +103,8 @@ paths:
                     description: Present only with the development/test mock email adapter.
         "409":
           description: Email or username already in use
+        "429":
+          $ref: "#/components/responses/TooManyAttempts"
         "503":
           description: Email delivery provider is not configured
           content:
@@ -132,7 +134,13 @@ paths:
         "202":
           description: A challenge was accepted and sent. The code expires after 10 minutes and allows 5 attempts.
         "429":
-          description: A code was already sent to this phone less than one minute ago
+          description: >-
+            SMS_RATE_LIMITED: a code was already sent to this phone less than one minute ago.
+            TOO_MANY_ATTEMPTS: too many codes for this phone or from this client address in the current window
+            (see the TooManyAttempts response).
+          headers:
+            Retry-After:
+              $ref: "#/components/headers/RetryAfter"
           content:
             application/problem+json:
               schema:
@@ -141,7 +149,7 @@ paths:
                   - type: object
                     properties:
                       code:
-                        enum: [SMS_RATE_LIMITED]
+                        enum: [SMS_RATE_LIMITED, TOO_MANY_ATTEMPTS]
         "503":
           description: SMS provider is not configured (the default)
           content:
@@ -192,6 +200,8 @@ paths:
                     properties:
                       code:
                         enum: [PHONE_CODE_INVALID]
+        "429":
+          $ref: "#/components/responses/TooManyAttempts"
   /v1/auth/verify-email:
     post:
       summary: Verify an email with its one-time code
@@ -214,6 +224,8 @@ paths:
           description: Email verified
         "400":
           description: Invalid, expired, or locked verification code
+        "429":
+          $ref: "#/components/responses/TooManyAttempts"
   /v1/auth/forgot-password:
     post:
       summary: Request a password reset email without disclosing account existence
@@ -242,6 +254,8 @@ paths:
                   debugVerificationCode:
                     type: string
                     description: Present only with the development/test mock email adapter.
+        "429":
+          $ref: "#/components/responses/TooManyAttempts"
         "503":
           description: Email delivery provider is not configured
           content:
@@ -279,6 +293,8 @@ paths:
           description: Password changed and all existing sessions revoked
         "400":
           description: Invalid, expired, or locked reset code
+        "429":
+          $ref: "#/components/responses/TooManyAttempts"
   /v1/auth/login:
     post:
       summary: Create a device session for a verified user
@@ -307,6 +323,8 @@ paths:
           description: Invalid credentials
         "403":
           description: Email verification required
+        "429":
+          $ref: "#/components/responses/TooManyAttempts"
   /v1/auth/refresh:
     post:
       summary: Rotate a refresh token and its access token
@@ -3973,6 +3991,29 @@ paths:
         "403":
           description: Signed in without the MODERATOR or SUPER_ADMIN role
 components:
+  headers:
+    RetryAfter:
+      description: Seconds until the current rate-limit window ends and the request may be tried again
+      schema:
+        type: integer
+        minimum: 1
+  responses:
+    TooManyAttempts:
+      description: >-
+        Too many sign-in, account or one-time-code requests from this client address, for this account or for this
+        phone in the current window (T08). Limits are configured with app.rate-limit.* (see docs/security-review.md).
+      headers:
+        Retry-After:
+          $ref: "#/components/headers/RetryAfter"
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/ErrorProblem"
+              - type: object
+                properties:
+                  code:
+                    enum: [TOO_MANY_ATTEMPTS]
   parameters:
     AdminItemId:
       in: path
@@ -4386,6 +4427,7 @@ components:
             - SMS_NOT_CONFIGURED
             - SMS_RATE_LIMITED
             - PHONE_CODE_INVALID
+            - TOO_MANY_ATTEMPTS
             - TEAM_MATCH_TIME_CONFLICT
             - TEAM_ROSTER_LOCKED
             - TEAM_MEMBERSHIP_EXISTS

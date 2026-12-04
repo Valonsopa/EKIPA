@@ -6,6 +6,8 @@ public enum ErrorCode {
     SMS_NOT_CONFIGURED,
     SMS_RATE_LIMITED,
     PHONE_CODE_INVALID,
+    /** Too many sign-in or code attempts from this address or for this account; wait for Retry-After seconds. */
+    TOO_MANY_ATTEMPTS,
     /** A team already has a confirmed match during this time. */
     TEAM_MATCH_TIME_CONFLICT,
     /** The player is on the locked roster of an upcoming or running team match. */

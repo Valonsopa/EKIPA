@@ -15,6 +15,15 @@ coverage/
 .idea/
 .vscode/
 *.iml
+
+# App signing material stays on EAS (credentialsSource "remote"); never commit it
+credentials.json
+*.jks
+*.keystore
+*.p8
+*.p12
+*.mobileprovision
+
 *.log
 
 relay.log

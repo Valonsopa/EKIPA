@@ -8,3 +8,13 @@ spring:
 app:
   check-in:
     allow-ephemeral-secret: true
+  # Every MockMvc request comes from 127.0.0.1 and the suites sign many users in, so the test profile raises the
+  # limits. The production values are tested in app.ekipa.api.security.ProductionSecurityTest (prod profile).
+  rate-limit:
+    login-per-ip: {max: 1000000, window: PT1M}
+    login-per-account: {max: 1000000, window: PT1M}
+    otp-start-per-ip: {max: 1000000, window: PT1M}
+    otp-start-per-phone: {max: 1000000, window: PT1M}
+    otp-verify-per-ip: {max: 1000000, window: PT1M}
+    otp-verify-per-phone: {max: 1000000, window: PT1M}
+    account-recovery-per-ip: {max: 1000000, window: PT1M}

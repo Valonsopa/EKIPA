@@ -1,0 +1,10 @@
+# HTTPS in front of the EKIPA API (infra/docker-compose.prod.yml). Caddy obtains and renews the certificate for
+# API_DOMAIN by itself; the domain's DNS record must point at this server before the first start.
+{$API_DOMAIN} {
+	encode zstd gzip
+	# Caddy sets X-Forwarded-For and X-Forwarded-Proto; the API trusts them only from private addresses such as
+	# this Docker network (server.forward-headers-strategy=native), so its rate limits see the real client address.
+	reverse_proxy api:8080
+	# The API already sends its own security headers (CSP, HSTS on https, nosniff, ...); hide the proxy name.
+	header -Server
+}

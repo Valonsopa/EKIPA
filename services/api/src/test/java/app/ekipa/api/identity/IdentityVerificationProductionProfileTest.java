@@ -33,7 +33,8 @@ import org.springframework.test.web.servlet.MockMvc;
 @TestPropertySource(properties = {
         "DATABASE_URL=jdbc:h2:mem:ekipa-prod-identity;MODE=PostgreSQL;DB_CLOSE_DELAY=-1",
         "DATABASE_USERNAME=sa",
-        "DATABASE_PASSWORD="
+        // The prod profile refuses to start without a real database password (ProductionSecretsCheck, T08).
+        "DATABASE_PASSWORD=prod-profile-test-database-password"
 })
 class IdentityVerificationProductionProfileTest {
     @Autowired private MockMvc mockMvc;

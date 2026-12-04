@@ -1,0 +1,57 @@
+# EKIPA production stack for any Docker host (T08): the API and a Caddy reverse proxy that terminates HTTPS.
+# The database is managed PostgreSQL 16 from your provider (DATABASE_URL); it is not part of this file.
+#
+#   cp infra/.env.example infra/.env     # then replace every CHANGE_ME (never commit infra/.env)
+#   docker compose -f infra/docker-compose.prod.yml --env-file infra/.env up -d --build
+#
+# Flyway migrates the database when the API starts. See docs/runbooks/deploy.md (and rollback.md, backup-restore.md,
+# rotate-secrets.md). Nothing secret lives here: every value comes from infra/.env.
+name: ekipa
+
+services:
+  api:
+    image: ${EKIPA_API_IMAGE:-ekipa-api:latest}
+    build:
+      context: ../services/api
+    env_file: .env
+    restart: unless-stopped
+    # Only Caddy talks to the API; the port is not published on the host.
+    expose:
+      - "8080"
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080/actuator/health > /dev/null || exit 1"]
+      interval: 15s
+      timeout: 5s
+      start_period: 90s
+      retries: 4
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      API_DOMAIN: ${API_DOMAIN:?Set API_DOMAIN in infra/.env}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  caddy-data:
+  caddy-config:

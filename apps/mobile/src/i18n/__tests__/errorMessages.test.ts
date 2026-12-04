@@ -25,6 +25,7 @@ describe("server error codes", () => {
       SMS_NOT_CONFIGURED: "smsUnavailable",
       SMS_RATE_LIMITED: "smsRateLimited",
       PHONE_CODE_INVALID: "phoneCodeInvalid",
+      TOO_MANY_ATTEMPTS: "errorTooManyAttempts",
       TEAM_MATCH_TIME_CONFLICT: "errorTeamMatchTimeConflict",
       TEAM_ROSTER_LOCKED: "errorTeamRosterLocked",
       TEAM_MEMBERSHIP_EXISTS: "errorTeamMembershipExists",

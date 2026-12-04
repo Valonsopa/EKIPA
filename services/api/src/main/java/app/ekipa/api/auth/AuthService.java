@@ -454,7 +454,8 @@ public class AuthService {
         return String.format(Locale.ROOT, "%06d", RANDOM.nextInt(1_000_000));
     }
 
-    private static String normalizeEmail(String email) {
+    /** The form an email address is stored and looked up in (also the key of the per-account sign-in limit). */
+    static String normalizeEmail(String email) {
         return email.trim().toLowerCase(Locale.ROOT);
     }
 

@@ -11,6 +11,8 @@ const steps = [
   { name: "Type check (mobile and admin)", command: "npm run typecheck" },
   { name: "Phone app tests (Jest)", command: "npm test --workspace @ekipa/mobile" },
   { name: "Admin site tests (Jest)", command: "npm test --workspace @ekipa/admin" },
+  // The phone app must still bundle for Android (T08): the same step EAS Build runs before signing.
+  { name: "Phone app Android export (Expo)", command: "npm run export:android --workspace @ekipa/mobile" },
   { name: "Server tests (Maven verify)", command: "mvn -B -f services/api/pom.xml verify" },
 ];
 
