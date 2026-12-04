@@ -2,6 +2,7 @@
 
 import { ResourceConsole } from "@/components/resource-console";
 import { formatTime } from "@/components/admin-shell";
+import { fill, StatusBadge, type Tone } from "@/components/ui";
 import {
   isUserDetail,
   isUserSummary,
@@ -13,7 +14,12 @@ import {
   type UserSummary,
 } from "@/lib/operations";
 
-/** Users: find, view, suspend and restore (T07). */
+/** What a staff member types to confirm a suspension: the username, or the id of an account without one. */
+const confirmName = (detail: UserDetail) => (detail.user.username ? `@${detail.user.username}` : detail.user.id);
+
+const STATUS_TONE: Record<UserStatus, Tone> = { ACTIVE: "success", MUTED: "warning", SUSPENDED: "error", DELETED: "neutral" };
+
+/** Users: find, view, suspend and restore (T07), and a shortcut to grant a team licence. */
 export default function UsersPage() {
   return (
     <ResourceConsole<UserSummary, UserDetail>
@@ -23,7 +29,7 @@ export default function UsersPage() {
           values.length === 0 ? text.none : values.map((role) => t.roleNames[role]).join(", ");
         return {
           nav: "users",
-          heading: { eyebrow: t.eyebrow, title: t.title, description: t.description },
+          heading: { title: t.title, description: t.description },
           listUrl: "/api/admin/users",
           searchPlaceholder: t.searchPlaceholder,
           statuses: USER_STATUSES,
@@ -38,21 +44,22 @@ export default function UsersPage() {
           isSummary: isUserSummary,
           isDetail: isUserDetail,
           summaryId: (user) => user.id,
+          summaryName: (user) => (user.username ? `@${user.username}` : user.id),
           columns: [
-            { label: t.username, value: (user) => user.username ?? text.none },
+            { label: t.username, value: (user) => (user.username ? `@${user.username}` : text.none) },
             { label: t.displayName, value: (user) => user.displayName ?? text.none },
-            { label: t.status, value: (user) => t.statuses[user.status] },
+            { label: t.status, value: (user) => <StatusBadge tone={STATUS_TONE[user.status]}>{t.statuses[user.status]}</StatusBadge> },
             { label: t.roles, value: (user) => roles(user.roles) },
-            { label: t.openReports, value: (user) => user.openReports },
-            { label: t.joined, value: (user) => formatTime(user.createdAt, locale) },
+            { label: t.openReports, value: (user) => user.openReports, numeric: true },
+            { label: t.joined, value: (user) => <span className="ek-mono">{formatTime(user.createdAt, locale)}</span> },
           ],
-          detailTitle: (detail) => detail.user.username ?? detail.user.id,
+          detailTitle: (detail) => (detail.user.username ? `@${detail.user.username}` : detail.user.id),
           detailId: (detail) => detail.user.id,
           facts: (detail) => [
             [text.idLabel, <code key="id">{detail.user.id}</code>],
             [t.displayName, detail.user.displayName ?? text.none],
             [t.email, detail.user.email ?? t.emailHidden],
-            [t.status, t.statuses[detail.user.status]],
+            [t.status, <StatusBadge key="status" tone={STATUS_TONE[detail.user.status]}>{t.statuses[detail.user.status]}</StatusBadge>],
             [t.roles, roles(detail.user.roles)],
             [t.suspendedUntil, formatTime(detail.user.suspendedUntil, locale)],
             [t.mutedUntil, formatTime(detail.user.mutedUntil, locale)],
@@ -67,6 +74,9 @@ export default function UsersPage() {
             [t.deletionScheduledFor, formatTime(detail.deletionScheduledFor, locale)],
             [t.deletedAt, formatTime(detail.user.deletedAt, locale)],
           ],
+          links: (detail) => (detail.user.status === "DELETED" ? null : (
+            <a className="ek-button" href={`/?user=${encodeURIComponent(detail.user.id)}`}>{t.grantLicense}</a>
+          )),
           history: (detail) => detail.history,
           actions: [
             {
@@ -77,6 +87,13 @@ export default function UsersPage() {
               withDuration: true,
               available: (detail) => detail.user.status === "ACTIVE" || detail.user.status === "MUTED",
               done: t.suspended,
+              destructive: {
+                title: (detail) => fill(t.suspendConfirmTitle, { name: confirmName(detail) }),
+                consequence: t.suspendConsequence,
+                confirm: t.suspendConfirm,
+                name: confirmName,
+                undoable: true,
+              },
             },
             {
               key: "restore",

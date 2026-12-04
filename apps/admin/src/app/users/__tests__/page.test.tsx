@@ -2,6 +2,7 @@
  * @jest-environment jsdom
  */
 import { getAdminOperationsCopy } from "@ekipa/i18n";
+import { fill } from "@/components/ui";
 import { auditEntry, createHarness, type Harness, on, onPath } from "@/test-support/page-harness";
 import UsersPage from "../page";
 
@@ -79,7 +80,7 @@ describe("users page", () => {
       .toBe("/api/admin/users?q=rough&status=SUSPENDED&role=MODERATOR");
   });
 
-  it("opens a user and suspends them with a reason and a duration", async () => {
+  it("opens a user and suspends them only after the username is typed back", async () => {
     page.routes.unshift(on("POST", `/api/admin/users/${USER_ID}/suspend`, {
       status: 200,
       body: detail({ status: "SUSPENDED", suspendedUntil: "2026-12-06T10:00:00Z" },
@@ -93,29 +94,102 @@ describe("users page", () => {
     expect(page.text()).toContain("football, padel");
     expect(page.text()).toContain(sq.users.emailHidden);
     expect(page.text()).toContain(sq.noHistory);
+    expect(page.text()).toContain(sq.users.suspendConsequence);
     expect(page.hasButton(sq.users.restore)).toBe(false);
+    expect(page.dialog()).toBeNull();
 
-    // A reason that is too short never reaches the server.
+    await page.click(page.button(sq.users.suspend));
+    const dialog = page.dialog();
+    expect(dialog?.getAttribute("aria-modal")).toBe("true");
+    expect(dialog?.textContent).toContain(fill(sq.users.suspendConfirmTitle, { name: "@rough_player" }));
+    const confirm = page.button(sq.users.suspendConfirm);
+    expect(confirm.disabled).toBe(true);
+
+    // A reason that is too short never reaches the server, even with the name typed.
     await page.type(sq.durationHours, "72");
     await page.type(sq.reasonLabel, "no");
-    await page.submit(sq.users.suspend);
-    expect(page.text()).toContain(sq.reasonRequired);
+    await page.type(fill(sq.shell.confirmType, { name: "@rough_player" }), "@rough_playe");
+    expect(page.button(sq.users.suspendConfirm).disabled).toBe(true);
+    expect(page.text()).toContain(sq.shell.confirmHint);
+    await page.type(fill(sq.shell.confirmType, { name: "@rough_player" }), "@rough_player");
+    expect(page.button(sq.users.suspendConfirm).disabled).toBe(false);
+    await page.submit(sq.users.suspendConfirm);
+    expect(page.alerts()).toContain(sq.reasonRequired);
     expect(page.lastCall("POST", "/api/admin/users")).toBeUndefined();
 
     await page.type(sq.reasonLabel, "Threats in chat");
-    await page.submit(sq.users.suspend);
+    await page.submit(sq.users.suspendConfirm);
 
     expect(page.lastCall("POST", "/api/admin/users")).toEqual({
       url: `/api/admin/users/${USER_ID}/suspend`,
       method: "POST",
       body: { reason: "Threats in chat", durationHours: 72 },
     });
-    expect(page.text()).toContain(sq.users.suspended);
+    expect(page.dialog()).toBeNull();
+    expect(page.container.querySelector('[role="status"]')?.textContent).toContain(sq.users.suspended);
+    expect(page.container.querySelector('a[href="#audit-history"]')?.textContent).toBe(sq.shell.seeAudit);
     expect(page.text()).toContain(sq.auditAction.SUSPEND);
     expect(page.text()).toContain("Threats in chat");
     // Now suspended: the page offers restore instead of suspend.
     expect(page.hasButton(sq.users.suspend)).toBe(false);
     expect(page.hasButton(sq.users.restore)).toBe(true);
+  });
+
+  it("closes the confirmation with Escape or Go back and sends nothing", async () => {
+    await page.render(<UsersPage />);
+    await page.click(page.button(sq.open));
+    await page.click(page.button(sq.users.suspend));
+    const dialog = page.dialog();
+    if (!dialog) throw new Error("no dialog");
+    expect(document.activeElement?.tagName).toBe("INPUT");
+    await page.key(dialog, "Escape");
+    expect(page.dialog()).toBeNull();
+
+    await page.click(page.button(sq.users.suspend));
+    await page.click(page.button(sq.shell.goBack));
+    expect(page.dialog()).toBeNull();
+    expect(page.lastCall("POST", "/api/admin/users")).toBeUndefined();
+  });
+
+  it("links an open user to the team licence form", async () => {
+    await page.render(<UsersPage />);
+    await page.click(page.button(sq.open));
+    const link = Array.from(page.container.querySelectorAll("a")).find((node) => node.textContent === sq.users.grantLicense);
+    expect(link?.getAttribute("href")).toBe(`/?user=${USER_ID}`);
+  });
+
+  it("shows an empty state, and a filtered empty state that clears the filters", async () => {
+    page.routes.unshift(onPath("GET", "/api/admin/users", { status: 200, body: [] }));
+    await page.render(<UsersPage />);
+    expect(page.text()).toContain(sq.shell.emptyAllTitle);
+    expect(page.container.querySelector("table")).toBeNull();
+
+    await page.type(sq.search, "nobody");
+    await page.submit(sq.apply);
+    expect(page.text()).toContain(sq.shell.emptyTitle);
+    await page.click(page.button(sq.shell.clearFilters));
+    expect(page.lastCall("GET", "/api/admin/users")?.url).toBe("/api/admin/users");
+    expect((page.field(sq.search) as HTMLInputElement).value).toBe("");
+  });
+
+  it("shows a translated error with a retry when the list does not load, never the server text", async () => {
+    let attempts = 0;
+    page.routes.unshift(onPath("GET", "/api/admin/users", () => {
+      attempts += 1;
+      return attempts === 1
+        ? { status: 502, body: { status: 502, detail: "upstream connect error" } }
+        : { status: 200, body: [user()] };
+    }));
+    await page.render(<UsersPage />);
+
+    expect(page.text()).toContain(sq.shell.loadErrorTitle);
+    expect(page.alerts().join(" ")).toContain(sq.apiError);
+    expect(page.text()).not.toContain("upstream connect error");
+    expect(page.text()).not.toContain("502");
+
+    await page.click(page.button(sq.shell.tryAgain));
+    expect(page.text()).toContain("@rough_player");
+    expect(page.text()).not.toContain(sq.shell.loadErrorTitle);
   });
 
   it("restores a suspended user and reports a conflict in the person's language", async () => {
@@ -139,7 +213,7 @@ describe("users page", () => {
     expect(page.text()).toContain(sq.auditAction.USER_RESTORED);
 
     // Switch to English and hit a conflict (someone else restored them first).
-    await page.click(page.button("EN"));
+    await page.click(page.button("English"));
     page.routes.unshift(on("GET", `/api/admin/users/${USER_ID}`, { status: 200, body: detail({ status: "SUSPENDED", suspendedUntil: "2026-12-06T10:00:00Z" }) }));
     await page.click(page.button(en.open));
     await page.type(en.reasonLabel, "Lift the suspension as well");
@@ -151,11 +225,15 @@ describe("users page", () => {
     page.routes.unshift(on("POST", `/api/admin/users/${USER_ID}/suspend`, { status: 403, body: { status: 403 } }));
     await page.render(<UsersPage />);
     await page.click(page.button(sq.open));
+    await page.click(page.button(sq.users.suspend));
     await page.type(sq.durationHours, "24");
     await page.type(sq.reasonLabel, "Abusive behaviour");
-    await page.submit(sq.users.suspend);
+    await page.type(fill(sq.shell.confirmType, { name: "@rough_player" }), "@rough_player");
+    await page.submit(sq.users.suspendConfirm);
 
-    expect(page.text()).toContain(sq.actionForbidden);
+    // The refusal is shown inside the dialog, which stays open with what was typed.
+    expect(page.dialog()?.textContent).toContain(sq.actionForbidden);
+    expect((page.field(sq.reasonLabel) as HTMLTextAreaElement).value).toBe("Abusive behaviour");
   });
 
   it("asks a signed-out visitor to sign in and shows no data to an account without a staff role", async () => {

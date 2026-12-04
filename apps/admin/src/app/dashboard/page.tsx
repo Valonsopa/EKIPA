@@ -1,12 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { AdminFrame, formatTime, useAdminSession } from "@/components/admin-shell";
+import { AdminFrame, formatTime, messageOf, useAdminSession } from "@/components/admin-shell";
+import { ErrorState, StatusBadge, TableSkeleton } from "@/components/ui";
 import { type Dashboard, DASHBOARD_COUNTS, isDashboard } from "@/lib/operations";
 
 type Health = "UP" | "DOWN" | "UNREACHABLE" | null;
 
-/** The dashboard (T07): the API's health and the counts that need attention. */
+/** The dashboard (T07): the server's health and the counts that need attention. */
 export default function DashboardPage() {
   const session = useAdminSession();
   const { text, locale, load } = session;
@@ -35,9 +36,9 @@ export default function DashboardPage() {
       setDashboard(body);
       await loadHealth();
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : text.apiError);
+      setError(messageOf(caught, text));
     }
-  }, [load, loadHealth, text.apiError]);
+  }, [load, loadHealth, text]);
 
   useEffect(() => {
     void loadAll();
@@ -46,36 +47,45 @@ export default function DashboardPage() {
   const t = text.dashboard;
   const healthText = health === "UP" ? t.healthUp : health === "DOWN" ? t.healthDown
     : health === "UNREACHABLE" ? t.healthUnreachable : text.loading;
+  const healthTone = health === "UP" ? "success" : health === null ? "neutral" : "error";
   return (
     <AdminFrame
       session={session}
       current="dashboard"
-      heading={{ eyebrow: t.eyebrow, title: t.title, description: t.description }}
+      title={t.title}
+      description={t.description}
+      primaryAction={<a className="ek-button ek-button--primary" href="/moderation">{t.openModeration}</a>}
       onSignedIn={() => void loadAll()}
     >
-      <div className="admin-filters">
-        <button type="button" className="text-button" onClick={() => void loadAll()}>{text.refresh}</button>
-      </div>
-      {error ? <p className="error-message page-message" role="alert">{error}</p> : null}
-
-      <section className={`panel health-panel health-${(health ?? "loading").toLowerCase()}`} aria-label={t.health}>
-        <span className="stat-label">{t.health}</span>
-        <strong data-testid="health-status">{healthText}</strong>
-        <small className="muted">{t.healthHelp}</small>
+      <section className="ek-health" aria-label={t.health}>
+        <span className="ek-muted">{t.health}</span>
+        <span data-testid="health-status" className={`health-${(health ?? "loading").toLowerCase()}`}>
+          <StatusBadge tone={healthTone}>{healthText}</StatusBadge>
+        </span>
+        <span className="ek-help">{t.healthHelp}</span>
+        <button type="button" className="ek-button ek-button--tertiary" onClick={() => void loadAll()}>{text.refresh}</button>
       </section>
 
+      {error ? (
+        <ErrorState title={text.shell.loadErrorTitle} body={error} retryLabel={text.shell.tryAgain}
+          onRetry={() => void loadAll()} />
+      ) : null}
+
+      {!error && !dashboard ? <TableSkeleton label={text.loading} /> : null}
+
       {dashboard ? (
-        <>
-          <section className="dashboard-grid" aria-label={t.title}>
+        <section aria-labelledby="counts-title" className="ek-stack-sm">
+          <h2 id="counts-title" className="ek-section-title">{t.countsTitle}</h2>
+          <ul className="ek-kpis">
             {DASHBOARD_COUNTS.map((key) => (
-              <div key={key} className="stat-card">
-                <span className="stat-label">{t.counts[key]}</span>
-                <strong>{dashboard[key]}</strong>
-              </div>
+              <li key={key} className="ek-kpi">
+                <span className="ek-kpi-label">{t.counts[key]}</span>
+                <span className="ek-kpi-value">{dashboard[key]}</span>
+              </li>
             ))}
-          </section>
-          <p className="report-meta page-message">{t.generatedAt}: {formatTime(dashboard.generatedAt, locale)}</p>
-        </>
+          </ul>
+          <p className="ek-help">{t.generatedAt}: <span className="ek-mono">{formatTime(dashboard.generatedAt, locale)}</span></p>
+        </section>
       ) : null}
     </AdminFrame>
   );

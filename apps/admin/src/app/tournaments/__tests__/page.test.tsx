@@ -2,6 +2,7 @@
  * @jest-environment jsdom
  */
 import { getAdminOperationsCopy } from "@ekipa/i18n";
+import { fill } from "@/components/ui";
 import { auditEntry, createHarness, type Harness, on, onPath } from "@/test-support/page-harness";
 import TournamentsPage from "../page";
 
@@ -67,8 +68,10 @@ describe("tournaments page", () => {
     expect(page.text()).toContain("5/12");
     expect(page.text()).toContain("FC Drita");
 
+    await page.click(page.button(sq.tournaments.cancel));
     await page.type(sq.reasonLabel, "Organiser fraud");
-    await page.submit(sq.tournaments.cancel);
+    await page.type(fill(sq.shell.confirmType, { name: "Winter Cup" }), "Winter Cup");
+    await page.submit(sq.tournaments.cancelConfirm);
     expect(page.lastCall("POST", "/api/admin/tournaments")?.body).toEqual({ reason: "Organiser fraud" });
     expect(page.text()).toContain(sq.tournaments.cancelled);
     expect(page.text()).toContain(sq.tournaments.statuses.CANCELLED);

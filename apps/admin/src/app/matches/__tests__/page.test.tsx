@@ -2,6 +2,7 @@
  * @jest-environment jsdom
  */
 import { getAdminOperationsCopy } from "@ekipa/i18n";
+import { fill } from "@/components/ui";
 import { auditEntry, createHarness, type Harness, on, onPath } from "@/test-support/page-harness";
 import MatchesPage from "../page";
 
@@ -81,8 +82,12 @@ describe("matches page", () => {
     expect(page.text()).toContain("player_arta");
     expect(page.text()).toContain("Bring a dark shirt");
 
+    await page.click(page.button(sq.matches.cancel));
+    expect(page.dialog()?.textContent).toContain(fill(sq.matches.cancelConfirmTitle, { name: "Friday five-a-side" }));
+    expect(page.dialog()?.textContent).toContain(sq.shell.cannotUndo);
     await page.type(sq.reasonLabel, "Venue closed by the city");
-    await page.submit(sq.matches.cancel);
+    await page.type(fill(sq.shell.confirmType, { name: "Friday five-a-side" }), "Friday five-a-side");
+    await page.submit(sq.matches.cancelConfirm);
 
     expect(page.lastCall("POST", "/api/admin/matches")).toEqual({
       url: `/api/admin/matches/${MATCH_ID}/cancel`,

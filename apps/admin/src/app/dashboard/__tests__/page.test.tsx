@@ -74,7 +74,7 @@ describe("dashboard page", () => {
     );
     await page.render(<DashboardPage />);
     expect(page.text()).toContain(sq.signInTitle);
-    await page.click(page.button("EN"));
+    await page.click(page.button("English"));
     await page.type(en.email, "admin@example.test");
     await page.type(en.password, "a-password");
     await page.submit(en.signIn);
