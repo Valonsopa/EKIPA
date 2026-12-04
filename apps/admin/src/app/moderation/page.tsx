@@ -1,10 +1,15 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useState } from "react";
-import { getAdminModerationCopy, getAdminOperationsCopy, type AdminModerationCopy, type Locale } from "@ekipa/i18n";
+import { type AdminModerationCopy, getAdminModerationCopy } from "@ekipa/i18n";
+import { AdminFrame, AdminRequestError, formatTime, useAdminSession } from "@/components/admin-shell";
+import {
+  Banner, ConfirmDialog, EmptyState, ErrorState, Field, fill, StatusBadge, TableSkeleton, type Tone,
+} from "@/components/ui";
 import {
   type Appeal,
   type AppealOutcome,
+  type AppealStatus,
   type Decision,
   DECISIONS,
   DURATION_MAX_HOURS,
@@ -19,23 +24,18 @@ import {
 
 type Tab = "reports" | "appeals";
 type Filter = "ACTIVE" | ReportStatus;
-type Access = "loading" | "signedOut" | "denied" | "ready";
+type ListState = "loading" | "ready" | "error";
 
-const LOCALES: Locale[] = ["sq", "mk", "en"];
 const FILTERS: Filter[] = ["ACTIVE", "OPEN", "UNDER_REVIEW", "ACTIONED", "DISMISSED"];
+const REPORT_TONE: Record<ReportStatus, Tone> = { OPEN: "warning", UNDER_REVIEW: "info", ACTIONED: "success", DISMISSED: "neutral" };
+const APPEAL_TONE: Record<AppealStatus, Tone> = { OPEN: "warning", UPHELD: "neutral", OVERTURNED: "success" };
 
-/** Turns a failed response into translated text, using the API's stable error code where there is one. */
-async function failureText(response: Response, text: AdminModerationCopy): Promise<string> {
-  let code: unknown;
-  try {
-    const body: unknown = await response.json();
-    code = body && typeof body === "object" && "code" in body ? body.code : undefined;
-  } catch {
-    code = undefined;
-  }
-  if (code === "REPORT_ALREADY_CLOSED") return text.alreadyClosed;
-  if (code === "APPEAL_ALREADY_DECIDED") return text.appealAlreadyDecided;
-  if (code === "APPEAL_REVIEWER_CONFLICT") return text.reviewerConflict;
+/** Translated text for a refused request, using the API's stable error code where there is one. */
+function moderationFailure(caught: unknown, text: AdminModerationCopy): string {
+  if (!(caught instanceof AdminRequestError)) return text.apiError;
+  if (caught.code === "REPORT_ALREADY_CLOSED") return text.alreadyClosed;
+  if (caught.code === "APPEAL_ALREADY_DECIDED") return text.appealAlreadyDecided;
+  if (caught.code === "APPEAL_REVIEWER_CONFLICT") return text.reviewerConflict;
   const byStatus: Record<number, string> = {
     400: text.invalidRequest,
     401: text.sessionExpired,
@@ -45,470 +45,422 @@ async function failureText(response: Response, text: AdminModerationCopy): Promi
     422: text.invalidRequest,
     429: text.rateLimited,
   };
-  return byStatus[response.status] ?? text.apiError;
+  return byStatus[caught.status] ?? text.apiError;
 }
 
-function formatTime(value: string | null, locale: Locale): string {
-  if (!value) return "—";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "—";
-  return new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" }).format(date);
-}
-
+/** The moderation queue (T06): reports with a reasoned decision, and appeals. Sanctions need a typed confirmation. */
 export default function ModerationPage() {
-  const [locale, setLocale] = useState<Locale>("sq");
+  const session = useAdminSession();
+  const { locale, load, send } = session;
   const text = getAdminModerationCopy(locale);
-  const [access, setAccess] = useState<Access>("loading");
+  const shell = session.text.shell;
+
   const [tab, setTab] = useState<Tab>("reports");
   const [filter, setFilter] = useState<Filter>("ACTIVE");
   const [reports, setReports] = useState<QueueReport[]>([]);
   const [appeals, setAppeals] = useState<Appeal[]>([]);
+  const [listState, setListState] = useState<ListState>("loading");
+  const [listError, setListError] = useState("");
   const [selected, setSelected] = useState<QueueReport | null>(null);
   const [action, setAction] = useState<Decision>("WARN");
   const [durationHours, setDurationHours] = useState("");
   const [reason, setReason] = useState("");
+  const [decisionError, setDecisionError] = useState<{ field: "reason" | "duration" | "form"; message: string } | null>(null);
+  const [confirming, setConfirming] = useState(false);
   const [appealReasons, setAppealReasons] = useState<Record<string, string>>({});
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [error, setError] = useState("");
+  const [appealErrors, setAppealErrors] = useState<Record<string, string>>({});
+  const [pageError, setPageError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
 
-  /** Handles the answers every list request can get: signed out, not a moderator, or an error. */
-  const readList = useCallback(async (url: string): Promise<unknown[] | null> => {
-    const response = await fetch(url, { cache: "no-store" });
-    if (response.status === 401) {
-      setAccess("signedOut");
+  const loadList = useCallback(async (url: string): Promise<unknown[] | null> => {
+    setListState((current) => (current === "ready" ? "ready" : "loading"));
+    try {
+      const body = await load(url);
+      if (body === null) return null;
+      if (!Array.isArray(body)) throw new AdminRequestError(text.apiError, 502, null);
+      setListState("ready");
+      return body;
+    } catch (caught) {
+      setListError(moderationFailure(caught, text));
+      setListState("error");
       return null;
     }
-    if (response.status === 403) {
-      setAccess("denied");
-      return null;
-    }
-    if (!response.ok) throw new Error(await failureText(response, text));
-    const body: unknown = await response.json();
-    if (!Array.isArray(body)) throw new Error(text.apiError);
-    setAccess("ready");
-    return body;
-  }, [text]);
+  }, [load, text]);
 
   const loadReports = useCallback(async () => {
-    setError("");
-    try {
-      const query = filter === "ACTIVE" ? "" : `?status=${filter}`;
-      const list = await readList(`/api/admin/moderation/reports${query}`);
-      if (list) setReports(list.filter(isQueueReport));
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : text.apiError);
-    }
-  }, [filter, readList, text.apiError]);
+    const query = filter === "ACTIVE" ? "" : `?status=${filter}`;
+    const list = await loadList(`/api/admin/moderation/reports${query}`);
+    if (list) setReports(list.filter(isQueueReport));
+  }, [filter, loadList]);
 
   const loadAppeals = useCallback(async () => {
-    setError("");
-    try {
-      const list = await readList("/api/admin/moderation/appeals");
-      if (list) setAppeals(list.filter(isAppeal));
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : text.apiError);
-    }
-  }, [readList, text.apiError]);
+    const list = await loadList("/api/admin/moderation/appeals");
+    if (list) setAppeals(list.filter(isAppeal));
+  }, [loadList]);
+
+  const reload = useCallback(() => (tab === "reports" ? loadReports() : loadAppeals()), [tab, loadReports, loadAppeals]);
 
   useEffect(() => {
-    if (tab === "reports") void loadReports();
-    else void loadAppeals();
-  }, [tab, loadReports, loadAppeals]);
+    void reload();
+  }, [reload]);
 
-  async function openReport(reportId: string) {
-    setError("");
-    setNotice("");
+  async function openReport(reportId: string, keepNotice = false) {
+    setPageError("");
+    if (!keepNotice) setNotice("");
     try {
-      const response = await fetch(`/api/admin/moderation/reports/${encodeURIComponent(reportId)}`, {
-        cache: "no-store",
-      });
-      if (!response.ok) throw new Error(await failureText(response, text));
-      const body: unknown = await response.json();
-      if (!isQueueReport(body)) throw new Error(text.apiError);
+      const body = await load(`/api/admin/moderation/reports/${encodeURIComponent(reportId)}`);
+      if (body === null) return;
+      if (!isQueueReport(body)) throw new AdminRequestError(text.apiError, 502, null);
       setSelected(body);
       setAction("WARN");
       setDurationHours("");
       setReason("");
+      setDecisionError(null);
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : text.apiError);
+      setPageError(moderationFailure(caught, text));
     }
   }
 
   async function startReview(report: QueueReport) {
     setBusy(true);
-    setError("");
+    setPageError("");
     setNotice("");
     try {
-      const response = await fetch(`/api/admin/moderation/reports/${encodeURIComponent(report.id)}/review`, {
-        method: "POST",
-      });
-      if (!response.ok) throw new Error(await failureText(response, text));
-      const body: unknown = await response.json();
+      const body = await send(`/api/admin/moderation/reports/${encodeURIComponent(report.id)}/review`);
       if (isQueueReport(body)) setSelected(body);
       setNotice(text.reviewStarted);
       await loadReports();
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : text.apiError);
+      setPageError(moderationFailure(caught, text));
     } finally {
       setBusy(false);
     }
   }
 
-  async function decide(event: FormEvent<HTMLFormElement>) {
+  /** Checks the decision form; a mute or suspension then asks for the typed confirmation. */
+  function submitDecision(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!selected) return;
-    setError("");
+    setDecisionError(null);
     setNotice("");
     const trimmed = reason.trim();
     if (trimmed.length < REASON_MIN || trimmed.length > REASON_MAX) {
-      setError(text.reasonRequired);
+      setDecisionError({ field: "reason", message: text.reasonRequired });
       return;
     }
+    if (!payload()) {
+      setDecisionError({ field: "duration", message: text.durationRequired });
+      return;
+    }
+    if (action === "MUTE" || action === "SUSPEND") setConfirming(true);
+    else void decide();
+  }
+
+  function payload() {
     const needsDuration = action === "MUTE" || action === "SUSPEND";
-    const payload = parseDecision({
-      action,
-      reason: trimmed,
-      durationHours: needsDuration ? durationHours : null,
-    });
-    if (!payload) {
-      setError(text.durationRequired);
-      return;
-    }
+    return parseDecision({ action, reason: reason.trim(), durationHours: needsDuration ? durationHours : null });
+  }
+
+  async function decide() {
+    const body = payload();
+    if (!selected || !body) return;
     setBusy(true);
     try {
-      const response = await fetch(`/api/admin/moderation/reports/${encodeURIComponent(selected.id)}/actions`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-      if (!response.ok) throw new Error(await failureText(response, text));
-      setNotice(text.decisionSaved);
-      await openReport(selected.id);
-      setNotice(text.decisionSaved);
+      await send(`/api/admin/moderation/reports/${encodeURIComponent(selected.id)}/actions`, body);
+      setConfirming(false);
+      await openReport(selected.id, true);
+      setNotice(fill(text.decisionSavedFor, { action: text.action[body.action], name: `@${selected.targetUsername}` }));
       await loadReports();
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : text.apiError);
+      setDecisionError({ field: "form", message: moderationFailure(caught, text) });
     } finally {
       setBusy(false);
     }
   }
 
   async function decideAppeal(appeal: Appeal, outcome: AppealOutcome) {
-    setError("");
     setNotice("");
+    setAppealErrors((current) => ({ ...current, [appeal.id]: "" }));
     const trimmed = (appealReasons[appeal.id] ?? "").trim();
     if (trimmed.length < REASON_MIN || trimmed.length > REASON_MAX) {
-      setError(text.reasonRequired);
+      setAppealErrors((current) => ({ ...current, [appeal.id]: text.reasonRequired }));
       return;
     }
     setBusy(true);
     try {
-      const response = await fetch(`/api/admin/moderation/appeals/${encodeURIComponent(appeal.id)}/decision`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ outcome, reason: trimmed }),
-      });
-      if (!response.ok) throw new Error(await failureText(response, text));
+      await send(`/api/admin/moderation/appeals/${encodeURIComponent(appeal.id)}/decision`, { outcome, reason: trimmed });
       setAppealReasons((current) => ({ ...current, [appeal.id]: "" }));
       await loadAppeals();
-      setNotice(text.appealDecided);
+      setNotice(fill(text.appealDecidedFor, { name: `@${appeal.appellantUsername}`, outcome: text.appealStatus[outcome] }));
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : text.apiError);
+      setAppealErrors((current) => ({ ...current, [appeal.id]: moderationFailure(caught, text) }));
     } finally {
       setBusy(false);
     }
   }
 
-  async function signIn(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setBusy(true);
-    setError("");
-    try {
-      const response = await fetch("/api/auth/login", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password }),
-      });
-      if (!response.ok) {
-        setError(response.status === 401 ? text.signInError : await failureText(response, text));
-        return;
-      }
-      setPassword("");
-      if (tab === "reports") await loadReports();
-      else await loadAppeals();
-    } catch {
-      setError(text.apiError);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function signOut() {
-    setBusy(true);
-    try {
-      await fetch("/api/auth/logout", { method: "POST" });
-    } catch {
-      // The local session is cleared either way.
-    } finally {
-      setAccess("signedOut");
-      setReports([]);
-      setAppeals([]);
-      setSelected(null);
-      setBusy(false);
-    }
+  function switchTab(next: Tab) {
+    setTab(next);
+    setSelected(null);
+    setNotice("");
+    setPageError("");
   }
 
   const decisionOpen = selected !== null && (selected.status === "OPEN" || selected.status === "UNDER_REVIEW");
   const needsDuration = action === "MUTE" || action === "SUSPEND";
+  const fieldError = (field: "reason" | "duration") => (decisionError?.field === field ? decisionError.message : undefined);
 
   return (
-    <main className="page-shell">
-      <header className="topbar">
-        <a className="brand" href="/" aria-label="EKIPA">
-          <span className="brand-mark">E</span>
-          <span>EKIPA<span className="brand-admin"> / ADMIN</span></span>
-        </a>
-        <div className="top-actions">
-          <a className="text-button" href="/dashboard">{getAdminOperationsCopy(locale).nav.dashboard}</a>
-          <a className="text-button" href="/">{text.licensesLink}</a>
-          <nav className="locale-switch" aria-label={text.language}>
-            {LOCALES.map((option) => (
-              <button
-                key={option}
-                type="button"
-                className={locale === option ? "locale active" : "locale"}
-                aria-pressed={locale === option}
-                onClick={() => setLocale(option)}
-              >
-                {option.toUpperCase()}
-              </button>
-            ))}
-          </nav>
-          {access === "ready" || access === "denied" ? (
-            <button type="button" className="text-button" onClick={() => void signOut()} disabled={busy}>
-              {text.signOut}
+    <AdminFrame session={session} current="moderation" title={text.title} description={text.description}
+      deniedText={text.accessDenied} onSignedIn={() => void reload()}>
+      <div className="ek-toolbar">
+        <div className="ek-segmented" role="group" aria-label={text.title}>
+          {(["reports", "appeals"] as Tab[]).map((option) => (
+            <button key={option} type="button" aria-pressed={tab === option} onClick={() => switchTab(option)}>
+              {option === "reports" ? text.tabReports : text.tabAppeals}
             </button>
-          ) : null}
+          ))}
         </div>
-      </header>
-
-      <section className="intro">
-        <p className="eyebrow"><span className="eyebrow-dot" />{text.eyebrow}</p>
-        <h1>{text.title}</h1>
-        <p className="intro-copy">{text.description}</p>
-      </section>
-
-      {access === "loading" ? <section className="panel loading-panel" role="status">{text.loading}</section> : null}
-
-      {access === "signedOut" ? (
-        <section className="panel login-panel">
-          <div className="panel-heading">
-            <div>
-              <h2>{text.signInTitle}</h2>
-              <p>{text.signInHelp}</p>
-            </div>
-          </div>
-          <form onSubmit={(event) => void signIn(event)} className="form-grid">
-            <label>
-              <span>{text.email}</span>
-              <input type="email" value={email} autoComplete="username" required
-                onChange={(event) => setEmail(event.target.value)} />
-            </label>
-            <label>
-              <span>{text.password}</span>
-              <input type="password" value={password} autoComplete="current-password" required
-                onChange={(event) => setPassword(event.target.value)} />
-            </label>
-            {error ? <p className="error-message" role="alert">{error}</p> : null}
-            <button className="primary-button" type="submit" disabled={busy}>{text.signIn}</button>
-          </form>
-        </section>
-      ) : null}
-
-      {access === "denied" ? (
-        <section className="panel denied-panel" role="alert">
-          <div className="denied-icon" aria-hidden="true">!</div>
-          <h2>{text.accessDenied}</h2>
-          <p>{text.securityNote}</p>
-        </section>
-      ) : null}
-
-      {access === "ready" ? (
-        <>
-          <nav className="moderation-tabs" aria-label={text.title}>
-            {(["reports", "appeals"] as Tab[]).map((option) => (
-              <button
-                key={option}
-                type="button"
-                className={tab === option ? "locale active" : "locale"}
-                aria-pressed={tab === option}
-                onClick={() => { setTab(option); setSelected(null); setNotice(""); }}
-              >
-                {option === "reports" ? text.tabReports : text.tabAppeals}
-              </button>
-            ))}
-            {tab === "reports" ? (
-              <label className="moderation-filter">
-                <span>{text.filterLabel}</span>
-                <select value={filter} onChange={(event) => setFilter(event.target.value as Filter)}>
-                  {FILTERS.map((option) => (
-                    <option key={option} value={option}>
-                      {option === "ACTIVE" ? text.filterActive : text.status[option]}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            ) : null}
-            <button type="button" className="text-button"
-              onClick={() => void (tab === "reports" ? loadReports() : loadAppeals())}>
-              {text.refresh}
-            </button>
-          </nav>
-
-          {error ? <p className="error-message page-message" role="alert">{error}</p> : null}
-          {notice ? <p className="success-message page-message" role="status">{notice}</p> : null}
-
-          {tab === "reports" ? (
-            <section className="moderation-grid">
-              <ul className="moderation-list" aria-label={text.tabReports}>
-                {reports.length === 0 ? <li className="empty-state">{text.emptyReports}</li> : null}
-                {reports.map((report) => (
-                  <li key={report.id} className={selected?.id === report.id ? "panel report-row selected" : "panel report-row"}>
-                    <div>
-                      <strong>{text.targetType[report.targetType]} · {report.targetUsername}</strong>
-                      <span className="report-meta">
-                        {text.reason[report.reasonCode]} · {text.status[report.status]} · {formatTime(report.createdAt, locale)}
-                      </span>
-                      <span className="report-meta">
-                        {text.openAgainstTarget.replace("{count}", String(report.openReportsAgainstTarget))}
-                      </span>
-                    </div>
-                    <button type="button" className="text-button" onClick={() => void openReport(report.id)}>
-                      {text.openReport}
-                    </button>
-                  </li>
+        {tab === "reports" ? (
+          <Field label={text.filterLabel}>
+            {(control) => (
+              <select {...control} className="ek-input" value={filter}
+                onChange={(event) => setFilter(event.target.value as Filter)}>
+                {FILTERS.map((option) => (
+                  <option key={option} value={option}>{option === "ACTIVE" ? text.filterActive : text.status[option]}</option>
                 ))}
-              </ul>
+              </select>
+            )}
+          </Field>
+        ) : null}
+        <button type="button" className="ek-button ek-button--tertiary" onClick={() => void reload()}>{text.refresh}</button>
+      </div>
 
-              {selected ? (
-                <article className="panel report-detail" aria-label={text.decisionTitle}>
-                  <header className="panel-heading">
-                    <div>
-                      <h2>{text.targetType[selected.targetType]} · {selected.targetUsername}</h2>
-                      <p>{text.status[selected.status]}</p>
-                    </div>
-                    <button type="button" className="text-button" onClick={() => setSelected(null)}>
-                      {text.closeReport}
-                    </button>
-                  </header>
-                  <dl className="report-facts">
-                    <dt>{text.reported}</dt><dd>{selected.targetUsername}</dd>
-                    <dt>{text.reportedBy}</dt><dd>{selected.reporterUsername}</dd>
-                    <dt>{text.reasonLabel}</dt><dd>{text.reason[selected.reasonCode]}</dd>
-                    <dt>{text.details}</dt><dd>{selected.details ?? text.noDetails}</dd>
-                    <dt>{text.createdAt}</dt><dd>{formatTime(selected.createdAt, locale)}</dd>
-                  </dl>
+      {pageError ? <Banner tone="error" onDismiss={() => setPageError("")} dismissLabel={shell.dismiss}>{pageError}</Banner> : null}
+      {notice ? (
+        <Banner tone="success" title={notice} onDismiss={() => setNotice("")} dismissLabel={shell.dismiss}
+          action={selected ? <a href="#audit-history">{shell.seeAudit}</a> : undefined} />
+      ) : null}
 
-                  {selected.status === "OPEN" ? (
-                    <button type="button" className="primary-button" disabled={busy}
-                      onClick={() => void startReview(selected)}>
-                      {text.startReview}
-                    </button>
+      {listState === "loading" ? <TableSkeleton label={text.loading} /> : null}
+      {listState === "error" ? (
+        <ErrorState title={text.loadErrorTitle} body={listError} retryLabel={text.tryAgain} onRetry={() => void reload()} />
+      ) : null}
+
+      {listState === "ready" && tab === "reports" ? (
+        <div className={selected ? "ek-split has-detail" : "ek-split"}>
+          <section aria-label={text.tabReports}>
+            {reports.length === 0 ? (
+              filter === "ACTIVE" ? <EmptyState title={text.emptyReportsTitle} body={text.emptyReports} /> : (
+                <EmptyState title={text.emptyFilteredTitle} body={text.emptyFilteredBody}
+                  action={<button type="button" className="ek-button" onClick={() => setFilter("ACTIVE")}>{text.showWaiting}</button>} />
+              )
+            ) : (
+              <div className="ek-table-wrap">
+                <table className="ek-table">
+                  <caption className="ek-visually-hidden">{text.tabReports}</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">{text.target}</th>
+                      <th scope="col">{text.reasonLabel}</th>
+                      <th scope="col">{text.statusLabel}</th>
+                      <th scope="col" className="is-numeric">{text.openReportsColumn}</th>
+                      <th scope="col">{text.createdAt}</th>
+                      <th scope="col" className="is-action"><span className="ek-visually-hidden">{shell.actions}</span></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {reports.map((report) => (
+                      <tr key={report.id} className={selected?.id === report.id ? "is-selected" : undefined}
+                        aria-current={selected?.id === report.id ? "true" : undefined}>
+                        <th scope="row">{text.targetType[report.targetType]} · @{report.targetUsername}</th>
+                        <td>{text.reason[report.reasonCode]}</td>
+                        <td><StatusBadge tone={REPORT_TONE[report.status]}>{text.status[report.status]}</StatusBadge></td>
+                        <td className="is-numeric">
+                          <span aria-hidden="true">{report.openReportsAgainstTarget}</span>
+                          <span className="ek-visually-hidden">
+                            {fill(text.openAgainstTarget, { count: report.openReportsAgainstTarget })}
+                          </span>
+                        </td>
+                        <td className="ek-mono">{formatTime(report.createdAt, locale)}</td>
+                        <td className="is-action">
+                          <button type="button" className="ek-button ek-button--tertiary"
+                            aria-label={fill(text.openNamed, { name: `@${report.targetUsername}` })}
+                            onClick={() => void openReport(report.id)}>
+                            {text.openReport}
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+
+          {selected ? (
+            <section className="ek-panel ek-stack" aria-labelledby="report-title">
+              <div className="ek-panel-header">
+                <div className="ek-stack-sm">
+                  <h2 id="report-title" className="ek-section-title">
+                    {text.targetType[selected.targetType]} · @{selected.targetUsername}
+                  </h2>
+                  <div><StatusBadge tone={REPORT_TONE[selected.status]}>{text.status[selected.status]}</StatusBadge></div>
+                </div>
+                <button type="button" className="ek-button ek-button--tertiary" onClick={() => setSelected(null)}>
+                  {text.closeReport}
+                </button>
+              </div>
+              <dl className="ek-facts">
+                <div className="ek-fact-row"><dt>{text.reported}</dt><dd>@{selected.targetUsername}</dd></div>
+                <div className="ek-fact-row"><dt>{text.reportedBy}</dt><dd>@{selected.reporterUsername}</dd></div>
+                <div className="ek-fact-row"><dt>{text.reasonLabel}</dt><dd>{text.reason[selected.reasonCode]}</dd></div>
+                <div className="ek-fact-row"><dt>{text.details}</dt><dd>{selected.details ?? text.noDetails}</dd></div>
+                <div className="ek-fact-row"><dt>{text.createdAt}</dt><dd className="ek-mono">{formatTime(selected.createdAt, locale)}</dd></div>
+                <div className="ek-fact-row">
+                  <dt>{text.openReportsColumn}</dt><dd className="ek-num">{selected.openReportsAgainstTarget}</dd>
+                </div>
+              </dl>
+
+              {selected.status === "OPEN" ? (
+                <div>
+                  <button type="button" className="ek-button" disabled={busy} onClick={() => void startReview(selected)}>
+                    {text.startReview}
+                  </button>
+                </div>
+              ) : null}
+
+              {decisionOpen ? (
+                <form className="ek-divider ek-stack" onSubmit={submitDecision} noValidate>
+                  <h3 className="ek-section-title">{text.decisionTitle}</h3>
+                  <Field label={text.actionLabel}>
+                    {(control) => (
+                      <select {...control} className="ek-input" value={action}
+                        onChange={(event) => setAction(event.target.value as Decision)}>
+                        {DECISIONS.map((option) => <option key={option} value={option}>{text.action[option]}</option>)}
+                      </select>
+                    )}
+                  </Field>
+                  {needsDuration ? (
+                    <Field label={text.durationHours} help={text.durationHelp} error={fieldError("duration")}>
+                      {(control) => (
+                        <input {...control} className="ek-input ek-num" type="number" min={1} max={DURATION_MAX_HOURS}
+                          value={durationHours} onChange={(event) => setDurationHours(event.target.value)} />
+                      )}
+                    </Field>
                   ) : null}
+                  <Field label={text.decisionReason} error={fieldError("reason")}>
+                    {(control) => (
+                      <textarea {...control} className="ek-input" value={reason} maxLength={REASON_MAX}
+                        onChange={(event) => setReason(event.target.value)} />
+                    )}
+                  </Field>
+                  {decisionError?.field === "form" && !confirming
+                    ? <p className="ek-field-error" role="alert">{decisionError.message}</p> : null}
+                  <div>
+                    <button className="ek-button ek-button--primary" type="submit" disabled={busy}>{text.submitDecision}</button>
+                  </div>
+                </form>
+              ) : null}
 
-                  {decisionOpen ? (
-                    <form className="form-grid" onSubmit={(event) => void decide(event)}>
-                      <h3>{text.decisionTitle}</h3>
-                      <label>
-                        <span>{text.actionLabel}</span>
-                        <select value={action} onChange={(event) => setAction(event.target.value as Decision)}>
-                          {DECISIONS.map((option) => (
-                            <option key={option} value={option}>{text.action[option]}</option>
-                          ))}
-                        </select>
-                      </label>
-                      {needsDuration ? (
-                        <label>
-                          <span>{text.durationHours}</span>
-                          <input type="number" min={1} max={DURATION_MAX_HOURS} value={durationHours}
-                            onChange={(event) => setDurationHours(event.target.value)} />
-                          <small>{text.durationHelp}</small>
-                        </label>
-                      ) : null}
-                      <label>
-                        <span>{text.decisionReason}</span>
-                        <textarea value={reason} maxLength={REASON_MAX}
-                          onChange={(event) => setReason(event.target.value)} />
-                      </label>
-                      <button className="primary-button" type="submit" disabled={busy}>{text.submitDecision}</button>
-                    </form>
-                  ) : null}
-
-                  <h3>{text.history}</h3>
-                  {selected.history.length === 0 ? <p className="report-meta">{text.noHistory}</p> : (
-                    <table className="history-table">
+              <div className="ek-divider ek-stack-sm" id="audit-history">
+                <h3 className="ek-section-title">{text.history}</h3>
+                {selected.history.length === 0 ? <p className="ek-muted">{text.noHistory}</p> : (
+                  <div className="ek-table-wrap">
+                    <table className="ek-table ek-table--compact">
+                      <caption className="ek-visually-hidden">{text.history}</caption>
                       <thead>
                         <tr>
-                          <th>{text.occurredAt}</th><th>{text.actor}</th><th>{text.actionLabel}</th>
-                          <th>{text.reasonLabel}</th><th>{text.endsAt}</th>
+                          <th scope="col">{text.occurredAt}</th><th scope="col">{text.actor}</th>
+                          <th scope="col">{text.actionLabel}</th><th scope="col">{text.reasonLabel}</th>
+                          <th scope="col">{text.endsAt}</th>
                         </tr>
                       </thead>
                       <tbody>
                         {selected.history.map((entry) => (
                           <tr key={entry.id}>
-                            <td>{formatTime(entry.occurredAt, locale)}</td>
-                            <td>{entry.actorUsername}</td>
+                            <td className="ek-mono">{formatTime(entry.occurredAt, locale)}</td>
+                            <td>@{entry.actorUsername}</td>
                             <td>{text.action[entry.action]}</td>
                             <td>{entry.reason}</td>
-                            <td>{formatTime(entry.sanctionEndsAt, locale)}</td>
+                            <td className="ek-mono">{formatTime(entry.sanctionEndsAt, locale)}</td>
                           </tr>
                         ))}
                       </tbody>
                     </table>
-                  )}
-                </article>
-              ) : null}
+                  </div>
+                )}
+              </div>
             </section>
-          ) : (
-            <ul className="moderation-list" aria-label={text.tabAppeals}>
-              {appeals.length === 0 ? <li className="empty-state">{text.emptyAppeals}</li> : null}
-              {appeals.map((appeal) => (
-                <li key={appeal.id} className="panel appeal-row">
-                  <p><strong>{text.appellant}:</strong> {appeal.appellantUsername}</p>
-                  <p>
-                    <strong>{text.originalDecision}:</strong> {text.action[appeal.action]} · {appeal.actionReason}
-                    {" "}({appeal.actionActorUsername}, {formatTime(appeal.sanctionEndsAt, locale)})
-                  </p>
-                  <p><strong>{text.appealMessage}:</strong> {appeal.message}</p>
-                  <p className="report-meta">{text.appealStatus[appeal.status]}</p>
+          ) : null}
+        </div>
+      ) : null}
+
+      {listState === "ready" && tab === "appeals" ? (
+        appeals.length === 0 ? <EmptyState title={text.emptyAppealsTitle} body={text.emptyAppeals} /> : (
+          <ul className="ek-cards" aria-label={text.tabAppeals}>
+            {appeals.map((appeal) => (
+              <li key={appeal.id}>
+                <article className="ek-panel ek-stack" aria-labelledby={`appeal-${appeal.id}`}>
+                  <div className="ek-panel-header">
+                    <h2 id={`appeal-${appeal.id}`} className="ek-section-title">
+                      {text.appellant}: @{appeal.appellantUsername}
+                    </h2>
+                    <StatusBadge tone={APPEAL_TONE[appeal.status]}>{text.appealStatus[appeal.status]}</StatusBadge>
+                  </div>
+                  <dl className="ek-facts">
+                    <div className="ek-fact-row">
+                      <dt>{text.originalDecision}</dt>
+                      <dd>
+                        {text.action[appeal.action]} · {appeal.actionReason} (@{appeal.actionActorUsername},{" "}
+                        <span className="ek-mono">{formatTime(appeal.sanctionEndsAt, locale)}</span>)
+                      </dd>
+                    </div>
+                    <div className="ek-fact-row"><dt>{text.appealMessage}</dt><dd>{appeal.message}</dd></div>
+                    <div className="ek-fact-row">
+                      <dt>{text.appealSent}</dt><dd className="ek-mono">{formatTime(appeal.createdAt, locale)}</dd>
+                    </div>
+                  </dl>
                   {appeal.status === "OPEN" ? (
-                    <div className="form-grid">
-                      <label>
-                        <span>{text.appealReason}</span>
-                        <textarea value={appealReasons[appeal.id] ?? ""} maxLength={REASON_MAX}
-                          onChange={(event) => {
-                            const value = event.target.value;
-                            setAppealReasons((current) => ({ ...current, [appeal.id]: value }));
-                          }} />
-                      </label>
-                      <div className="appeal-actions">
-                        <button type="button" className="primary-button" disabled={busy}
+                    <div className="ek-stack-sm">
+                      <Field label={text.appealReason} error={appealErrors[appeal.id] || undefined}>
+                        {(control) => (
+                          <textarea {...control} className="ek-input" maxLength={REASON_MAX}
+                            value={appealReasons[appeal.id] ?? ""}
+                            onChange={(event) => {
+                              const value = event.target.value;
+                              setAppealReasons((current) => ({ ...current, [appeal.id]: value }));
+                            }} />
+                        )}
+                      </Field>
+                      <div className="ek-button-row">
+                        <button type="button" className="ek-button" disabled={busy}
                           onClick={() => void decideAppeal(appeal, "UPHELD")}>{text.uphold}</button>
-                        <button type="button" className="primary-button" disabled={busy}
+                        <button type="button" className="ek-button" disabled={busy}
                           onClick={() => void decideAppeal(appeal, "OVERTURNED")}>{text.overturn}</button>
                       </div>
                     </div>
                   ) : null}
-                </li>
-              ))}
-            </ul>
-          )}
-          <p className="report-meta">{text.securityNote}</p>
-        </>
+                </article>
+              </li>
+            ))}
+          </ul>
+        )
       ) : null}
-    </main>
+
+      {confirming && selected ? (
+        <ConfirmDialog
+          title={fill(text.confirmSanctionTitle, { action: text.action[action], name: `@${selected.targetUsername}` })}
+          consequence={text.confirmSanctionBody}
+          confirmName={`@${selected.targetUsername}`}
+          confirmLabel={text.confirmDecision}
+          copy={shell}
+          busy={busy}
+          error={decisionError?.field === "form" ? decisionError.message : undefined}
+          onCancel={() => { setConfirming(false); setDecisionError(null); }}
+          onConfirm={() => void decide()}
+        />
+      ) : null}
+    </AdminFrame>
   );
 }

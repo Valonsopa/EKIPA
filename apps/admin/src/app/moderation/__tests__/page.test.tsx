@@ -1,21 +1,17 @@
 /**
  * @jest-environment jsdom
  */
-import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
-import { getAdminModerationCopy } from "@ekipa/i18n";
+import { getAdminModerationCopy, getAdminOperationsCopy } from "@ekipa/i18n";
+import { fill } from "@/components/ui";
+import { type Call, createHarness, type Harness, type Route } from "@/test-support/page-harness";
 import ModerationPage from "../page";
 
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-
 const sq = getAdminModerationCopy("sq");
+const ops = getAdminOperationsCopy("sq");
 const en = getAdminModerationCopy("en");
 const REPORT_ID = "6f1c2b9e-1d2a-4c3b-8e4f-5a6b7c8d9e0f";
 const APPEAL_ID = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
 
-type Call = { url: string; method: string; body: unknown };
-type Answer = { status: number; body?: unknown };
-type Route = (call: Call) => Answer | undefined;
 
 function report(overrides: Record<string, unknown> = {}) {
   return {
@@ -60,94 +56,31 @@ function appeal(overrides: Record<string, unknown> = {}) {
   };
 }
 
-let container: HTMLDivElement;
-let root: Root;
-let calls: Call[];
-let routes: Route[];
-
-/** A fake API behind the page's fetch calls: the first route that answers wins. */
-function installFetch() {
-  calls = [];
-  global.fetch = jest.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-    const call: Call = {
-      url: String(input),
-      method: init?.method ?? "GET",
-      body: typeof init?.body === "string" ? JSON.parse(init.body) : undefined,
-    };
-    calls.push(call);
-    const answer = routes.map((route) => route(call)).find((found) => found !== undefined)
-      ?? { status: 500, body: { status: 500 } };
-    return {
-      ok: answer.status >= 200 && answer.status < 300,
-      status: answer.status,
-      json: async () => answer.body,
-    } as Response;
-  }) as typeof fetch;
-}
-
-async function flush() {
-  for (let i = 0; i < 5; i++) {
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    });
-  }
-}
-
-async function render() {
-  await act(async () => {
-    root.render(<ModerationPage />);
-  });
-  await flush();
-}
-
-function button(label: string): HTMLButtonElement {
-  const found = Array.from(container.querySelectorAll("button")).filter((node) => node.textContent === label);
-  if (found.length === 0) throw new Error(`No button "${label}" in: ${container.textContent}`);
-  return found[0];
-}
-
-async function click(element: HTMLElement) {
-  await act(async () => {
-    element.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-  });
-  await flush();
-}
-
-async function type(element: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement, value: string) {
-  const prototype = element instanceof HTMLTextAreaElement
-    ? HTMLTextAreaElement.prototype
-    : element instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
-  await act(async () => {
-    Object.getOwnPropertyDescriptor(prototype, "value")?.set?.call(element, value);
-    element.dispatchEvent(new Event(element instanceof HTMLSelectElement ? "change" : "input", { bubbles: true }));
-  });
-}
-
-function field(label: string): HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement {
-  const labels = Array.from(container.querySelectorAll("label"));
-  const match = labels.find((node) => node.querySelector("span")?.textContent === label);
-  const control = match?.querySelector("input, textarea, select");
-  if (!control) throw new Error(`No field "${label}"`);
-  return control as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
-}
-
 const queue: Route = (call) =>
   call.method === "GET" && call.url.startsWith("/api/admin/moderation/reports") && !call.url.includes(REPORT_ID)
     ? { status: 200, body: [report()] }
     : undefined;
 
+let page: Harness;
+let calls: Call[];
+let routes: Route[];
+let container: HTMLDivElement;
+
 beforeEach(() => {
-  routes = [];
-  installFetch();
-  container = document.createElement("div");
-  document.body.appendChild(container);
-  root = createRoot(container);
+  page = createHarness();
+  calls = page.calls;
+  routes = page.routes;
+  container = page.container;
 });
 
 afterEach(async () => {
-  await act(async () => root.unmount());
-  container.remove();
+  await page.cleanup();
 });
+
+const render = () => page.render(<ModerationPage />);
+const button = (label: string) => page.button(label);
+const click = (element: HTMLElement) => page.click(element);
+const type = (label: string, value: string) => page.type(label, value);
 
 describe("moderation queue page", () => {
   it("shows the open reports from the queue with the target, the reason and the state", async () => {
@@ -156,13 +89,13 @@ describe("moderation queue page", () => {
 
     expect(calls[0]).toEqual({ url: "/api/admin/moderation/reports", method: "GET", body: undefined });
     expect(container.textContent).toContain(sq.title);
-    expect(container.textContent).toContain(`${sq.targetType.USER} · rough_player`);
+    expect(container.querySelector("tbody th[scope=row]")?.textContent).toBe(`${sq.targetType.USER} · @rough_player`);
     expect(container.textContent).toContain(sq.reason.HARASSMENT);
     expect(container.textContent).toContain(sq.status.OPEN);
-    expect(container.textContent).toContain(sq.openAgainstTarget.replace("{count}", "2"));
+    expect(container.querySelector("tbody td.is-numeric")?.textContent).toBe(`2${sq.openAgainstTarget.replace("{count}", "2")}`);
 
     // The language can be switched.
-    await click(button("EN"));
+    await click(button("English"));
     expect(container.textContent).toContain(en.title);
     expect(container.textContent).toContain(en.reason.HARASSMENT);
   });
@@ -173,10 +106,10 @@ describe("moderation queue page", () => {
     routes.push((call) => (signedIn ? queue(call) : { status: 401, body: { status: 401 } }));
     await render();
 
-    expect(container.textContent).toContain(sq.signInTitle);
-    await type(field(sq.email), "mod@example.test");
-    await type(field(sq.password), "Secure-test-password-2026");
-    await click(button(sq.signIn));
+    expect(container.textContent).toContain(ops.signInTitle);
+    await type(ops.email, "mod@example.test");
+    await type(ops.password, "Secure-test-password-2026");
+    await click(button(ops.signIn));
 
     expect(calls.find((call) => call.url === "/api/auth/login")?.body)
       .toEqual({ email: "mod@example.test", password: "Secure-test-password-2026" });
@@ -225,10 +158,18 @@ describe("moderation queue page", () => {
     expect(container.textContent).toContain(sq.reviewStarted);
     expect(container.textContent).toContain(sq.action.REVIEW_STARTED);
 
-    await type(field(sq.actionLabel), "SUSPEND");
-    await type(field(sq.durationHours), "72");
-    await type(field(sq.decisionReason), "  Threats in chat ");
+    await type(sq.actionLabel, "SUSPEND");
+    await type(sq.durationHours, "72");
+    await type(sq.decisionReason, "  Threats in chat ");
     await click(button(sq.submitDecision));
+
+    // A suspension is a ban: nothing is sent until the username is typed back.
+    expect(calls.some((call) => call.url.endsWith("/actions"))).toBe(false);
+    expect(page.dialog()?.textContent).toContain(
+      fill(sq.confirmSanctionTitle, { action: sq.action.SUSPEND, name: "@rough_player" }));
+    expect(button(sq.confirmDecision).disabled).toBe(true);
+    await type(fill(ops.shell.confirmType, { name: "@rough_player" }), "@rough_player");
+    await click(button(sq.confirmDecision));
 
     const decision = calls.find((call) => call.url.endsWith("/actions"));
     expect(decision).toEqual({
@@ -236,7 +177,8 @@ describe("moderation queue page", () => {
       method: "POST",
       body: { action: "SUSPEND", reason: "Threats in chat", durationHours: 72 },
     });
-    expect(container.textContent).toContain(sq.decisionSaved);
+    expect(page.dialog()).toBeNull();
+    expect(container.textContent).toContain(fill(sq.decisionSavedFor, { action: sq.action.SUSPEND, name: "@rough_player" }));
     // The audit history now shows the suspension, and a decided report has no decision form any more.
     expect(container.textContent).toContain(sq.action.SUSPEND);
     expect(container.textContent).toContain("mod_ana");
@@ -250,12 +192,12 @@ describe("moderation queue page", () => {
     await render();
     await click(button(sq.openReport));
 
-    await type(field(sq.decisionReason), "bad");
+    await type(sq.decisionReason, "bad");
     await click(button(sq.submitDecision));
     expect(container.querySelector("[role=alert]")?.textContent).toBe(sq.reasonRequired);
 
-    await type(field(sq.actionLabel), "MUTE");
-    await type(field(sq.decisionReason), "Spamming the posts");
+    await type(sq.actionLabel, "MUTE");
+    await type(sq.decisionReason, "Spamming the posts");
     await click(button(sq.submitDecision));
     expect(container.querySelector("[role=alert]")?.textContent).toBe(sq.durationRequired);
     expect(calls.some((call) => call.url.endsWith("/actions"))).toBe(false);
@@ -271,8 +213,8 @@ describe("moderation queue page", () => {
     await render();
     await click(button(sq.openReport));
 
-    await type(field(sq.decisionReason), "No rule was broken");
-    await type(field(sq.actionLabel), "DISMISS");
+    await type(sq.decisionReason, "No rule was broken");
+    await type(sq.actionLabel, "DISMISS");
     await click(button(sq.submitDecision));
 
     expect(calls.find((call) => call.url.endsWith("/actions"))?.body)
@@ -301,14 +243,15 @@ describe("moderation queue page", () => {
     await click(button(sq.overturn));
     expect(container.querySelector("[role=alert]")?.textContent).toBe(sq.reasonRequired);
 
-    await type(field(sq.appealReason), "Account was shared");
+    await type(sq.appealReason, "Account was shared");
     await click(button(sq.overturn));
     expect(calls.find((call) => call.url.endsWith("/decision"))).toEqual({
       url: `/api/admin/moderation/appeals/${APPEAL_ID}/decision`,
       method: "POST",
       body: { outcome: "OVERTURNED", reason: "Account was shared" },
     });
-    expect(container.textContent).toContain(sq.appealDecided);
+    expect(container.textContent).toContain(
+      fill(sq.appealDecidedFor, { name: "@rough_player", outcome: sq.appealStatus.OVERTURNED }));
     expect(container.textContent).toContain(sq.emptyAppeals);
   });
 
@@ -322,11 +265,66 @@ describe("moderation queue page", () => {
     await render();
     await click(button(sq.tabAppeals));
 
-    await type(field(sq.appealReason), "I stand by it");
+    await type(sq.appealReason, "I stand by it");
     await click(button(sq.uphold));
 
     expect(calls.find((call) => call.url.endsWith("/decision"))?.body)
       .toEqual({ outcome: "UPHELD", reason: "I stand by it" });
     expect(container.querySelector("[role=alert]")?.textContent).toBe(sq.reviewerConflict);
+  });
+  it("shows a clear empty queue, and a way back from an empty filter", async () => {
+    routes.push((call) => (call.url.startsWith("/api/admin/moderation/reports") ? { status: 200, body: [] } : undefined));
+    await render();
+    expect(container.textContent).toContain(sq.emptyReportsTitle);
+    expect(container.textContent).toContain(sq.emptyReports);
+    expect(container.querySelector("table")).toBeNull();
+
+    await type(sq.filterLabel, "DISMISSED");
+    expect(page.lastCall("GET", "/api/admin/moderation/reports")?.url).toBe("/api/admin/moderation/reports?status=DISMISSED");
+    expect(container.textContent).toContain(sq.emptyFilteredTitle);
+    await click(button(sq.showWaiting));
+    expect(page.lastCall("GET", "/api/admin/moderation/reports")?.url).toBe("/api/admin/moderation/reports");
+    expect(container.textContent).toContain(sq.emptyReportsTitle);
+  });
+
+  it("shows an empty appeals list", async () => {
+    routes.push((call) => (call.url === "/api/admin/moderation/appeals" ? { status: 200, body: [] } : undefined));
+    routes.push(queue);
+    await render();
+    await click(button(sq.tabAppeals));
+    expect(container.textContent).toContain(sq.emptyAppealsTitle);
+    expect(container.textContent).toContain(sq.emptyAppeals);
+  });
+
+  it("shows a translated load error with a retry instead of the server's text", async () => {
+    let attempts = 0;
+    routes.push((call) => {
+      if (!call.url.startsWith("/api/admin/moderation/reports")) return undefined;
+      attempts += 1;
+      return attempts === 1 ? { status: 500, body: { status: 500, detail: "NullPointerException" } } : queue(call);
+    });
+    await render();
+    expect(container.textContent).toContain(sq.loadErrorTitle);
+    expect(page.alerts().join(" ")).toContain(sq.apiError);
+    expect(container.textContent).not.toContain("NullPointerException");
+
+    await click(button(sq.tryAgain));
+    expect(container.textContent).toContain("@rough_player");
+  });
+
+  it("cancels a mute from the confirmation without sending it", async () => {
+    routes.push((call) => (call.url === `/api/admin/moderation/reports/${REPORT_ID}`
+      ? { status: 200, body: report({ status: "UNDER_REVIEW" }) } : undefined));
+    routes.push(queue);
+    await render();
+    await click(button(sq.openReport));
+    await type(sq.actionLabel, "MUTE");
+    await type(sq.durationHours, "24");
+    await type(sq.decisionReason, "Spamming the posts");
+    await click(button(sq.submitDecision));
+    expect(page.dialog()).not.toBeNull();
+    await click(button(ops.shell.goBack));
+    expect(page.dialog()).toBeNull();
+    expect(calls.some((call) => call.url.endsWith("/actions"))).toBe(false);
   });
 });
