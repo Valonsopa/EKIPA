@@ -32,13 +32,49 @@ import { TournamentScreen } from "./src/tournaments/TournamentScreen";
 import { BottomNavigation, type NavigationTab } from "./src/theme/components";
 import { ActivityCard } from "./src/theme/components";
 import { SportThemeBackdrop, SportThemeProvider, useSportTheme } from "./src/theme/sportTheme";
-
+import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
+import { AppText, FontsReadyProvider, color, useAppFonts } from "./src/theme";
 
 export default function App() {
   return (
-    <SportThemeProvider>
-      <AppContent />
-    </SportThemeProvider>
+    <SafeAreaProvider>
+      <FontGate>
+        <SportThemeProvider>
+          <AppContent />
+        </SportThemeProvider>
+      </FontGate>
+    </SafeAreaProvider>
+  );
+}
+
+/**
+ * Shows a plain paper view until the fonts load (the native splash usually covers this). A failed or slow
+ * font load falls back to system fonts and never blocks the app.
+ */
+function FontGate({ children }: { children: ReactNode }) {
+  const fonts = useAppFonts();
+  if (fonts === "loading") {
+    return (
+      <View style={styles.paper}>
+        <StatusBar style="dark" />
+      </View>
+    );
+  }
+  return <FontsReadyProvider value={fonts === "loaded"}>{children}</FontsReadyProvider>;
+}
+
+/**
+ * @deprecated Transitional frame for the not-yet-rebuilt dark screens: an opaque paper band under the status
+ * bar (dark status-bar content, spec 2.1 / 4.3) so nothing is drawn under the clock or notch. Rebuilt screens
+ * use `Screen` from src/theme instead.
+ */
+function StatusBand() {
+  const insets = useSafeAreaInsets();
+  return (
+    <>
+      <StatusBar style="dark" />
+      <View style={[styles.paper, styles.statusBand, { height: insets.top }]} />
+    </>
   );
 }
 
@@ -138,7 +174,7 @@ function AppContent() {
   ) {
     return (
       <View style={styles.appShell}>
-        <StatusBar style="light" />
+        <StatusBand />
         <SportThemeBackdrop neutral={neutralTheme} />
         <View style={styles.routeContent}>{content}</View>
         {persistenceFailed ? (
@@ -153,17 +189,16 @@ function AppContent() {
 
   if (sessionChecking) {
     return (
-      <View style={styles.sessionLoading}>
-        <StatusBar style="light" />
-        <SportThemeBackdrop neutral />
-        <Text style={styles.wordmark}>EKIPA</Text>
+      <View style={[styles.paper, styles.sessionLoading]}>
+        <StatusBar style="dark" />
+        <AppText variant="wordmark">EKIPA</AppText>
       </View>
     );
   }
   if (screen === "auth") {
     return (
       <View style={styles.appShell}>
-        <StatusBar style="light" />
+        <StatusBand />
         <SportThemeBackdrop neutral />
         <View style={styles.routeContent}>
           <AuthScreen
@@ -305,7 +340,7 @@ function AppContent() {
 
   return (
     <View style={styles.appShell}>
-      <StatusBar style="light" />
+      <StatusBand />
       <SportThemeBackdrop neutral />
       <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
         <View style={styles.topBar}>
@@ -413,9 +448,9 @@ function AppContent() {
 }
 
 const styles = StyleSheet.create({
+  paper: { flex: 1, backgroundColor: color.bg },
+  statusBand: { flex: 0 },
   sessionLoading: {
-    flex: 1,
-    backgroundColor: "#080D16",
     alignItems: "center",
     justifyContent: "center",
   },
