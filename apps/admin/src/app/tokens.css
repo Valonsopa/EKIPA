@@ -1,0 +1,77 @@
+/*
+ * EKIPA admin design tokens (docs/design/brand-and-ui.md section 11). Light only. Same brand colour,
+ * neutrals, status colours and fonts as the phone app. Typed mirror: src/lib/design-tokens.ts (kept in sync
+ * by src/lib/__tests__/design-tokens.test.ts). Font families come from next/font in src/app/layout.tsx,
+ * which sets --ek-font-text, --ek-font-display and --ek-font-mono on <html>.
+ *
+ * Page styles still use the older variables in globals.css; they move onto these tokens when the admin
+ * pages are restyled.
+ */
+:root {
+  /* Surfaces and ink */
+  --ek-color-canvas: #FFFFFF;
+  --ek-color-paper: #F5F3EE;
+  --ek-color-sunken: #EBE8E1;
+  --ek-color-divider: #D6D1C6;
+  --ek-color-border: #857E72;
+  --ek-color-text: #17150F;
+  --ek-color-text-secondary: #4A463E;
+  --ek-color-text-tertiary: #635E54;
+  --ek-color-text-inverse: #FFFFFF;
+  --ek-color-link: #B23A0C;
+
+  /* Brand: one orange primary per page; never white text on it */
+  --ek-color-brand: #F2541B;
+  --ek-color-brand-pressed: #E04C16;
+  --ek-color-brand-soft: #FFF0E8;
+  --ek-color-on-brand: #17150F;
+  --ek-color-focus: #F2541B;
+
+  /* Status (same words and colours as the phone app badges) */
+  --ek-color-open-fg: #1C6B34;
+  --ek-color-open-tint: #E2F0E5;
+  --ek-color-almost-full-fg: #7A4E00;
+  --ek-color-almost-full-tint: #FBEFD0;
+  --ek-color-full-fg: #4A463E;
+  --ek-color-full-tint: #EBE8E1;
+  --ek-color-live: #C21F1A;
+  --ek-color-confirmed: #1C6B34;
+  --ek-color-on-status: #FFFFFF;
+  --ek-color-error-fg: #B3261E;
+  --ek-color-error-tint: #FBE6E4;
+  --ek-color-error-pressed: #8F1E18;
+  --ek-color-warning-fg: #7A4E00;
+  --ek-color-warning-tint: #FBEFD0;
+  --ek-color-success-fg: #1C6B34;
+  --ek-color-success-tint: #E2F0E5;
+  --ek-color-info-fg: #1D5A9E;
+  --ek-color-info-tint: #E3ECF7;
+  --ek-color-scrim: rgba(23, 21, 15, 0.48);
+
+  /* Radius: 4 everywhere, 8 for dialogs */
+  --ek-radius-control: 4px;
+  --ek-radius-dialog: 8px;
+
+  /* Density and layout */
+  --ek-size-sidebar: 232px;
+  --ek-size-topbar: 56px;
+  --ek-size-content-padding: 24px;
+  --ek-size-button: 36px;
+  --ek-size-table-row: 40px;
+  --ek-size-table-row-compact: 32px;
+  --ek-size-selected-bar: 2px;
+  --ek-size-nav-active-bar: 3px;
+
+  /* Type (families are set by next/font; these fall back to system fonts) */
+  --ek-font-text-stack: var(--ek-font-text, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif);
+  --ek-font-display-stack: var(--ek-font-display, var(--ek-font-text-stack));
+  --ek-font-mono-stack: var(--ek-font-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+  --ek-text-body: 400 14px/20px var(--ek-font-text-stack);
+  --ek-text-page-title: 600 24px/28px var(--ek-font-display-stack);
+  --ek-text-kpi: 700 28px/32px var(--ek-font-display-stack);
+  --ek-text-mono: 400 13px/18px var(--ek-font-mono-stack);
+  --ek-text-badge: 600 12px/16px var(--ek-font-display-stack);
+
+  /* Focus: outline: var(--ek-focus-outline); outline-offset: 2px */
+  --ek-focus-outline: 2px solid var(--ek-color-focus);
+}
