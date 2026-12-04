@@ -1,0 +1,230 @@
+import { useState } from "react";
+import {
+  ActivityIndicator,
+  Animated,
+  Pressable,
+  StyleSheet,
+  View,
+  type LayoutChangeEvent,
+  type StyleProp,
+  type ViewStyle,
+} from "react-native";
+import type { IconName } from "../icons";
+import { usePressScale } from "../motion";
+import { color, control, hitSlopFor, iconSize, radius, space, textColor, touch, type TextColorName } from "../tokens";
+import { AppText } from "./AppText";
+import { Icon } from "./Icon";
+
+export type ButtonVariant = "primary" | "secondary" | "tertiary" | "destructive" | "destructiveSecondary";
+export type ButtonSize = "md" | "sm";
+
+export type ButtonProps = {
+  label: string;
+  onPress: () => void;
+  /** Max one `primary` per screen. Default `primary`. */
+  variant?: ButtonVariant;
+  /** `md` 48 high (forms, dialogs); `sm` 40 visual / 44 hit (inside rows). Default `md`. */
+  size?: ButtonSize;
+  /** Optional 20 pt leading icon. */
+  icon?: IconName;
+  /**
+   * Disable only when the action cannot happen for a reason outside the current form (spec 6.2). Always pass
+   * `disabledReason` with it: it is shown under the button and read as the accessibility hint.
+   */
+  disabled?: boolean;
+  disabledReason?: string;
+  /** A link at the end of the reason line when the fix lives elsewhere ("Add sport"). */
+  disabledReasonAction?: { label: string; onPress: () => void };
+  /** In flight: spinner in place of the icon, `loadingLabel` (a progressive verb) in place of the label. */
+  loading?: boolean;
+  loadingLabel?: string;
+  /** Full width in forms and dialogs (default); sized to content in rows. */
+  fullWidth?: boolean;
+  accessibilityLabel?: string;
+  accessibilityHint?: string;
+  testID?: string;
+  /** Layout only (margins, flex). */
+  style?: StyleProp<ViewStyle>;
+};
+
+type VariantStyle = {
+  fill: string;
+  pressedFill: string;
+  border: string | null;
+  borderWidth: number;
+  label: TextColorName;
+  spinner: string;
+  scales: boolean;
+};
+
+const VARIANTS: Record<ButtonVariant, VariantStyle> = {
+  primary: {
+    fill: color.brand[500],
+    pressedFill: color.brand[600],
+    border: null,
+    borderWidth: 0,
+    label: "onBrand",
+    spinner: color.onBrand,
+    scales: true,
+  },
+  secondary: {
+    fill: color.surface,
+    pressedFill: color.sunken,
+    border: color.text,
+    borderWidth: control.outlineWidth,
+    label: "text",
+    spinner: color.text,
+    scales: false,
+  },
+  tertiary: {
+    fill: color.transparent,
+    pressedFill: color.brand[50],
+    border: null,
+    borderWidth: 0,
+    label: "textLink",
+    spinner: color.textLink,
+    scales: false,
+  },
+  destructive: {
+    fill: color.status.error.fill,
+    pressedFill: color.status.error.fillPressed,
+    border: null,
+    borderWidth: 0,
+    label: "textInverse",
+    spinner: color.status.error.on,
+    scales: true,
+  },
+  destructiveSecondary: {
+    fill: color.surface,
+    pressedFill: color.status.error.tint,
+    border: color.status.error.fg,
+    borderWidth: control.outlineWidth,
+    label: "error",
+    spinner: color.status.error.fg,
+    scales: false,
+  },
+};
+
+/**
+ * The one button (spec 6.2). Disabled looks different in shape, not opacity: sunken fill, dashed outline, a
+ * lock icon and a visible reason line.
+ */
+export function Button({
+  label,
+  onPress,
+  variant = "primary",
+  size = "md",
+  icon,
+  disabled = false,
+  disabledReason,
+  disabledReasonAction,
+  loading = false,
+  loadingLabel,
+  fullWidth = true,
+  accessibilityLabel,
+  accessibilityHint,
+  testID,
+  style,
+}: ButtonProps) {
+  const v = VARIANTS[variant];
+  const { scale, onPressIn, onPressOut } = usePressScale();
+  const [restWidth, setRestWidth] = useState<number | null>(null);
+  const isDisabled = disabled && !loading;
+  const blocked = disabled || loading;
+  const height = size === "sm" ? control.buttonHeightSmall : control.buttonHeight;
+  const tertiary = variant === "tertiary";
+
+  function rememberWidth(event: LayoutChangeEvent) {
+    if (!loading) setRestWidth(event.nativeEvent.layout.width);
+  }
+
+  const labelColor: TextColorName = isDisabled ? "textTertiary" : v.label;
+  const leading = loading ? (
+    <ActivityIndicator size="small" color={v.spinner} testID={testID ? `${testID}-spinner` : undefined} />
+  ) : isDisabled && !tertiary ? (
+    <Icon name="locked" size={iconSize.button} color={textColor.textTertiary} />
+  ) : icon ? (
+    <Icon name={icon} size={iconSize.button} color={textColor[labelColor]} />
+  ) : null;
+
+  return (
+    <View style={[fullWidth ? styles.full : styles.content, style]}>
+      <Animated.View style={v.scales ? { transform: [{ scale }] } : null}>
+        <Pressable
+          testID={testID}
+          accessibilityRole="button"
+          accessibilityLabel={accessibilityLabel ?? label}
+          accessibilityHint={isDisabled && disabledReason ? disabledReason : accessibilityHint}
+          accessibilityState={{ disabled: blocked, busy: loading }}
+          disabled={blocked}
+          onPress={onPress}
+          onPressIn={v.scales ? onPressIn : undefined}
+          onPressOut={v.scales ? onPressOut : undefined}
+          onLayout={rememberWidth}
+          hitSlop={hitSlopFor(height)}
+          style={({ pressed }) => [
+            styles.base,
+            { minHeight: Math.max(height, tertiary ? touch.min : height) },
+            isDisabled && !tertiary
+              ? styles.disabled
+              : {
+                  backgroundColor: pressed && !blocked ? v.pressedFill : v.fill,
+                  borderColor: v.border ?? color.transparent,
+                  borderWidth: v.borderWidth,
+                },
+            loading && restWidth !== null ? { minWidth: restWidth } : null,
+          ]}
+        >
+          {leading}
+          <AppText variant="button" color={labelColor} align="center" style={styles.label}>
+            {loading && loadingLabel ? loadingLabel : label}
+          </AppText>
+        </Pressable>
+      </Animated.View>
+      {isDisabled && disabledReason ? (
+        <View style={styles.reason} testID={testID ? `${testID}-reason` : undefined}>
+          <Icon name="info" size={iconSize.inline} color={textColor.textSecondary} />
+          <AppText variant="caption" color="textSecondary" style={styles.reasonText}>
+            {disabledReason}
+            {disabledReasonAction ? " " : null}
+            {disabledReasonAction ? (
+              <AppText
+                variant="caption"
+                color="textLink"
+                accessibilityRole="link"
+                onPress={disabledReasonAction.onPress}
+                style={styles.reasonLink}
+              >
+                {disabledReasonAction.label}
+              </AppText>
+            ) : null}
+          </AppText>
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  full: { alignSelf: "stretch" },
+  content: { alignSelf: "flex-start" },
+  base: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: space[2],
+    borderRadius: radius.sm,
+    paddingHorizontal: space[4],
+    paddingVertical: space[1],
+  },
+  disabled: {
+    backgroundColor: color.sunken,
+    borderColor: color.borderStrong,
+    borderWidth: control.borderWidth,
+    borderStyle: "dashed",
+  },
+  label: { flexShrink: 1 },
+  reason: { flexDirection: "row", alignItems: "flex-start", gap: space[1], marginTop: space[2] },
+  reasonText: { flex: 1 },
+  reasonLink: { textDecorationLine: "underline" },
+});
