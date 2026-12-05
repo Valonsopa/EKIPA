@@ -37,6 +37,11 @@ const USERNAME_PATTERN = /^[A-Za-z0-9_]{3,30}$/;
 const CODE_PATTERN = /^[0-9]{6}$/;
 export const PASSWORD_MIN = 8;
 
+/** The latest birthday that makes someone 18 today. */
+export function latestBirthday(now: Date = new Date()): Date {
+  return new Date(now.getFullYear() - 18, now.getMonth(), now.getDate());
+}
+
 /** True when someone born on `iso` (`YYYY-MM-DD`) is at least 18 today. */
 export function isAtLeast18(iso: string, now: Date = new Date()): boolean {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
@@ -473,7 +478,8 @@ export function AuthFlow({ locale, onChangeLocale, onSignedIn, notice = null, in
             placeholder={t.dobPlaceholder}
             helper={t.dobHelper}
             error={errors.age}
-            dialog={{ title: t.dobPickerTitle, close: t.dobClose, previousMonth: t.dobPrevious, nextMonth: t.dobNext, chooseYear: t.dobChooseYear }}
+            dialog={{ title: t.dobPickerTitle, close: t.dobClose, month: t.dobMonth, day: t.dobDay, year: t.dobYear }}
+            maxDate={latestBirthday()}
             testID="sign-up-dob"
           />
           <Button label={t.createAccount} onPress={submitSignUp} loading={busy} loadingLabel={t.creating} testID="sign-up-submit" />

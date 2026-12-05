@@ -147,9 +147,22 @@ describe("AuthFlow", () => {
       press(renderer, "sign-up-dob").props.onPress();
     });
     await act(async () => {
-      press(renderer, "sign-up-dob-day-15").props.onPress();
+      press(renderer, "sign-up-dob-month-2").props.onPress();
+    });
+    // February offers 29 days at most; there is no 30th.
+    expect(press(renderer, "sign-up-dob-day-29")).toBeDefined();
+    expect(press(renderer, "sign-up-dob-day-30")).toBeUndefined();
+    await act(async () => {
+      press(renderer, "sign-up-dob-day-29").props.onPress();
+    });
+    // 29 February is only offered in leap years: 2000 yes, 2001 no, and nobody under 18.
+    expect(press(renderer, "sign-up-dob-year-2000")).toBeDefined();
+    expect(press(renderer, "sign-up-dob-year-2001")).toBeUndefined();
+    expect(press(renderer, `sign-up-dob-year-${new Date().getFullYear() - 1}`)).toBeUndefined();
+    await act(async () => {
+      press(renderer, "sign-up-dob-year-2000").props.onPress();
     });
     expect(texts(renderer)).not.toContain(t.dobRequired);
-    expect(texts(renderer).some((line) => line.includes("15"))).toBe(true);
+    expect(texts(renderer).some((line) => line.includes("29") && line.includes("2000"))).toBe(true);
   });
 });

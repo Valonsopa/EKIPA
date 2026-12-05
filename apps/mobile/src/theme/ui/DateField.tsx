@@ -17,9 +17,9 @@ export type DateFieldProps = {
   placeholder: string;
   helper?: string;
   error?: string;
-  /** Texts of the calendar dialog. */
-  dialog: { title: string; close: string; previousMonth: string; nextMonth: string; chooseYear: string };
-  /** The latest date that can be picked (default: today). */
+  /** Texts of the dialog: its title, the close button and the three step names. */
+  dialog: { title: string; close: string; month: string; day: string; year: string };
+  /** The latest date that can be picked (default: today). Years and days that would be later are not offered. */
   maxDate?: Date;
   testID?: string;
 };
@@ -32,15 +32,14 @@ function parseIso(value: string): { year: number; month: number; day: number } |
   return match ? { year: +match[1], month: +match[2] - 1, day: +match[3] } : null;
 }
 
-function monthName(locale: Locale, month: number): string {
-  return new Date(Date.UTC(2021, month, 1)).toLocaleDateString(localeTag(locale), { month: "long", timeZone: "UTC" });
+/** Whether year-month-day is a real calendar date (no 31 April, no 29 February in a common year). */
+function exists(year: number, month: number, day: number): boolean {
+  const date = new Date(Date.UTC(year, month, day));
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month && date.getUTCDate() === day;
 }
 
-/** Monday-first short weekday names (2021-03-01 was a Monday). */
-function weekdayNames(locale: Locale): string[] {
-  return Array.from({ length: 7 }, (_, index) =>
-    new Date(Date.UTC(2021, 2, 1 + index)).toLocaleDateString(localeTag(locale), { weekday: "short", timeZone: "UTC" }),
-  );
+function monthName(locale: Locale, month: number): string {
+  return new Date(Date.UTC(2021, month, 1)).toLocaleDateString(localeTag(locale), { month: "long", timeZone: "UTC" });
 }
 
 function formatChosen(locale: Locale, value: string): string {
@@ -54,35 +53,36 @@ function formatChosen(locale: Locale, value: string): string {
   });
 }
 
-/** A date input that opens a calendar. Tap the month and year to jump to another year (birthdays are far back). */
+type Step = "month" | "day" | "year";
+
+/**
+ * A date input for a birthday: a dialog that asks for the month (names), then the day, then the year. Only values
+ * that make a real date, no later than `maxDate`, are offered, so an invalid date cannot be entered.
+ */
 export function DateField({ label, value, onChange, locale, placeholder, helper, error, dialog, maxDate, testID }: DateFieldProps) {
   const [open, setOpen] = useState(false);
-  const [mode, setMode] = useState<"days" | "years">("days");
-  const today = useMemo(() => maxDate ?? new Date(), [maxDate]);
-  const chosen = parseIso(value);
-  const start = chosen ?? { year: today.getFullYear() - 25, month: 0, day: 1 };
-  const [view, setView] = useState({ year: start.year, month: start.month });
+  const [step, setStep] = useState<Step>("month");
+  const [month, setMonth] = useState<number | null>(null);
+  const [day, setDay] = useState<number | null>(null);
   const { width } = useWindowDimensions();
   const reduced = useReducedMotion();
+  const latest = useMemo(() => maxDate ?? new Date(), [maxDate]);
   const dialogWidth = Math.min(width - layout.dialogMargin * 2, layout.dialogMaxWidth);
-  const cell = Math.floor((dialogWidth - space[5] * 2) / 7);
 
-  const first = new Date(Date.UTC(view.year, view.month, 1));
-  const offset = (first.getUTCDay() + 6) % 7;
-  const days = new Date(Date.UTC(view.year, view.month + 1, 0)).getUTCDate();
-  const cells: Array<number | null> = [...Array.from({ length: offset }, () => null), ...Array.from({ length: days }, (_, i) => i + 1)];
-  const isFuture = (day: number) => new Date(Date.UTC(view.year, view.month, day)) > new Date(Date.UTC(today.getFullYear(), today.getMonth(), today.getDate()));
-  const years = Array.from({ length: 111 }, (_, i) => today.getFullYear() - i);
+  const yearsFor = (m: number, d: number): number[] =>
+    Array.from({ length: 111 }, (_, i) => latest.getFullYear() - i).filter(
+      (year) => exists(year, m, d) && new Date(Date.UTC(year, m, d)) <= new Date(Date.UTC(latest.getFullYear(), latest.getMonth(), latest.getDate())),
+    );
 
   function openDialog() {
-    setView({ year: start.year, month: start.month });
-    setMode("days");
+    setMonth(null);
+    setDay(null);
+    setStep("month");
     setOpen(true);
   }
-  function step(delta: number) {
-    const next = new Date(Date.UTC(view.year, view.month + delta, 1));
-    setView({ year: next.getUTCFullYear(), month: next.getUTCMonth() });
-  }
+
+  const id = (suffix: string) => (testID ? `${testID}-${suffix}` : undefined);
+  const stepName = step === "month" ? dialog.month : step === "day" ? dialog.day : dialog.year;
 
   return (
     <View style={styles.wrapper}>
@@ -115,77 +115,103 @@ export function DateField({ label, value, onChange, locale, placeholder, helper,
             <AppText variant="headline" accessibilityRole="header">
               {dialog.title}
             </AppText>
-            <View style={styles.monthRow}>
-              <Pressable accessibilityRole="button" accessibilityLabel={dialog.previousMonth} onPress={() => step(-1)} style={styles.arrow} hitSlop={8} testID={testID ? `${testID}-prev` : undefined}>
-                <Icon name="back" size={iconSize.button} color={textColor.text} />
-              </Pressable>
-              <Pressable accessibilityRole="button" accessibilityLabel={dialog.chooseYear} onPress={() => setMode(mode === "days" ? "years" : "days")} style={styles.monthTitle} testID={testID ? `${testID}-year` : undefined}>
-                <AppText variant="rowTitle">{`${monthName(locale, view.month)} ${view.year}`}</AppText>
-                <Icon name="dropdown" size={iconSize.inline} color={textColor.textSecondary} />
-              </Pressable>
-              <Pressable accessibilityRole="button" accessibilityLabel={dialog.nextMonth} onPress={() => step(1)} style={styles.arrow} hitSlop={8} testID={testID ? `${testID}-next` : undefined}>
-                <Icon name="disclosure" size={iconSize.button} color={textColor.text} />
-              </Pressable>
+            <View style={styles.crumbs}>
+              <Crumb label={month === null ? dialog.month : monthName(locale, month)} active={step === "month"} done={month !== null} onPress={() => setStep("month")} testID={id("crumb-month")} />
+              <Crumb label={day === null ? dialog.day : String(day)} active={step === "day"} done={day !== null} disabled={month === null} onPress={() => setStep("day")} testID={id("crumb-day")} />
+              <Crumb label={dialog.year} active={step === "year"} done={false} disabled={month === null || day === null} onPress={() => setStep("year")} testID={id("crumb-year")} />
             </View>
-            {mode === "years" ? (
-              <ScrollView style={styles.years} contentContainerStyle={styles.yearGrid}>
-                {years.map((year) => (
-                  <Pressable
-                    key={year}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: year === view.year }}
+            <AppText variant="label" color="textSecondary">
+              {stepName}
+            </AppText>
+            {step === "month" ? (
+              <View style={styles.grid}>
+                {Array.from({ length: 12 }, (_, m) => (
+                  <Choice
+                    key={m}
+                    label={monthName(locale, m)}
+                    wide
+                    selected={month === m}
                     onPress={() => {
-                      setView({ year, month: view.month });
-                      setMode("days");
+                      if (m !== month) setDay(null);
+                      setMonth(m);
+                      setStep("day");
                     }}
-                    style={[styles.year, year === view.year ? styles.selected : null]}
-                  >
-                    <AppText color={year === view.year ? "onBrand" : "text"}>{String(year)}</AppText>
-                  </Pressable>
+                    testID={id(`month-${m + 1}`)}
+                  />
+                ))}
+              </View>
+            ) : null}
+            {step === "day" && month !== null ? (
+              <View style={styles.grid}>
+                {Array.from({ length: new Date(Date.UTC(2024, month + 1, 0)).getUTCDate() }, (_, i) => i + 1).map((d) => (
+                  <Choice
+                    key={d}
+                    label={String(d)}
+                    selected={day === d}
+                    onPress={() => {
+                      setDay(d);
+                      setStep("year");
+                    }}
+                    testID={id(`day-${d}`)}
+                  />
+                ))}
+              </View>
+            ) : null}
+            {step === "year" && month !== null && day !== null ? (
+              <ScrollView style={styles.years} contentContainerStyle={styles.grid}>
+                {yearsFor(month, day).map((year) => (
+                  <Choice
+                    key={year}
+                    label={String(year)}
+                    wide
+                    selected={false}
+                    onPress={() => {
+                      onChange(toIso(year, month, day));
+                      setOpen(false);
+                    }}
+                    testID={id(`year-${year}`)}
+                  />
                 ))}
               </ScrollView>
-            ) : (
-              <View>
-                <View style={styles.week}>
-                  {weekdayNames(locale).map((name, index) => (
-                    <View key={index} style={{ width: cell, alignItems: "center" }}>
-                      <AppText variant="caption" color="textSecondary">
-                        {name}
-                      </AppText>
-                    </View>
-                  ))}
-                </View>
-                <View style={styles.grid}>
-                  {cells.map((day, index) => {
-                    if (day === null) return <View key={`e${index}`} style={{ width: cell, height: cell }} />;
-                    const future = isFuture(day);
-                    const selected = chosen !== null && chosen.year === view.year && chosen.month === view.month && chosen.day === day;
-                    return (
-                      <Pressable
-                        key={day}
-                        accessibilityRole="button"
-                        accessibilityLabel={String(day)}
-                        accessibilityState={{ selected, disabled: future }}
-                        disabled={future}
-                        onPress={() => {
-                          onChange(toIso(view.year, view.month, day));
-                          setOpen(false);
-                        }}
-                        style={[{ width: cell, height: cell }, styles.day, selected ? styles.selected : null]}
-                        testID={testID ? `${testID}-day-${day}` : undefined}
-                      >
-                        <AppText color={selected ? "onBrand" : future ? "textDisabled" : "text"}>{String(day)}</AppText>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-              </View>
-            )}
+            ) : null}
             <Button variant="secondary" label={dialog.close} onPress={() => setOpen(false)} />
           </View>
         </View>
       </Modal>
     </View>
+  );
+}
+
+function Crumb({ label, active, done, disabled = false, onPress, testID }: { label: string; active: boolean; done: boolean; disabled?: boolean; onPress: () => void; testID?: string }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ selected: active, disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      style={[styles.crumb, active ? styles.crumbActive : null, disabled ? styles.crumbDisabled : null]}
+      testID={testID}
+    >
+      <AppText variant="caption" color={done ? "text" : "textSecondary"} numberOfLines={1}>
+        {label}
+      </AppText>
+    </Pressable>
+  );
+}
+
+function Choice({ label, selected, wide = false, onPress, testID }: { label: string; selected: boolean; wide?: boolean; onPress: () => void; testID?: string }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ selected }}
+      onPress={onPress}
+      style={({ pressed }) => [styles.choice, wide ? styles.choiceWide : styles.choiceNarrow, selected ? styles.selected : null, pressed ? styles.pressed : null]}
+      testID={testID}
+    >
+      <AppText color={selected ? "onBrand" : "text"}>{label}</AppText>
+    </Pressable>
   );
 }
 
@@ -207,14 +233,15 @@ const styles = StyleSheet.create({
   center: { flex: 1, alignItems: "center", justifyContent: "center" },
   scrim: { backgroundColor: color.scrim },
   dialog: { backgroundColor: color.surface, borderRadius: radius.md, padding: space[5], gap: space[3], ...elevation[2] },
-  monthRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  arrow: { width: control.iconButton, height: control.iconButton, alignItems: "center", justifyContent: "center", borderRadius: radius.full },
-  monthTitle: { flexDirection: "row", alignItems: "center", gap: space[1], paddingVertical: space[2] },
-  week: { flexDirection: "row" },
-  grid: { flexDirection: "row", flexWrap: "wrap" },
-  day: { alignItems: "center", justifyContent: "center", borderRadius: radius.full },
+  crumbs: { flexDirection: "row", gap: space[2] },
+  crumb: { flex: 1, minHeight: 36, alignItems: "center", justifyContent: "center", borderRadius: radius.full, borderWidth: 1, borderColor: color.glassBorder, backgroundColor: color.glass, paddingHorizontal: space[2] },
+  crumbActive: { borderColor: gradient.green[0] },
+  crumbDisabled: { opacity: 0.45 },
+  grid: { flexDirection: "row", flexWrap: "wrap", gap: space[2] },
+  years: { maxHeight: 300 },
+  choice: { minHeight: 44, alignItems: "center", justifyContent: "center", borderRadius: radius.sm, backgroundColor: color.sunken },
+  choiceNarrow: { width: "13%", flexGrow: 1 },
+  choiceWide: { width: "30%", flexGrow: 1 },
   selected: { backgroundColor: gradient.green[0] },
-  years: { maxHeight: 280 },
-  yearGrid: { flexDirection: "row", flexWrap: "wrap", gap: space[2] },
-  year: { width: "30%", paddingVertical: space[3], alignItems: "center", borderRadius: radius.sm },
+  pressed: { opacity: 0.7 },
 });
