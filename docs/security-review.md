@@ -12,7 +12,7 @@ Values marked PROPOSED are the builder's choice and wait for the owner's confirm
 | --- | --- | --- |
 | Sign-in brute force | Login, registration, email verification, password reset and phone codes had no limit per client or per account. Only phone codes had a one-minute resend cooldown and 5 guesses per code. | **Fixed** (see "Rate limits"). |
 | Response headers | The API sent Spring Security's defaults only, with no CSP, no referrer policy and no explicit HSTS settings. | **Fixed.** Every response carries `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Cross-Origin-Resource-Policy: same-origin` and `Cache-Control: no-store`. HTTPS responses also carry `Strict-Transport-Security: max-age=31536000; includeSubDomains` (PROPOSED: one year, subdomains included). |
-| CORS | No CORS configuration existed. | **Fixed.** Cross-origin browser calls are refused (403) unless the origin is listed in `APP_CORS_ALLOWED_ORIGINS`. Only exact `https://` origins are accepted (a `*` or a plain `http://` origin stops the start-up), and credentials (cookies) are never allowed. The phone app and the admin site's server send no `Origin` header and are not affected. |
+| CORS | No CORS configuration existed. | **Fixed.** Cross-origin browser calls are refused (403) unless the origin is listed in `APP_CORS_ALLOWED_ORIGINS`. Only exact origins (`https://host[:port]`, or `http://localhost[:port]` for local development) are accepted: a `*`, a plain `http://` origin, a path or a look-alike such as `http://localhost.attacker.example` stops the start-up, and credentials (cookies) are never allowed. The phone app and the admin site's server send no `Origin` header and are not affected. |
 | Secrets | `application.yml` had the development database password as a default, and production could start with a missing or weak secret. | **Fixed.** No secret has a default in the shared or production configuration, or in Java code. The development database defaults moved to the `dev` profile. In production, `ProductionSecretsCheck` stops the start-up before connecting anywhere when `DATABASE_URL`, `DATABASE_USERNAME` or `DATABASE_PASSWORD` is missing, or when the password is a well-known default, a `CHANGE_ME` placeholder or shorter than 16 characters (PROPOSED). Optional secrets may be empty, but they may not be a placeholder or too short: `APP_CHECKIN_TOKEN_SECRET` and `APP_METRICS_TOKEN` need at least 32 characters. `SMTP_PASSWORD` is required when SMTP needs authentication, and the development-only random check-in secret is refused. The failure message names the variables but never prints their values. |
 | Error responses | Stack traces or exception messages in error bodies. | **Fixed (hardened):** `server.error.include-stacktrace=never` and `include-message=never`; API errors use RFC 9457 problem responses with stable codes. |
 | Error status over real HTTP | When a controller answered with an error status (for example 403 "verify your email first" on sign-in, 400 for a wrong code, 409 for a check-in outside the match time), Tomcat rendered it through an ERROR dispatch to `/error`. The security chain then checked that dispatch again and answered 401 "Authentication required", so the app got the wrong status. MockMvc tests never do this dispatch; the new HTTP pilot test found it. | **Fixed.** ERROR dispatches pass the security chain: they only render the error of a request that was already authorised. A direct request to `/error` still needs a session. `PilotAcceptanceTest` checks the real 403, 400 and 409 answers. |
@@ -43,10 +43,20 @@ whole API. `AuthRateLimiter` refuses to count inside a transaction, and `Product
 | Check a phone code | 30 per 15 minutes | client address |
 | Check a phone code | 10 per hour, on top of 5 guesses per code | phone number |
 | Register, verify email, forgot password, reset password | 30 per 15 minutes | client address |
+| Reset password (every new code gets five fresh guesses) | 10 per hour | email address (from any address) |
+| Request account deletion (the password check) | 5 per 15 minutes | signed-in account (the per-user limiter, `RATE_LIMITED`) |
 
 They can be changed without a new build: `app.rate-limit.<rule>.max` and `.window`, for example the environment
 variable `APP_RATELIMIT_LOGINPERACCOUNT_MAX=10`. A missing or zero limit stops the start-up instead of switching
 the limit off. Old counters are deleted every hour.
+
+## API review (launch-polish)
+
+A second review of every endpoint the phone app and admin site use (authentication, ownership, roles, sanctions,
+input handling, deletion, logging) is in [design/api-security-review.md](design/api-security-review.md), with each
+finding, its evidence, its fix or the reason it is open. Regression tests: `ApiSecurityReviewTest`,
+`ProductionSecurityTest.resetCodeGuessesAreLimitedPerAccountEvenAcrossClientAddresses` and
+`CorsAllowedOriginsTest.onlyExactOriginsAreAccepted`.
 
 ## How it is tested (all inside `npm test`)
 
