@@ -148,3 +148,34 @@ describe("VenueSearchScreen", () => {
     expect(texts(renderer)).toContain(copy.venueSearchError);
   });
 });
+
+describe("VenueSearchScreen empty state", () => {
+  it("offers a way forward: clear the filters, or create a match without a venue", async () => {
+    searchVenues.mockResolvedValue(page([]));
+    const onCreateWithoutVenue = jest.fn();
+    let renderer: ReactTestRenderer | undefined;
+    await act(async () => {
+      renderer = create(
+        <VenueSearchScreen
+          locale="en"
+          activities={activities}
+          back={{ onPress: jest.fn(), accessibilityLabel: "Back to Home" }}
+          onSessionExpired={jest.fn()}
+          initialCity="tirana"
+          onCreateWithoutVenue={onCreateWithoutVenue}
+        />,
+      );
+    });
+    if (!renderer) throw new Error("Screen did not render");
+    expect(texts(renderer)).toContain(copy.venueSearchEmpty);
+    await act(async () => {
+      button(renderer as ReactTestRenderer, copy.home.createMatch).props.onPress();
+    });
+    expect(onCreateWithoutVenue).toHaveBeenCalled();
+    searchVenues.mockClear();
+    await act(async () => {
+      button(renderer as ReactTestRenderer, copy.ui.clearFilters).props.onPress();
+    });
+    expect(searchVenues.mock.calls[0][0]).toEqual(expect.objectContaining({ city: undefined }));
+  });
+});

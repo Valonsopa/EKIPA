@@ -13,6 +13,7 @@ import {
   rejectFixtureDispute,
   resolveFixtureDispute,
   reviewFixtureDispute,
+  ApiError,
   SessionExpiredError,
   startTournament,
   submitFixtureResult,
@@ -135,6 +136,9 @@ export function TournamentScreen({ locale, activities, selectedActivitySlugs, on
   const [advance, setAdvance] = useState<number>(ADVANCE_OPTIONS[1]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  // Organising is not offered to everyone: the form stays behind one quiet row until someone asks for it.
+  const [creating, setCreating] = useState(false);
+  const [createError, setCreateError] = useState("");
 
   const activityChoices = useMemo(() => {
     const chosen = activities.filter((activity) => selectedActivitySlugs.includes(activity.slug));
@@ -215,9 +219,16 @@ export function TournamentScreen({ locale, activities, selectedActivitySlugs, on
       setSelected(created);
       setError("");
       toast.show(t.created);
+      setCreating(false);
+      setCreateError("");
       void loadList();
     } catch (caught) {
-      fail(caught);
+      // The server refuses accounts that may not organise: say so next to the form, in plain words.
+      if (caught instanceof ApiError && (caught.status === 403 || caught.code === "TEAM_CREATOR_LICENCE_REQUIRED")) {
+        if (caught.code === "EMAIL_NOT_VERIFIED") setCreateError(errorMessage(caught, copy, t.createRefused));
+        else setCreateError(t.createRefused);
+      } else if (caught instanceof SessionExpiredError) onSessionExpired();
+      else setCreateError(errorMessage(caught, copy, copy.tournamentError));
     } finally {
       setBusy(false);
     }
@@ -382,8 +393,12 @@ export function TournamentScreen({ locale, activities, selectedActivitySlugs, on
           )}
         </View>
 
+        {!creating ? (
+          <Button variant="secondary" label={t.createRow} onPress={() => setCreating(true)} testID="tournament-create-row" />
+        ) : (
         <View style={styles.stack}>
           <SectionHeader title={copy.tournamentCreateTitle} />
+          {createError ? <Banner tone="error" locale={locale} message={createError} onDismiss={() => setCreateError("")} testID="tournament-create-error" /> : null}
           <TextField
             label={copy.tournamentName}
             locale={locale}
@@ -441,13 +456,16 @@ export function TournamentScreen({ locale, activities, selectedActivitySlugs, on
             </>
           ) : null}
           <Button
+            variant="secondary"
             label={copy.tournamentCreate}
             loading={busy}
             disabled={!createActivity}
             onPress={() => void create()}
             testID="tournament-create"
           />
+          <Button variant="tertiary" label={copy.cancel} onPress={() => { setCreating(false); setCreateError(""); }} />
         </View>
+        )}
       </View>
     </Screen>
   );

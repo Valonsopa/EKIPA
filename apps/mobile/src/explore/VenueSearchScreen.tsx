@@ -34,12 +34,14 @@ type Props = {
   initialCity?: CityId | null;
   /** Opens "create a match" with this venue as the place. */
   onCreateMatch?: (venue: Venue) => void;
+  /** Opens "create a match" with no venue: the empty state offers it when no listed venue fits. */
+  onCreateWithoutVenue?: () => void;
 };
 
 type Filters = { query: string; city: CityId | null; activitySlug: string | null };
 
 /** Venue search: name, city and sport filters; each venue offers "Create a match here". */
-export function VenueSearchScreen({ locale, activities, back, onSessionExpired, initialCity = null, onCreateMatch }: Props) {
+export function VenueSearchScreen({ locale, activities, back, onSessionExpired, initialCity = null, onCreateMatch, onCreateWithoutVenue }: Props) {
   const copy = getCopy(locale);
   const [query, setQuery] = useState("");
   const [filters, setFilters] = useState<Filters>({ query: "", city: initialCity, activitySlug: null });
@@ -127,7 +129,29 @@ export function VenueSearchScreen({ locale, activities, back, onSessionExpired, 
         ) : venues === null ? (
           <LoadingState locale={locale} rows={3} />
         ) : venues.length === 0 ? (
-          <EmptyState title={copy.venueSearchEmpty} icon="venue" />
+          <EmptyState
+            title={copy.venueSearchEmpty}
+            icon="venue"
+            action={
+              filters.city || filters.activitySlug || filters.query.trim()
+                ? {
+                    label: copy.ui.clearFilters,
+                    onPress: () => {
+                      setQuery("");
+                      setFilters({ query: "", city: null, activitySlug: null });
+                    },
+                  }
+                : onCreateWithoutVenue
+                  ? { label: copy.home.createMatch, onPress: onCreateWithoutVenue }
+                  : undefined
+            }
+            secondaryAction={
+              onCreateWithoutVenue && (filters.city || filters.activitySlug || filters.query.trim())
+                ? { label: copy.home.createMatch, onPress: onCreateWithoutVenue }
+                : undefined
+            }
+            testID="venues-empty"
+          />
         ) : (
           <View style={styles.venue}>
             <AppText variant="caption" color="textSecondary">

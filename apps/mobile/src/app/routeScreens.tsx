@@ -18,6 +18,7 @@ export function VenuesRoute() {
       back={useBack()}
       onSessionExpired={onSessionExpired}
       initialCity={city}
+      onCreateWithoutVenue={() => push({ name: "matchCreate" })}
       onCreateMatch={(venue) => push({ name: "matchCreate", venue: { id: venue.id, name: venue.name, city: venue.city } })}
     />
   );

@@ -95,13 +95,14 @@ function useFailure() {
 /* ------------------------------------------------------------------ Edit profile */
 
 export function ProfileEditScreen() {
-  const { locale, me, refreshMe, setCity: setHomeCity, back } = useApp();
+  const { locale, me, refreshMe, city: homeCity, setCity: setHomeCity, back } = useApp();
   const copy = getCopy(locale);
   const t = copy.profileUi;
   const toast = useToast();
   const fail = useFailure();
   const [displayName, setDisplayName] = useState(me?.displayName ?? "");
-  const [city, setCity] = useState<CityId | null>(cityIdOf(me?.city));
+  // The profile city, else the city chosen on Home (the same place the person plays in).
+  const [city, setCity] = useState<CityId | null>(cityIdOf(me?.city) ?? homeCity);
   const [bio, setBio] = useState(me?.bio ?? "");
   const [nameError, setNameError] = useState<string | undefined>(undefined);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});

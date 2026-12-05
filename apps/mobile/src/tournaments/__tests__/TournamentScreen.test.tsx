@@ -21,6 +21,7 @@ jest.mock("../../api", () => ({
   confirmFixtureResult: jest.fn(),
   disputeFixtureResult: jest.fn(),
   registerTournamentTeam: jest.fn(),
+  createTournament: jest.fn(),
 }));
 
 const listTournaments = api.listTournaments as jest.MockedFunction<typeof api.listTournaments>;
@@ -30,6 +31,7 @@ const submitFixtureResult = api.submitFixtureResult as jest.MockedFunction<typeo
 const confirmFixtureResult = api.confirmFixtureResult as jest.MockedFunction<typeof api.confirmFixtureResult>;
 const disputeFixtureResult = api.disputeFixtureResult as jest.MockedFunction<typeof api.disputeFixtureResult>;
 const registerTournamentTeam = api.registerTournamentTeam as jest.MockedFunction<typeof api.registerTournamentTeam>;
+const createTournament = api.createTournament as jest.MockedFunction<typeof api.createTournament>;
 const copy = getCopy("en");
 
 function flatten(node: ReactTestInstance): string {
@@ -240,5 +242,41 @@ describe("TournamentScreen", () => {
     expect(parseScore("-1")).toBeNull();
     expect(parseScore("1.5")).toBeNull();
     expect(parseScore("1000")).toBeNull();
+  });
+});
+
+describe("TournamentScreen organiser form", () => {
+  async function openList(): Promise<ReactTestRenderer> {
+    let renderer: ReactTestRenderer | undefined;
+    await act(async () => {
+      renderer = create(
+        <TournamentScreen locale="en" activities={[{ slug: "football", name: "Football", description: "", iconKey: "football", pilot: true, formats: [] }]} selectedActivitySlugs={["football"]} onClose={jest.fn()} onSessionExpired={jest.fn()} />,
+      );
+    });
+    if (!renderer) throw new Error("Screen did not render");
+    return renderer;
+  }
+
+  it("keeps the organiser form behind one quiet row, not an orange primary button on every account", async () => {
+    const renderer = await openList();
+    expect(texts(renderer)).toContain(copy.tournamentsDescription);
+    expect(texts(renderer)).not.toContain(copy.tournamentCreate);
+    expect(texts(renderer)).toContain(copy.tournamentUi.createRow);
+    const row = button(renderer, copy.tournamentUi.createRow);
+    await press(row);
+    expect(texts(renderer)).toContain(copy.tournamentCreate);
+    // The submit button is secondary, never the screen's single primary action.
+    const primary = renderer.root.findAll((node) => node.props.testID === "tournament-create" && node.props.variant === "primary");
+    expect(primary).toHaveLength(0);
+  });
+
+  it("explains a refusal in plain words next to the form", async () => {
+    createTournament.mockRejectedValue(new ApiError("Forbidden", 403, "FORBIDDEN"));
+    const renderer = await openList();
+    await press(button(renderer, copy.tournamentUi.createRow));
+    await type(input(renderer, copy.tournamentName), "Skopje Spring Cup");
+    await press(button(renderer, copy.tournamentCreate));
+    expect(createTournament).toHaveBeenCalled();
+    expect(texts(renderer)).toContain(copy.tournamentUi.createRefused);
   });
 });
