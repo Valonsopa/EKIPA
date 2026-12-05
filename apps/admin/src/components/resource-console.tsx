@@ -269,7 +269,7 @@ export function ResourceConsole<S, D>({ config: makeConfig }: Props<S, D>) {
           </Field>
         ) : null}
         <div className="ek-button-row">
-          <button type="submit" className="ek-button ek-button--primary">{text.apply}</button>
+          <button type="submit" className="ek-button">{text.apply}</button>
           <button type="button" className="ek-button ek-button--tertiary" onClick={() => void loadList()}>
             {text.refresh}
           </button>

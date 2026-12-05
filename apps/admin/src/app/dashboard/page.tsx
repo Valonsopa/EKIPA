@@ -7,6 +7,21 @@ import { type Dashboard, DASHBOARD_COUNTS, isDashboard } from "@/lib/operations"
 
 type Health = "UP" | "DOWN" | "UNREACHABLE" | null;
 
+/** Where each count is worked on, so a number is a way into the queue and not a decoration. */
+const COUNT_PAGE: Record<(typeof DASHBOARD_COUNTS)[number], string> = {
+  usersTotal: "/users",
+  usersNewLast7Days: "/users",
+  usersSuspended: "/users",
+  usersMuted: "/users",
+  pendingAccountDeletions: "/users",
+  openReports: "/moderation",
+  openAppeals: "/moderation",
+  openPosts: "/content",
+  upcomingMatches: "/matches",
+  activeTournaments: "/tournaments",
+  openDisputes: "/tournaments",
+};
+
 /** The dashboard (T07): the server's health and the counts that need attention. */
 export default function DashboardPage() {
   const session = useAdminSession();
@@ -80,7 +95,7 @@ export default function DashboardPage() {
             {DASHBOARD_COUNTS.map((key) => (
               <li key={key} className="ek-kpi">
                 <span className="ek-kpi-label">{t.counts[key]}</span>
-                <span className="ek-kpi-value">{dashboard[key]}</span>
+                <a className="ek-kpi-value" href={COUNT_PAGE[key]}>{dashboard[key]}</a>
               </li>
             ))}
           </ul>

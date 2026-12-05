@@ -159,7 +159,7 @@ code, .ek-mono { font: var(--ek-text-mono); overflow-wrap: anywhere; }
 .ek-field { display: grid; gap: var(--ek-space-1); min-width: 0; }
 .ek-field > label, .ek-legend { color: var(--ek-color-text); font-weight: 500; }
 .ek-input {
-  width: 100%; min-height: var(--ek-size-button); padding: 6px var(--ek-space-2);
+  width: 100%; min-height: var(--ek-size-button); padding: var(--ek-space-1) var(--ek-space-2);
   border: 1px solid var(--ek-color-border); border-radius: var(--ek-radius-control);
   background: var(--ek-color-canvas); color: var(--ek-color-text);
 }
@@ -218,7 +218,7 @@ textarea.ek-input { min-height: calc(var(--ek-size-table-row) * 2); resize: vert
 /* ---------- Status badges (always with a word) ---------- */
 
 .ek-badge {
-  display: inline-flex; align-items: center; min-height: 22px; padding: 2px 6px;
+  display: inline-flex; align-items: center; min-height: var(--ek-size-badge); padding: 0 var(--ek-size-badge-inset);
   border-radius: var(--ek-radius-control); font: var(--ek-text-badge); letter-spacing: 0.6px;
   text-transform: uppercase; white-space: nowrap;
 }
@@ -250,7 +250,7 @@ textarea.ek-input { min-height: calc(var(--ek-size-table-row) * 2); resize: vert
 .ek-state--error h2, .ek-state--error h3 { color: var(--ek-color-error-fg); }
 
 .ek-skeleton-row { display: flex; gap: var(--ek-space-4); align-items: center; height: var(--ek-size-table-row); padding: 0 var(--ek-space-3); border-bottom: 1px solid var(--ek-color-divider); }
-.ek-skeleton-bar { height: 12px; border-radius: 2px; background: var(--ek-color-sunken); animation: ek-pulse 1000ms ease-in-out infinite; }
+.ek-skeleton-bar { height: var(--ek-size-skeleton-bar); border-radius: var(--ek-radius-skeleton); background: var(--ek-color-sunken); animation: ek-pulse 1000ms ease-in-out infinite; }
 .ek-skeleton-bar:nth-child(1) { width: 20%; }
 .ek-skeleton-bar:nth-child(2) { width: 40%; }
 .ek-skeleton-bar:nth-child(3) { width: 15%; }
@@ -261,7 +261,8 @@ textarea.ek-input { min-height: calc(var(--ek-size-table-row) * 2); resize: vert
 .ek-kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: var(--ek-space-3); margin: 0; padding: 0; list-style: none; }
 .ek-kpi { display: grid; gap: var(--ek-space-1); padding: var(--ek-space-3) var(--ek-space-4); border: 1px solid var(--ek-color-divider); border-radius: var(--ek-radius-control); }
 .ek-kpi-label { color: var(--ek-color-text-secondary); }
-.ek-kpi-value { font: var(--ek-text-kpi); font-variant-numeric: tabular-nums; }
+.ek-kpi-value { font: var(--ek-text-kpi); font-variant-numeric: tabular-nums; color: var(--ek-color-text); text-decoration: none; }
+.ek-kpi-value:hover { color: var(--ek-color-link); text-decoration: underline; }
 .ek-health { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ek-space-2) var(--ek-space-3); margin-bottom: var(--ek-space-6); }
 
 /* ---------- Tabs as a segmented control ---------- */
@@ -279,7 +280,7 @@ textarea.ek-input { min-height: calc(var(--ek-size-table-row) * 2); resize: vert
 
 .ek-scrim { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; padding: var(--ek-space-4); overflow-y: auto; background: var(--ek-color-scrim); }
 .ek-dialog {
-  width: min(100%, 30rem); max-height: calc(100vh - 32px); overflow-y: auto; padding: var(--ek-space-5);
+  width: min(100%, 30rem); max-height: calc(100vh - var(--ek-space-8)); overflow-y: auto; padding: var(--ek-space-5);
   border-radius: var(--ek-radius-dialog); background: var(--ek-color-canvas);
   box-shadow: var(--ek-shadow-overlay);
 }

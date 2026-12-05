@@ -41,7 +41,7 @@ export const adminTokens = {
     infoTint: "#E3ECF7",
     scrim: "rgba(23, 21, 15, 0.48)",
   },
-  radius: { control: 4, dialog: 8 },
+  radius: { control: 4, dialog: 8, skeleton: 2 },
   size: {
     sidebar: 232,
     topbar: 56,
@@ -51,6 +51,9 @@ export const adminTokens = {
     tableRowCompact: 32,
     selectedBar: 2,
     navActiveBar: 3,
+    badge: 22,
+    badgeInset: 6,
+    skeletonBar: 12,
   },
   type: {
     body: { size: 14, lineHeight: 20 },

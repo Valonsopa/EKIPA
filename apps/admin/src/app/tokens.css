@@ -50,6 +50,7 @@
   /* Radius: 4 everywhere, 8 for dialogs */
   --ek-radius-control: 4px;
   --ek-radius-dialog: 8px;
+  --ek-radius-skeleton: 2px;
 
   /* Density and layout */
   --ek-size-sidebar: 232px;
@@ -60,6 +61,9 @@
   --ek-size-table-row-compact: 32px;
   --ek-size-selected-bar: 2px;
   --ek-size-nav-active-bar: 3px;
+  --ek-size-badge: 22px;
+  --ek-size-badge-inset: 6px;
+  --ek-size-skeleton-bar: 12px;
 
   /* Spacing: the 4-px scale (brand-and-ui.md section 4.1) */
   --ek-space-1: 4px;
