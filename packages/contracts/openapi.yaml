@@ -1531,7 +1531,12 @@ paths:
   /v1/matches/{id}/participants:
     get:
       summary: List confirmed match participants and attendance
-      description: Only the match owner can view this roster.
+      description: |
+        The match owner sees every confirmed participant with attendance (`checkedInAt`). Any other signed-in
+        player who can see the match (open or full, upcoming, organiser visible to them and not blocked) or who is
+        in it also gets the roster, but `checkedInAt` is always null for them. Players blocked with the caller (in
+        either direction) and players whose profile visibility hides them from the caller are left out. The
+        caller's own row is always included.
       security:
         - bearerAuth: []
       parameters:
@@ -1553,7 +1558,7 @@ paths:
         "401":
           description: Authentication required
         "404":
-          description: Match not found or caller is not its owner
+          description: Match not found, or not visible to the caller
   /v1/matches/{id}/participants/{participantId}/check-in:
     post:
       summary: Record organizer-verified participant attendance

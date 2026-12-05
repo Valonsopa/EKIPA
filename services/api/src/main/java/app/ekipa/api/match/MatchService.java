@@ -470,24 +470,41 @@ public class MatchService {
         return rows.stream().findFirst().orElseThrow(MatchService::notFound);
     }
 
-    @Transactional(readOnly = true)
-    public List<MatchParticipantResponse> participants(UUID ownerId, UUID matchId) {
-        if (!isMatchOwner(ownerId, matchId)) {
-            throw notFound();
+    /**
+     * The roster of a match. The owner sees everyone with attendance. Any other signed-in user who can see the
+     * match (or is in it) sees the display name and username of each confirmed player, never attendance, and
+     * never a player who is blocked with the viewer or whose profile is private to the viewer.
+     */
+    @Transactional
+    public List<MatchParticipantResponse> participants(UUID viewerId, UUID matchId) {
+        boolean owner = isMatchOwner(viewerId, matchId);
+        if (!owner && !isParticipant(matchId, viewerId)) {
+            get(viewerId, matchId);
         }
-        return jdbcTemplate.query("""
+        return jdbcTemplate.query(BlockService.sql("""
                 SELECT p.user_id, profile.username, profile.display_name, p.joined_at, p.checked_in_at
                 FROM match_participants p
                 JOIN player_profiles profile ON profile.user_id = p.user_id
                 WHERE p.match_id = ?
+                    AND (? OR p.user_id = ? OR (
+                        NOT_BLOCKED(?, p.user_id)
+                        AND (profile.visibility = 'PUBLIC' OR (
+                            profile.visibility = 'FRIENDS' AND EXISTS (
+                                SELECT 1 FROM friendships f
+                                WHERE (f.low_user_id = ? AND f.high_user_id = p.user_id)
+                                    OR (f.high_user_id = ? AND f.low_user_id = p.user_id)
+                            )
+                        ))
+                    ))
                 ORDER BY p.joined_at, p.user_id
-                """, (rs, row) -> new MatchParticipantResponse(
+                """), (rs, row) -> new MatchParticipantResponse(
                 rs.getObject("user_id", UUID.class),
                 rs.getString("username"),
                 rs.getString("display_name"),
                 rs.getTimestamp("joined_at").toInstant(),
-                rs.getTimestamp("checked_in_at") == null ? null : rs.getTimestamp("checked_in_at").toInstant()),
-                matchId);
+                owner && rs.getTimestamp("checked_in_at") != null
+                        ? rs.getTimestamp("checked_in_at").toInstant() : null),
+                matchId, owner, viewerId, viewerId, viewerId, viewerId, viewerId);
     }
 
     @Transactional

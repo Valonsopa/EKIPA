@@ -76,7 +76,8 @@ class MatchControllerTest {
                 .andExpect(jsonPath("$[?(@.userId == '%s')]".formatted(participantId), hasSize(1)));
         mockMvc.perform(get("/v1/matches/{id}/participants", matchId)
                         .header("Authorization", bearer(participant.tokens())))
-                .andExpect(status().isNotFound());
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(2)));
         mockMvc.perform(post("/v1/matches/{id}/participants/{participantId}/check-in", matchId, participantId)
                         .header("Authorization", bearer(participant.tokens())))
                 .andExpect(status().isNotFound());
@@ -623,6 +624,73 @@ class MatchControllerTest {
                 .andExpect(jsonPath("$.status").value("FULL"))
                 .andExpect(jsonPath("$.participantCount").value(2))
                 .andExpect(jsonPath("$.availableSpots").value(0));
+    }
+
+    @Test
+    void signedInPlayersCanReadTheRosterOfAVisibleMatchWithoutAttendanceOrBlockedPlayers() throws Exception {
+        TestUser owner = verifiedUser();
+        TestUser joined = verifiedUser();
+        TestUser viewer = verifiedUser();
+        TestUser blockedByViewer = verifiedUser();
+        TestUser privatePlayer = verifiedUser();
+        for (TestUser user : new TestUser[] {owner, joined, viewer, blockedByViewer, privatePlayer}) {
+            selectActivity(user);
+        }
+        Instant startAt = Instant.now().plusSeconds(3600);
+        MvcResult created = mockMvc.perform(post("/v1/matches")
+                        .header("Authorization", bearer(owner.tokens()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(matchRequest(startAt, startAt.plusSeconds(5400), 6,
+                                "roster" + UUID.randomUUID().toString().replace("-", "").substring(0, 8))))
+                .andExpect(status().isCreated())
+                .andReturn();
+        UUID matchId = UUID.fromString(
+                objectMapper.readTree(created.getResponse().getContentAsString()).get("id").asText());
+        for (TestUser user : new TestUser[] {joined, blockedByViewer, privatePlayer}) {
+            mockMvc.perform(post("/v1/matches/{id}/join", matchId)
+                            .header("Authorization", bearer(user.tokens())))
+                    .andExpect(status().isOk());
+        }
+        jdbcTemplate.update("""
+                UPDATE match_participants SET checked_in_at = CURRENT_TIMESTAMP, checked_in_by = ?
+                WHERE match_id = ?
+                """, owner.registration().userId(), matchId);
+        jdbcTemplate.update("INSERT INTO user_blocks (blocker_user_id, blocked_user_id) VALUES (?, ?)",
+                viewer.registration().userId(), blockedByViewer.registration().userId());
+        jdbcTemplate.update("UPDATE player_profiles SET visibility = 'PRIVATE' WHERE user_id = ?",
+                privatePlayer.registration().userId());
+
+        mockMvc.perform(get("/v1/matches/{id}/participants", matchId)
+                        .header("Authorization", bearer(viewer.tokens())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.userId == '%s')]".formatted(joined.registration().userId()), hasSize(1)))
+                .andExpect(jsonPath("$[?(@.userId == '%s')]".formatted(owner.registration().userId()), hasSize(1)))
+                .andExpect(jsonPath("$[?(@.userId == '%s')]".formatted(blockedByViewer.registration().userId()),
+                        hasSize(0)))
+                .andExpect(jsonPath("$[?(@.userId == '%s')]".formatted(privatePlayer.registration().userId()),
+                        hasSize(0)))
+                .andExpect(jsonPath("$[?(@.checkedInAt != null)]", hasSize(0)));
+
+        // A joined player sees their own row even though nobody else can see the match any more.
+        mockMvc.perform(post("/v1/matches/{id}/join", matchId)
+                        .header("Authorization", bearer(viewer.tokens())))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/v1/matches/{id}/participants", matchId)
+                        .header("Authorization", bearer(viewer.tokens())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.userId == '%s')]".formatted(viewer.registration().userId()), hasSize(1)));
+
+        // A user blocked with the owner cannot read the roster, and neither can an unauthenticated caller.
+        jdbcTemplate.update("INSERT INTO user_blocks (blocker_user_id, blocked_user_id) VALUES (?, ?)",
+                owner.registration().userId(), privatePlayer.registration().userId());
+        TestUser outsider = verifiedUser();
+        jdbcTemplate.update("INSERT INTO user_blocks (blocker_user_id, blocked_user_id) VALUES (?, ?)",
+                owner.registration().userId(), outsider.registration().userId());
+        mockMvc.perform(get("/v1/matches/{id}/participants", matchId)
+                        .header("Authorization", bearer(outsider.tokens())))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(get("/v1/matches/{id}/participants", matchId))
+                .andExpect(status().isUnauthorized());
     }
 
     @Test
