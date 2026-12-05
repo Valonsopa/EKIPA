@@ -32,6 +32,8 @@ public class SecurityConfiguration {
     static final String CONTENT_SECURITY_POLICY = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; "
             + "form-action 'none'";
     static final Duration HSTS_MAX_AGE = Duration.ofDays(365);
+    private static final java.util.regex.Pattern ORIGIN = java.util.regex.Pattern.compile(
+            "^(https://[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:[0-9]{1,5})?|http://localhost(:[0-9]{1,5})?)$");
 
     @Bean
     SecurityFilterChain securityFilterChain(
@@ -111,7 +113,9 @@ public class SecurityConfiguration {
                 .filter(origin -> !origin.isEmpty())
                 .toList();
         for (String origin : origins) {
-            if (origin.equals("*") || !(origin.startsWith("https://") || origin.startsWith("http://localhost"))) {
+            // Exact origins only: scheme, host and optional port. "http://localhost.attacker.example" and
+            // "https://host/path" are not origins.
+            if (!ORIGIN.matcher(origin).matches()) {
                 throw new IllegalStateException(
                         "APP_CORS_ALLOWED_ORIGINS must list exact https:// origins (no wildcard): " + origin);
             }

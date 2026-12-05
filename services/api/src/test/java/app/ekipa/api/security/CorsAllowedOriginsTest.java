@@ -67,4 +67,18 @@ class CorsAllowedOriginsTest {
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("http://admin.ekipa.test");
     }
+
+    @Test
+    void onlyExactOriginsAreAccepted() {
+        SecurityConfiguration configuration = new SecurityConfiguration();
+        for (String bad : new String[] {
+                "http://localhost.attacker.example", "http://localhost@attacker.example", "https://ok.test/path",
+                "https://ok.test?x=1", "https://", "https://ok.test:abc", "ftp://ok.test", "https://*.ok.test"}) {
+            assertThatThrownBy(() -> configuration.corsConfigurationSource(bad))
+                    .as(bad)
+                    .isInstanceOf(IllegalStateException.class);
+        }
+        configuration.corsConfigurationSource("https://admin.ekipa.test,https://admin.ekipa.test:8443,"
+                + "http://localhost,http://localhost:3000");
+    }
 }
