@@ -35,6 +35,8 @@ public class AuthService {
     private final int accessTokenMinutes;
     private final int refreshTokenDays;
     private final int verificationCodeMinutes;
+    /** A real hash that no password matches, checked when the email is unknown so both failures take as long. */
+    private final String unknownAccountHash;
 
     public AuthService(
             JdbcTemplate jdbcTemplate,
@@ -51,6 +53,7 @@ public class AuthService {
         this.accessTokenMinutes = accessTokenMinutes;
         this.refreshTokenDays = refreshTokenDays;
         this.verificationCodeMinutes = verificationCodeMinutes;
+        this.unknownAccountHash = passwordEncoder.encode(newOpaqueToken());
     }
 
     @Transactional
@@ -354,8 +357,12 @@ public class AuthService {
                         resultSet.getString("password_hash"),
                         resultSet.getBoolean("email_verified")),
                 email);
-        LoginRecord user = users.stream().findFirst()
-                .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, ErrorCode.INVALID_CREDENTIALS, "Invalid credentials"));
+        LoginRecord user = users.stream().findFirst().orElse(null);
+        if (user == null) {
+            // Same work as a wrong password, so the response time does not tell whether the email has an account.
+            passwordEncoder.matches(request.password(), unknownAccountHash);
+            throw new ApiException(HttpStatus.UNAUTHORIZED, ErrorCode.INVALID_CREDENTIALS, "Invalid credentials");
+        }
         if (!passwordEncoder.matches(request.password(), user.passwordHash())) {
             throw new ApiException(HttpStatus.UNAUTHORIZED, ErrorCode.INVALID_CREDENTIALS, "Invalid credentials");
         }

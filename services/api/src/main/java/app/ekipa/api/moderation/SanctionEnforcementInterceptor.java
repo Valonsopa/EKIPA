@@ -12,6 +12,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 import org.springframework.util.AntPathMatcher;
+import org.springframework.web.util.UrlPathHelper;
 import org.springframework.web.servlet.HandlerInterceptor;
 
 /**
@@ -46,6 +47,7 @@ public class SanctionEnforcementInterceptor implements HandlerInterceptor {
             new String[] {"POST", "/v1/availability/*/invite"},
             new String[] {"POST", "/v1/matches"},
             new String[] {"POST", "/v1/matches/*/invitations"},
+            new String[] {"POST", "/v1/matches/*/result"},
             new String[] {"POST", "/v1/casual-squads"},
             new String[] {"POST", "/v1/teams"},
             new String[] {"POST", "/v1/teams/*/invitations"},
@@ -72,7 +74,9 @@ public class SanctionEnforcementInterceptor implements HandlerInterceptor {
         if (authentication == null || !(authentication.getPrincipal() instanceof AuthPrincipal principal)) {
             return true;
         }
-        String path = request.getRequestURI().substring(request.getContextPath().length());
+        // The path Spring MVC routes on: percent-decoded and without ";" parameters. The raw request URI would let
+        // "/v1/%61vailability" skip the rules below while still reaching the "/v1/availability" handler.
+        String path = UrlPathHelper.defaultInstance.getPathWithinApplication(request);
         if (ALLOWED_WHILE_SUSPENDED.stream().anyMatch(pattern -> PATHS.match(pattern, path))) {
             return true;
         }

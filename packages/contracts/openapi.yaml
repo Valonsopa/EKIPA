@@ -325,6 +325,9 @@ paths:
   /v1/auth/reset-password:
     post:
       summary: Reset a password using its one-time email code
+      description: >-
+        Counted per client address and, because every new code gets fresh guesses, at most 10 attempts per hour per
+        email address from any address (429 `TOO_MANY_ATTEMPTS`).
       requestBody:
         required: true
         content:
@@ -3619,7 +3622,8 @@ paths:
     post:
       summary: Request deletion of the caller's account
       description: >-
-        Needs the current password. The account stays usable during a grace period (PROPOSED: 30 days,
+        Needs the current password; at most 5 attempts per 15 minutes per account (429 `RATE_LIMITED`), so the check
+        cannot be used to guess the password. The account stays usable during a grace period (PROPOSED: 30 days,
         APP_ACCOUNT_DELETION_GRACE_PERIOD) and the request can be cancelled. Afterwards a scheduled job removes
         personal data, anonymises the account and revokes every session; shared match, tournament and rating history
         is kept with the anonymised account (docs/privacy/account-deletion.md, AC-25).
@@ -3654,6 +3658,8 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ErrorProblem"
+        "429":
+          $ref: "#/components/responses/RateLimited"
     delete:
       summary: Cancel a scheduled account deletion during the grace period
       security:
