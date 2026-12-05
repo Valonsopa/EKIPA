@@ -220,6 +220,32 @@ class ProductionSecurityTest {
     }
 
     @Test
+    void resetCodeGuessesAreLimitedPerAccountEvenAcrossClientAddresses() throws Exception {
+        // Every forgot-password request gives a new code five fresh guesses, so the guesses on one account are
+        // capped per hour however many addresses they come from.
+        for (int guess = 0; guess < 10; guess++) {
+            mockMvc.perform(from(post("/v1/auth/reset-password"), "203.0.113." + (100 + guess))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {"email":"Victim@ekipa.test","code":"000000","newPassword":"Another-password-2026"}
+                                    """))
+                    .andExpect(status().isBadRequest());
+        }
+        assertLimited(mockMvc.perform(from(post("/v1/auth/reset-password"), "203.0.113.200")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"email":"VICTIM@ekipa.test","code":"000000","newPassword":"Another-password-2026"}
+                        """)), Duration.ofHours(1).toSeconds());
+        // Another account is not affected.
+        mockMvc.perform(from(post("/v1/auth/reset-password"), "203.0.113.201")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"email":"bystander@ekipa.test","code":"000000","newPassword":"Another-password-2026"}
+                                """))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void theCountersHoldNoEmailPhoneOrAddress() throws Exception {
         login("private-person@ekipa.test", "192.0.2.77").andExpect(status().isUnauthorized());
         startCode("+38970777888", "192.0.2.77").andExpect(status().isAccepted());

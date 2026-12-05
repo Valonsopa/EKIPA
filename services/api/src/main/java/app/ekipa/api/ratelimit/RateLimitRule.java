@@ -18,5 +18,10 @@ public enum RateLimitRule {
     /** POST /v1/auth/phone/verify, per phone number: caps guesses even when new codes keep being requested. */
     OTP_VERIFY_PER_PHONE,
     /** Register, verify email, forgot password and reset password, per client address. */
-    ACCOUNT_RECOVERY_PER_IP
+    ACCOUNT_RECOVERY_PER_IP,
+    /**
+     * POST /v1/auth/reset-password, per email address: a new reset code gets five fresh guesses, so without this a
+     * spread-out attacker could keep guessing the six-digit code of one account.
+     */
+    RESET_PER_ACCOUNT
 }

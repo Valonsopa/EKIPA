@@ -18,3 +18,4 @@ app:
     otp-verify-per-ip: {max: 1000000, window: PT1M}
     otp-verify-per-phone: {max: 1000000, window: PT1M}
     account-recovery-per-ip: {max: 1000000, window: PT1M}
+    reset-per-account: {max: 1000000, window: PT1M}

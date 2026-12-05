@@ -96,6 +96,7 @@ public class AuthController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void resetPassword(@Valid @RequestBody ResetPasswordRequest request, HttpServletRequest http) {
         limitClient(RateLimitRule.ACCOUNT_RECOVERY_PER_IP, http);
+        rateLimiter.consume(RateLimitRule.RESET_PER_ACCOUNT, AuthService.normalizeEmail(request.email()));
         if (!authService.resetPassword(request)) {
             throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.RESET_CODE_INVALID);
         }

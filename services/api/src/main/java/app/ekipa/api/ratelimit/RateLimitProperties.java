@@ -18,7 +18,8 @@ public record RateLimitProperties(
         Limit otpStartPerPhone,
         Limit otpVerifyPerIp,
         Limit otpVerifyPerPhone,
-        Limit accountRecoveryPerIp) {
+        Limit accountRecoveryPerIp,
+        Limit resetPerAccount) {
     /** The longest window a rule may use; rows older than this are deleted. */
     public static final Duration MAX_WINDOW = Duration.ofDays(1);
 
@@ -43,6 +44,7 @@ public record RateLimitProperties(
         limits.put(RateLimitRule.OTP_VERIFY_PER_IP, otpVerifyPerIp);
         limits.put(RateLimitRule.OTP_VERIFY_PER_PHONE, otpVerifyPerPhone);
         limits.put(RateLimitRule.ACCOUNT_RECOVERY_PER_IP, accountRecoveryPerIp);
+        limits.put(RateLimitRule.RESET_PER_ACCOUNT, resetPerAccount);
         for (RateLimitRule rule : RateLimitRule.values()) {
             Limit limit = limits.get(rule);
             if (limit == null) {

@@ -94,6 +94,9 @@ app:
     account-recovery-per-ip:
       max: 30
       window: PT15M
+    reset-per-account:
+      max: 10
+      window: PT1H
   monitoring:
     # Optional token a Prometheus scraper sends as "Authorization: Bearer <token>" to read /actuator/prometheus and
     # /actuator/metrics. At least 32 characters; unset means only signed-in staff can read the metrics.
