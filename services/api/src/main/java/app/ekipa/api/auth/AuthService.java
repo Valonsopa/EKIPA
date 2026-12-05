@@ -10,6 +10,8 @@ import java.security.SecureRandom;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.Base64;
 import java.util.HexFormat;
@@ -28,6 +30,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class AuthService {
     private static final SecureRandom RANDOM = new SecureRandom();
+    private static final int MINIMUM_AGE_YEARS = 18;
     private final JdbcTemplate jdbcTemplate;
     private final PasswordEncoder passwordEncoder;
     private final VerificationCodeDelivery verificationCodeDelivery;
@@ -62,6 +65,17 @@ public class AuthService {
             throw ApiException.invalidField("password", FieldErrorCode.TOO_LONG);
         }
 
+        LocalDate dateOfBirth = request.dateOfBirth();
+        if (dateOfBirth != null) {
+            LocalDate today = LocalDate.ofInstant(clock.instant(), ZoneOffset.UTC);
+            if (dateOfBirth.isAfter(today) || dateOfBirth.isBefore(today.minusYears(120))) {
+                throw ApiException.invalidField("dateOfBirth", FieldErrorCode.INVALID);
+            }
+            if (dateOfBirth.isAfter(today.minusYears(MINIMUM_AGE_YEARS))) {
+                throw ApiException.invalidField("dateOfBirth", FieldErrorCode.INVALID);
+            }
+        }
+
         UUID userId = UUID.randomUUID();
         String email = normalizeEmail(request.email());
         String username = request.username().trim();
@@ -93,8 +107,8 @@ public class AuthService {
             jdbcTemplate.update("""
                     INSERT INTO player_profiles
                         (user_id, username, username_normalized, display_name, locale, visibility,
-                         created_at, updated_at)
-                    VALUES (?, ?, ?, ?, ?, 'PUBLIC', ?, ?)
+                         created_at, updated_at, date_of_birth)
+                    VALUES (?, ?, ?, ?, ?, 'PUBLIC', ?, ?, ?)
                     """,
                     userId,
                     username,
@@ -102,7 +116,8 @@ public class AuthService {
                     request.displayName().trim(),
                     request.locale(),
                     Timestamp.from(now),
-                    Timestamp.from(now));
+                    Timestamp.from(now),
+                    dateOfBirth == null ? null : java.sql.Date.valueOf(dateOfBirth));
         } catch (DuplicateKeyException exception) {
             throw new ApiException(HttpStatus.CONFLICT, ErrorCode.CONFLICT, "Email or username was taken concurrently");
         }

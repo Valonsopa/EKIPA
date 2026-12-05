@@ -18,6 +18,7 @@ export const ICONS = {
   search: "magnify",
   profile: "account-circle-outline",
   profileSelected: "account-circle",
+  calendar: "calendar-month-outline",
   // Sign-in providers
   apple: "apple",
   google: "google",

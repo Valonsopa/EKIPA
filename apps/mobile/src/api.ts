@@ -1103,6 +1103,7 @@ export async function register(input: {
   displayName: string;
   locale: string;
   ageConfirmed: boolean;
+  dateOfBirth?: string;
 }): Promise<{ userId: string; email: string; verificationRequired: boolean; debugVerificationCode?: string }> {
   return publicRequest("/v1/auth/register", {
     method: "POST",

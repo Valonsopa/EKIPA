@@ -10,6 +10,7 @@ import { describeError, isEmailNotVerified } from "../i18n/errorMessages";
 import {
   AppText,
   Banner,
+  DateField,
   Button,
   Icon,
   InlineMessage,
@@ -34,7 +35,15 @@ export type AuthStep = "welcome" | "signIn" | "signUp" | "verify" | "forgot" | "
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const USERNAME_PATTERN = /^[A-Za-z0-9_]{3,30}$/;
 const CODE_PATTERN = /^[0-9]{6}$/;
-export const PASSWORD_MIN = 12;
+export const PASSWORD_MIN = 8;
+
+/** True when someone born on `iso` (`YYYY-MM-DD`) is at least 18 today. */
+export function isAtLeast18(iso: string, now: Date = new Date()): boolean {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  if (!match) return false;
+  const born = new Date(Date.UTC(+match[1] + 18, +match[2] - 1, +match[3]));
+  return born <= new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
+}
 const RESEND_COOLDOWN_SECONDS = 60;
 
 type Props = {
@@ -60,7 +69,7 @@ export function AuthFlow({ locale, onChangeLocale, onSignedIn, notice = null, in
   const [password, setPassword] = useState("");
   const [username, setUsername] = useState("");
   const [displayName, setDisplayName] = useState("");
-  const [ageConfirmed, setAgeConfirmed] = useState(false);
+  const [dateOfBirth, setDateOfBirth] = useState("");
   const [code, setCode] = useState("");
   const [devCode, setDevCode] = useState<string | undefined>();
   const [errors, setErrors] = useState<Errors>({});
@@ -120,7 +129,8 @@ export function AuthFlow({ locale, onChangeLocale, onSignedIn, notice = null, in
       if (step === "signUp") {
         if (!USERNAME_PATTERN.test(username.trim())) still.username = t.usernameInvalid;
         if (!displayName.trim()) still.displayName = t.displayNameRequired;
-        if (!ageConfirmed) still.age = t.ageRequired;
+        if (!dateOfBirth) still.age = t.dobRequired;
+        else if (!isAtLeast18(dateOfBirth)) still.age = t.dobTooYoung;
       }
       if ((step === "verify" || step === "reset") && !CODE_PATTERN.test(code.trim())) still.code = t.codeInvalid;
       const next: Errors = {};
@@ -128,14 +138,14 @@ export function AuthFlow({ locale, onChangeLocale, onSignedIn, notice = null, in
       return Object.keys(next).length === shown.length ? current : next;
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [email, password, username, displayName, ageConfirmed, code]);
+  }, [email, password, username, displayName, dateOfBirth, code]);
 
   function fail(reason: unknown, fallback: string) {
     const described = describeError(reason, copy, fallback);
     const fieldErrors: Errors = {};
     for (const [field, message] of Object.entries(described.fieldErrors)) {
       if (field === "newPassword") fieldErrors.password = message;
-      else if (field === "ageConfirmed") fieldErrors.age = message;
+      else if (field === "ageConfirmed" || field === "dateOfBirth") fieldErrors.age = message;
       else if (field in { email: 1, password: 1, username: 1, displayName: 1, code: 1 }) fieldErrors[field as keyof Errors] = message;
     }
     if (described.fieldErrors && Object.keys(fieldErrors).length > 0) setErrors(fieldErrors);
@@ -189,7 +199,8 @@ export function AuthFlow({ locale, onChangeLocale, onSignedIn, notice = null, in
     if (password.length < PASSWORD_MIN) next.password = t.passwordShort;
     if (!USERNAME_PATTERN.test(username.trim())) next.username = t.usernameInvalid;
     if (!displayName.trim()) next.displayName = t.displayNameRequired;
-    if (!ageConfirmed) next.age = t.ageRequired;
+    if (!dateOfBirth) next.age = t.dobRequired;
+    else if (!isAtLeast18(dateOfBirth)) next.age = t.dobTooYoung;
     setErrors(next);
     if (Object.keys(next).length > 0) return;
     await run(async () => {
@@ -200,7 +211,8 @@ export function AuthFlow({ locale, onChangeLocale, onSignedIn, notice = null, in
           username: username.trim(),
           displayName: displayName.trim(),
           locale,
-          ageConfirmed,
+          ageConfirmed: true,
+          dateOfBirth,
         });
         setDevCode(result.debugVerificationCode);
         setCode(result.debugVerificationCode ?? "");
@@ -453,7 +465,17 @@ export function AuthFlow({ locale, onChangeLocale, onSignedIn, notice = null, in
             error={errors.displayName}
             testID="sign-up-display-name"
           />
-          <Checkbox label={t.ageLabel} checked={ageConfirmed} onToggle={() => setAgeConfirmed((value) => !value)} error={errors.age} />
+          <DateField
+            label={t.dobLabel}
+            value={dateOfBirth}
+            onChange={setDateOfBirth}
+            locale={locale}
+            placeholder={t.dobPlaceholder}
+            helper={t.dobHelper}
+            error={errors.age}
+            dialog={{ title: t.dobPickerTitle, close: t.dobClose, previousMonth: t.dobPrevious, nextMonth: t.dobNext, chooseYear: t.dobChooseYear }}
+            testID="sign-up-dob"
+          />
           <Button label={t.createAccount} onPress={submitSignUp} loading={busy} loadingLabel={t.creating} testID="sign-up-submit" />
           <View style={styles.switchRow}>
             <AppText color="textSecondary">{t.haveAccount}</AppText>

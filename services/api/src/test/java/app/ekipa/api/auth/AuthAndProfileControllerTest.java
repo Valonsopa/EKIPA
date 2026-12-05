@@ -11,6 +11,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -156,6 +157,37 @@ class AuthAndProfileControllerTest {
                                 }
                                 """.formatted(UUID.randomUUID(), username(registration).toUpperCase())))
                 .andExpect(status().isConflict());
+    }
+
+    @Test
+    void passwordNeedsEightCharactersAndTheAgeMustBeEighteen() throws Exception {
+        String template = """
+                {
+                  "email":"age-%s@example.test",
+                  "password":"%s",
+                  "username":"age_%s",
+                  "displayName":"Age check",
+                  "locale":"en",
+                  "ageConfirmed":true,
+                  "dateOfBirth":"%s"
+                }
+                """;
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        mockMvc.perform(post("/v1/auth/register").contentType(MediaType.APPLICATION_JSON)
+                        .content(template.formatted(suffix, "seven77", suffix, "1995-05-05")))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(post("/v1/auth/register").contentType(MediaType.APPLICATION_JSON)
+                        .content(template.formatted(suffix, "eight888", suffix, LocalDate.now().minusYears(17).toString())))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(post("/v1/auth/register").contentType(MediaType.APPLICATION_JSON)
+                        .content(template.formatted(suffix, "eight888", suffix, LocalDate.now().plusDays(1).toString())))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(post("/v1/auth/register").contentType(MediaType.APPLICATION_JSON)
+                        .content(template.formatted(suffix, "eight888", suffix, "1995-05-05")))
+                .andExpect(status().isCreated());
+        java.sql.Date stored = jdbcTemplate.queryForObject(
+                "SELECT date_of_birth FROM player_profiles WHERE username_normalized = ?", java.sql.Date.class, "age_" + suffix);
+        org.assertj.core.api.Assertions.assertThat(stored.toLocalDate()).isEqualTo(LocalDate.of(1995, 5, 5));
     }
 
     @Test

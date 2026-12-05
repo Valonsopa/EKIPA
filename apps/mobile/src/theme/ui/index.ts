@@ -45,4 +45,5 @@ export { ConfirmDialog, type ConfirmDialogProps } from "./ConfirmDialog";
 export { TabBar, mainTabs, type MainTab, type TabBarProps, type TabItem } from "./TabBar";
 export { SportTag, type SportTagProps } from "./SportTag";
 export { ToastProvider, useToast, type ToastOptions } from "./Toast";
+export { DateField, toIso, type DateFieldProps } from "./DateField";
 export { PickerDialog, type PickerDialogProps, type PickerOption } from "./PickerDialog";

@@ -4,7 +4,7 @@ import { getCopy } from "@ekipa/i18n";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { ToastProvider } from "../../theme";
 import { texts } from "../../moderation/testing/renderHelpers";
-import { AuthFlow } from "../AuthScreen";
+import { AuthFlow, PASSWORD_MIN, isAtLeast18 } from "../AuthScreen";
 
 jest.mock("expo-secure-store", () => ({
   getItemAsync: jest.fn(async () => null),
@@ -126,5 +126,30 @@ describe("AuthFlow", () => {
       expect([locale, body.includes("{email}")]).toEqual([locale, false]);
       expect([locale, body.endsWith(":")]).toEqual([locale, true]);
     }
+  });
+
+  it("needs 8 characters for a password, and checks the age from the date of birth", () => {
+    expect(PASSWORD_MIN).toBe(8);
+    const now = new Date(2026, 11, 5);
+    expect(isAtLeast18("2008-12-05", now)).toBe(true);
+    expect(isAtLeast18("2008-12-06", now)).toBe(false);
+    expect(isAtLeast18("1990-01-31", now)).toBe(true);
+    expect(isAtLeast18("not a date", now)).toBe(false);
+  });
+
+  it("asks for the date of birth on sign-up and picks it in the calendar", async () => {
+    const renderer = await render("signUp");
+    await act(async () => {
+      press(renderer, "sign-up-submit").props.onPress();
+    });
+    expect(texts(renderer)).toContain(t.dobRequired);
+    await act(async () => {
+      press(renderer, "sign-up-dob").props.onPress();
+    });
+    await act(async () => {
+      press(renderer, "sign-up-dob-day-15").props.onPress();
+    });
+    expect(texts(renderer)).not.toContain(t.dobRequired);
+    expect(texts(renderer).some((line) => line.includes("15"))).toBe(true);
   });
 });
