@@ -9,9 +9,10 @@ import {
   type StyleProp,
   type ViewStyle,
 } from "react-native";
+import { LinearGradient } from "expo-linear-gradient";
 import type { IconName } from "../icons";
 import { usePressScale } from "../motion";
-import { color, control, hitSlopFor, iconSize, radius, space, textColor, touch, type TextColorName } from "../tokens";
+import { color, control, elevation, gradient, hitSlopFor, iconSize, radius, space, textColor, touch, type TextColorName } from "../tokens";
 import { AppText } from "./AppText";
 import { Icon } from "./Icon";
 
@@ -59,8 +60,8 @@ type VariantStyle = {
 
 const VARIANTS: Record<ButtonVariant, VariantStyle> = {
   primary: {
-    fill: color.brand[500],
-    pressedFill: color.brand[600],
+    fill: gradient.brand[0],
+    pressedFill: gradient.brandPressed[0],
     border: null,
     borderWidth: 0,
     label: "onBrand",
@@ -68,9 +69,9 @@ const VARIANTS: Record<ButtonVariant, VariantStyle> = {
     scales: true,
   },
   secondary: {
-    fill: color.surface,
-    pressedFill: color.sunken,
-    border: color.text,
+    fill: color.glass,
+    pressedFill: color.glassStrong,
+    border: color.glassBorder,
     borderWidth: control.outlineWidth,
     label: "text",
     spinner: color.text,
@@ -95,7 +96,7 @@ const VARIANTS: Record<ButtonVariant, VariantStyle> = {
     scales: true,
   },
   destructiveSecondary: {
-    fill: color.surface,
+    fill: color.glass,
     pressedFill: color.status.error.tint,
     border: color.status.error.fg,
     borderWidth: control.outlineWidth,
@@ -129,6 +130,7 @@ export function Button({
   const v = VARIANTS[variant];
   const { scale, onPressIn, onPressOut } = usePressScale();
   const [restWidth, setRestWidth] = useState<number | null>(null);
+  const [pressedNow, setPressedNow] = useState(false);
   const isDisabled = disabled && !loading;
   const blocked = disabled || loading;
   const height = size === "sm" ? control.buttonHeightSmall : control.buttonHeight;
@@ -158,10 +160,16 @@ export function Button({
           accessibilityState={{ disabled: blocked, busy: loading }}
           disabled={blocked}
           onPress={onPress}
-          onPressIn={v.scales ? onPressIn : undefined}
-          onPressOut={v.scales ? onPressOut : undefined}
           onLayout={rememberWidth}
           hitSlop={hitSlopFor(height)}
+          onPressIn={() => {
+            setPressedNow(true);
+            if (v.scales) onPressIn();
+          }}
+          onPressOut={() => {
+            setPressedNow(false);
+            if (v.scales) onPressOut();
+          }}
           style={({ pressed }) => [
             styles.base,
             { minHeight: Math.max(height, tertiary ? touch.min : height) },
@@ -173,8 +181,18 @@ export function Button({
                   borderWidth: v.borderWidth,
                 },
             loading && restWidth !== null ? { minWidth: restWidth } : null,
+            variant === "primary" && !isDisabled ? styles.glow : null,
           ]}
         >
+          {variant === "primary" && !isDisabled ? (
+            <LinearGradient
+              pointerEvents="none"
+              colors={[...(pressedNow ? gradient.brandPressed : gradient.brand)]}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={styles.gradientFill}
+            />
+          ) : null}
           {leading}
           <AppText variant="button" color={labelColor} align="center" style={styles.label}>
             {loading && loadingLabel ? loadingLabel : label}
@@ -217,6 +235,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: space[4],
     paddingVertical: space[1],
   },
+  gradientFill: { ...StyleSheet.absoluteFill as object, borderRadius: radius.sm },
+  glow: { ...elevation.glow },
   disabled: {
     backgroundColor: color.sunken,
     borderColor: color.borderStrong,

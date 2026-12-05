@@ -160,7 +160,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: space[3],
-    backgroundColor: color.surface,
+    backgroundColor: color.glass,
     paddingVertical: space[3],
     paddingHorizontal: space[4],
     borderBottomWidth: StyleSheet.hairlineWidth,

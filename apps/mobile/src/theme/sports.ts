@@ -1,8 +1,8 @@
 /**
- * Sport metadata the screens need: which icon a sport uses. Sports have NO colours (spec 2.5); a sport is
- * shown by its icon plus its name in a `SportTag`.
+ * Sport metadata the screens need: which icon a sport uses and its colour (the colours live in tokens.ts).
  */
 import type { IconName } from "./icons";
+import { SPORT_COLORS, SPORT_PALETTE, gradient } from "./tokens";
 
 /** Activity slugs that share another sport's glyph. */
 export const SPORT_ALIASES: Readonly<Record<string, string>> = {
@@ -39,3 +39,11 @@ export function sportIconName(slug: string | null | undefined): IconName {
 
 /** What screens pass to sport-aware components: the slug and the localised name from the activity catalogue. */
 export type SportRef = { slug: string; name: string };
+
+/** One vivid colour per sport (tokens.ts); the backdrop breathes through SPORT_PALETTE. */
+export { SPORT_COLORS, SPORT_PALETTE };
+
+/** The colour for an activity slug; unknown sports use the brand glow. */
+export function sportColor(slug: string | null | undefined): string {
+  return SPORT_COLORS[resolveSportId(slug)] ?? gradient.glow;
+}

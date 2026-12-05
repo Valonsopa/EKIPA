@@ -20,6 +20,7 @@ import { useReducedMotion, useScreenPadding } from "../motion";
 import { color, control, iconSize, layout, motion, radius, space, textColor } from "../tokens";
 import { AppText } from "./AppText";
 import { Icon } from "./Icon";
+import { LiveBackdrop } from "./LiveBackdrop";
 
 export type HeaderAction =
   | { kind: "icon"; icon: IconName; accessibilityLabel: string; onPress: () => void }
@@ -233,7 +234,8 @@ export function Screen({
 
   return (
     <View style={styles.screen} testID={testID}>
-      <StatusBar style="dark" />
+      <LiveBackdrop />
+      <StatusBar style="light" />
       {keyboardAvoiding ? (
         <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
           {main}
@@ -248,8 +250,8 @@ export function Screen({
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.bg },
   flex: { flex: 1 },
-  statusBand: { backgroundColor: color.bg },
-  header: { backgroundColor: color.bg, zIndex: 1 },
+  statusBand: { backgroundColor: color.transparent },
+  header: { backgroundColor: color.transparent, zIndex: 1 },
   row: {
     minHeight: layout.headerHeight,
     flexDirection: "row",
@@ -282,8 +284,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: space[2],
     borderRadius: radius.sm,
   },
-  pressed: { backgroundColor: color.sunken },
+  pressed: { backgroundColor: color.glassStrong },
   textPressed: { backgroundColor: color.brand[50] },
   rule: { height: StyleSheet.hairlineWidth, backgroundColor: color.divider },
-  footer: { backgroundColor: color.bg, paddingTop: space[3] },
+  footer: { backgroundColor: "transparent", paddingTop: space[3] },
 });

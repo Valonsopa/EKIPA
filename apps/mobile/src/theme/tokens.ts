@@ -4,7 +4,7 @@
  * Spec: docs/design/brand-and-ui.md (binding). This is the ONLY file in apps/mobile that may contain hex
  * colour values. Screens and components import from here (or from "src/theme"), never hard-code values.
  *
- * Light ("paper") is the only scheme that ships. `darkColor` is defined for v1.1 (spec 2.6) and is not wired up.
+ * Launch redesign: a dark glass UI over a live sport-colour gradient. (Supersedes the light "paper" scheme of the first spec.)
  */
 import { Easing, type TextStyle } from "react-native";
 
@@ -26,68 +26,101 @@ export const neutral = {
   900: "#17150F",
 } as const;
 
-/** Bib orange, spec 2.2. `500` is a fill (never text on light); `700` is the brand text colour. */
+/** Brand orange. `700`/`800` are the brand text colours on the dark base; `500` is a fill. */
 export const brand = {
-  50: "#FFF0E8",
-  100: "#FFE1D3",
-  500: "#F2541B",
-  600: "#E04C16",
-  700: "#B23A0C",
-  800: "#9C330A",
+  50: "rgba(255,90,31,0.18)",
+  100: "rgba(255,90,31,0.30)",
+  500: "#D23F17",
+  600: "#B93412",
+  700: "#FFB08F",
+  800: "#FFCDB8",
 } as const;
 
+/** Launch redesign: dark glass UI. Opaque surfaces are for inputs and dialogs; `glass` is for cards over the backdrop. */
 export const color = {
-  /** Screen background ("paper") and the opaque header. */
-  bg: neutral[50],
-  /** Rows, inputs, tab bar, dialogs. */
-  surface: neutral[0],
+  /** Screen base under the live gradient backdrop. */
+  bg: "#0A0A12",
+  /** Inputs, dialogs, the picker: opaque so text stays readable over anything. */
+  surface: "#1A1A2A",
+  /** Cards and rows: translucent white over the live backdrop. */
+  glass: "rgba(255,255,255,0.07)",
+  glassStrong: "rgba(255,255,255,0.12)",
+  glassBorder: "rgba(255,255,255,0.16)",
   /** Skeletons, disabled fill, segmented track, avatar/crest fallback, sport tag. */
-  sunken: neutral[100],
-  /** Hairlines between rows. Decorative only, never the only boundary of a control. */
-  divider: neutral[200],
+  sunken: "rgba(255,255,255,0.08)",
+  /** Hairlines between rows. */
+  divider: "rgba(255,255,255,0.12)",
   /** Every interactive boundary: inputs, chips, secondary outlines, disabled dashed border. */
-  borderStrong: neutral[400],
+  borderStrong: "#8C8CAA",
   /** Focus ring (2 px). */
-  focus: brand[500],
+  focus: "#FFB08F",
 
-  text: neutral[900],
-  textSecondary: neutral[700],
-  textTertiary: neutral[500],
-  /** Disabled text stays legible on purpose (on `sunken`). */
-  textDisabled: neutral[500],
-  textInverse: neutral[0],
+  text: "#F7F7FC",
+  textSecondary: "#D6D6E6",
+  textTertiary: "#CACADE",
+  textDisabled: "#BCBCD2",
+  /** Text on the near-white selected chip and on light fills. */
+  textInverse: "#0A0A12",
   textLink: brand[700],
 
   brand,
-  /** Text and icons on brand.500 / brand.600. Never white on orange (3.47:1). */
-  onBrand: neutral[900],
-  /** Pressed fill for ink (selected chip) surfaces. */
-  inkPressed: neutral[800],
+  /** Text and icons on the brand gradient. */
+  onBrand: "#FFFFFF",
+  /** Pressed fill for the near-white (selected chip) surfaces. */
+  inkPressed: "#D9D9E8",
   /** Inactive slot squares and the free part of the long spots bar. */
-  neutral300: neutral[300],
+  neutral300: "#44445E",
 
   status: {
-    open: { fg: "#1C6B34", tint: "#E2F0E5", dot: "#238443" },
-    almostFull: { fg: "#7A4E00", tint: "#FBEFD0", dot: "#A36F00" },
-    full: { fg: neutral[700], tint: neutral[100], dot: neutral[400] },
-    live: { fill: "#C21F1A", on: neutral[0] },
-    confirmed: { fill: "#1C6B34", on: neutral[0] },
-    cancelled: { fg: neutral[500], tint: neutral[100] },
-    error: { fg: "#B3261E", tint: "#FBE6E4", fill: "#B3261E", fillPressed: "#8F1E18", on: neutral[0] },
-    warning: { fg: "#7A4E00", tint: "#FBEFD0" },
-    success: { fg: "#1C6B34", tint: "#E2F0E5" },
-    info: { fg: "#1D5A9E", tint: "#E3ECF7" },
+    open: { fg: "#5BE38B", tint: "rgba(91,227,139,0.16)", dot: "#34D26E" },
+    almostFull: { fg: "#FFC24D", tint: "rgba(255,194,77,0.16)", dot: "#FFB020" },
+    full: { fg: "#CBCBDD", tint: "rgba(255,255,255,0.08)", dot: "#8C8CAA" },
+    live: { fill: "#D92A3E", on: "#FFFFFF" },
+    confirmed: { fill: "#2BD27C", on: "#04210F" },
+    cancelled: { fg: "#C0C0D6", tint: "rgba(255,255,255,0.08)" },
+    error: { fg: "#FFA6A6", tint: "rgba(255,90,90,0.16)", fill: "#D23A40", fillPressed: "#B02F34", on: "#FFFFFF" },
+    warning: { fg: "#FFC24D", tint: "rgba(255,194,77,0.16)" },
+    success: { fg: "#5BE38B", tint: "rgba(91,227,139,0.16)" },
+    info: { fg: "#A9D1FF", tint: "rgba(140,194,255,0.16)" },
   },
 
   /** Behind dialogs and sheets. */
-  scrim: "rgba(23,21,15,0.48)",
-  /** Used only for elevation level 2 shadows. */
-  shadow: neutral[900],
+  scrim: "rgba(5,5,12,0.66)",
+  /** Shadow colour. */
+  shadow: "#000000",
   /** Fully transparent (edge fades, pressed reset). */
   transparent: "transparent",
   /** QR codes must be pure black modules on white for every scanner. */
   qr: { dark: "#000000", light: "#FFFFFF" },
 } as const;
+
+/** Strength of the sport-colour wash: at the very top (headings only), where cards start, and further down. The contrast test uses all three. */
+export const backdropAlpha = { top: 0.44, card: 0.2, low: 0.06 } as const;
+
+/** Brand gradient (buttons, active tab, highlights) and its glow. */
+export const gradient = {
+  brand: ["#D23F17", "#C2185B"],
+  brandPressed: ["#B93412", "#A01250"],
+  glow: "#FF3D6E",
+} as const;
+
+/** One vivid colour per sport; the live backdrop breathes through SPORT_PALETTE. */
+export const SPORT_COLORS: Readonly<Record<string, string>> = {
+  football: "#1FD068",
+  basketball: "#FF7A1A",
+  volleyball: "#F0A810",
+  tennis: "#8FD62B",
+  "table-tennis": "#FF4D8D",
+  esports: "#8B5CFF",
+};
+export const SPORT_PALETTE: readonly string[] = [
+  SPORT_COLORS.football,
+  SPORT_COLORS.basketball,
+  SPORT_COLORS["table-tennis"],
+  SPORT_COLORS.esports,
+  SPORT_COLORS.volleyball,
+  SPORT_COLORS.tennis,
+];
 
 /** Dark scheme (spec 2.6). Defined for v1.1 so it becomes a token swap; NOT shipped and NOT wired up. */
 export const darkColor = {
@@ -336,7 +369,7 @@ export const iconSize = { badge: 12, sportTag: 14, inline: 16, button: 20, heade
 // ---------------------------------------------------------------------------------------------------------------------
 
 /** That's all of them. `full` is for avatars and status dots ONLY. List sections have no radius. */
-export const radius = { sm: 4, md: 10, full: 9999 } as const;
+export const radius = { sm: 14, md: 20, full: 9999 } as const;
 /** Slot squares (1) and skeleton bars (2) are the only other values the spec names. */
 export const radiusDetail = { slot: 1, skeleton: 2 } as const;
 
@@ -348,10 +381,18 @@ export const elevation = {
   /** Dialogs, sheets, toasts. */
   2: {
     shadowColor: color.shadow,
-    shadowOpacity: 0.16,
-    shadowRadius: 16,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 6,
+    shadowOpacity: 0.4,
+    shadowRadius: 24,
+    shadowOffset: { width: 0, height: 10 },
+    elevation: 10,
+  },
+  /** Coloured glow under the primary button and the active tab. */
+  glow: {
+    shadowColor: gradient.glow,
+    shadowOpacity: 0.55,
+    shadowRadius: 18,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 9,
   },
 } as const;
 

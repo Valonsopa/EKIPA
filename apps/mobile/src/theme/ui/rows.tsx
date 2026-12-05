@@ -132,7 +132,7 @@ export function RowGroup({ children, testID }: { children: ReactNode; testID?: s
   // An empty list draws nothing (not a stray hairline); the screen shows its empty state instead.
   if (Children.toArray(children).length === 0) return null;
   return (
-    <View style={[styles.group, { marginHorizontal: -padding }]} testID={testID}>
+    <View style={styles.group} testID={testID}>
       {children}
     </View>
   );
@@ -540,7 +540,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: space[3],
-    backgroundColor: color.surface,
+    backgroundColor: color.transparent,
     paddingVertical: space[3],
     paddingHorizontal: space[4],
   },
@@ -555,7 +555,7 @@ const styles = StyleSheet.create({
     paddingLeft: space[4],
   },
   mainEnd: { paddingRight: space[4] },
-  below: { backgroundColor: color.surface, paddingBottom: space[3], paddingRight: space[4], alignItems: "flex-start" },
+  below: { backgroundColor: color.transparent, paddingBottom: space[3], paddingRight: space[4], alignItems: "flex-start" },
   matchRow: { minHeight: layout.rowMinHeight, alignItems: "flex-start" },
   pressed: { backgroundColor: color.sunken },
   leading: { alignSelf: "flex-start" },
@@ -563,7 +563,13 @@ const styles = StyleSheet.create({
   trailing: { alignItems: "flex-end", justifyContent: "center", paddingLeft: space[3], paddingRight: space[4], alignSelf: "stretch" },
   trailingGroup: { flexDirection: "row", alignItems: "center", gap: space[1] },
   divider: { height: StyleSheet.hairlineWidth, backgroundColor: color.divider },
-  group: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.divider },
+  group: {
+    backgroundColor: color.glass,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: color.glassBorder,
+    borderRadius: radius.md,
+    overflow: "hidden",
+  },
   subtitleLine: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space[2] },
   flexShrink: { flexShrink: 1 },
   timeColumn: { minWidth: layout.matchTimeColumn, maxWidth: layout.matchTimeColumn + space[6], gap: 2 },

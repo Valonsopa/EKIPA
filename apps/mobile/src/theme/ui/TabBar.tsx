@@ -1,9 +1,11 @@
 import { Animated, Pressable, StyleSheet, View } from "react-native";
+import { BlurView } from "expo-blur";
+import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { getCopy, type Locale } from "@ekipa/i18n";
 import type { IconName } from "../icons";
 import { usePressScale } from "../motion";
-import { color, control, iconSize, layout, motion, textColor, touch } from "../tokens";
+import { color, control, elevation, gradient, iconSize, layout, motion, radius, textColor, touch } from "../tokens";
 import { AppText } from "./AppText";
 import { Icon } from "./Icon";
 
@@ -49,6 +51,7 @@ export function TabBar<K extends string>({ tabs, activeKey, onSelect, testID }: 
       testID={testID}
       style={[styles.bar, { paddingBottom: Math.max(insets.bottom, layout.tabBarMinBottomPadding) }]}
     >
+      <BlurView pointerEvents="none" intensity={45} tint="dark" style={StyleSheet.absoluteFill} />
       {tabs.map((tab) => (
         <TabButton key={tab.key} tab={tab} selected={tab.key === activeKey} onPress={() => onSelect(tab.key)} />
       ))}
@@ -68,7 +71,15 @@ function TabButton<K extends string>({ tab, selected, onPress }: { tab: TabItem<
       onPressOut={onPressOut}
       style={styles.tab}
     >
-      <View style={[styles.indicator, selected ? styles.indicatorOn : null]} />
+      {selected ? (
+        <LinearGradient
+          pointerEvents="none"
+          colors={[...gradient.brand]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 0 }}
+          style={[styles.indicator, styles.indicatorOn]}
+        />
+      ) : null}
       <Animated.View style={{ transform: [{ scale }] }}>
         <Icon
           name={selected ? tab.iconSelected : tab.icon}
@@ -86,8 +97,8 @@ function TabButton<K extends string>({ tab, selected, onPress }: { tab: TabItem<
 const styles = StyleSheet.create({
   bar: {
     flexDirection: "row",
-    backgroundColor: color.surface,
-    borderTopColor: color.divider,
+    backgroundColor: "rgba(10,10,18,0.55)",
+    borderTopColor: color.glassBorder,
     borderTopWidth: StyleSheet.hairlineWidth,
   },
   tab: {
@@ -106,5 +117,5 @@ const styles = StyleSheet.create({
     width: control.tabIndicatorWidth,
     height: control.tabIndicatorHeight,
   },
-  indicatorOn: { backgroundColor: color.brand[500] },
+  indicatorOn: { ...elevation.glow, borderRadius: radius.full },
 });
