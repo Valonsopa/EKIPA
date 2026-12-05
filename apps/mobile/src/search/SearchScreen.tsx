@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { AccessibilityInfo, StyleSheet, View } from "react-native";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { AccessibilityInfo, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { getCopy, type Locale } from "@ekipa/i18n";
 import {
   blockUser,
@@ -16,16 +16,18 @@ import {
 import { activityName, useApp } from "../app/AppContext";
 import { useBack } from "../app/navigation";
 import { describeError } from "../i18n/errorMessages";
-import { CITY_IDS, CITY_SERVER_NAMES, cityName, displayCity, type CityId } from "../lib/cities";
+import { CITY_SERVER_NAMES, cityName, displayCity, type CityId } from "../lib/cities";
 import { dayLabel, formatTime, isToday } from "../lib/time";
 import { ReportButton } from "../moderation/ReportButton";
+import { FilterSheet } from "./FilterSheet";
+import { SearchBar } from "./SearchBar";
 import {
   AppText,
   Button,
-  ChipRow,
   ConfirmDialog,
   EmptyState,
   ErrorState,
+  Icon,
   InlineMessage,
   ListRow,
   LoadingState,
@@ -35,11 +37,14 @@ import {
   RowGroup,
   Screen,
   TeamRow,
-  TextField,
   VenueRow,
   fill,
+  color,
+  iconSize,
   pluralCategory,
+  radius,
   space,
+  textColor,
   useToast,
 } from "../theme";
 
@@ -206,6 +211,7 @@ export function SearchScreen() {
   const [items, setItems] = useState<SearchItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [suggestion, setSuggestion] = useState<Suggestion | null | "none">(null);
+  const [sheetOpen, setSheetOpen] = useState(false);
   const [requested, setRequested] = useState<Set<string>>(new Set());
   const [actionError, setActionError] = useState<string | null>(null);
   const request = useRef(0);
@@ -305,76 +311,39 @@ export function SearchScreen() {
   }
 
   const hasFilters = activeFilters(filters).length > 0;
+  // The text has its own bar; the filter button counts and the chips below it show everything else.
+  const appliedKeys = activeFilters(filters).filter((key) => key !== "query");
   const now = new Date();
 
   return (
     <Screen header={{ title: copy.ui.tabSearch, back }} keyboardAvoiding testID="search-screen">
       <View style={styles.sections}>
         <View style={styles.stack}>
-          <TextField
-            label={t.queryLabel}
+          <SearchBar
             locale={locale}
-            optional
             value={filters.query}
             onChangeText={(query) => setFilters((current) => ({ ...current, query }))}
-            placeholder={t.queryPlaceholder}
-            helper={t.queryHelper}
-            autoCapitalize="none"
-            autoCorrect={false}
-            returnKeyType="search"
-            maxLength={50}
-            showCounter="never"
-            testID="search-query"
+            activeCount={appliedKeys.length}
+            onOpenFilters={() => setSheetOpen(true)}
           />
-          <FilterGroup label={t.typeLabel}>
-            <ChipRow
-              options={typeOptions}
-              selected={filters.type}
-              onToggle={(type) => setFilters((current) => ({ ...current, type, mode: type === "AVAILABILITY" ? current.mode : null }))}
-              accessibilityLabel={t.typeLabel}
-              locale={locale}
-              testID="search-type"
-            />
-          </FilterGroup>
-          <FilterGroup label={t.sportLabel}>
-            <ChipRow
-              options={[{ value: "", label: t.sportAll }, ...activities.map((activity) => ({ value: activity.slug, label: activity.name }))]}
-              selected={filters.sport ?? ""}
-              onToggle={(slug) => setFilters((current) => ({ ...current, sport: slug === "" || slug === current.sport ? null : slug }))}
-              accessibilityLabel={t.sportLabel}
-              locale={locale}
-              testID="search-sport"
-            />
-          </FilterGroup>
-          <FilterGroup label={t.cityLabel}>
-            <ChipRow
-              options={[{ value: "", label: t.cityAll }, ...CITY_IDS.map((id) => ({ value: id, label: cityName(locale, id) }))]}
-              selected={filters.city ?? ""}
-              onToggle={(value) =>
-                setFilters((current) => ({ ...current, city: value === "" || value === current.city ? null : (value as CityId) }))
-              }
-              accessibilityLabel={t.cityLabel}
-              locale={locale}
-              testID="search-city"
-            />
-          </FilterGroup>
-          {filters.type === "AVAILABILITY" ? (
-            <FilterGroup label={t.modeLabel}>
-              <ChipRow
-                options={[
-                  { value: "", label: t.modeAll },
-                  { value: "PLAYER_LFG", label: t.modeLfg },
-                  { value: "INDIVIDUAL_LTP", label: t.modeLtp },
-                ]}
-                selected={filters.mode ?? ""}
-                onToggle={(value) =>
-                  setFilters((current) => ({ ...current, mode: value === "" ? null : (value as IndividualAvailabilityMode) }))
-                }
-                accessibilityLabel={t.modeLabel}
-                locale={locale}
-                testID="search-mode"
-              />
-            </FilterGroup>
+          {appliedKeys.length > 0 ? (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.applied} testID="search-applied">
+              {appliedKeys.map((key) => (
+                <Pressable
+                  key={key}
+                  accessibilityRole="button"
+                  accessibilityLabel={fill(t.removeFilter, { filter: filterLabel(key) })}
+                  onPress={() => setFilters((current) => withoutFilter(current, key))}
+                  style={({ pressed }) => [styles.appliedChip, pressed ? styles.appliedPressed : null]}
+                  testID={`search-applied-${key}`}
+                >
+                  <AppText variant="label" color="text">
+                    {filterLabel(key)}
+                  </AppText>
+                  <Icon name="close" size={iconSize.inline} color={textColor.textSecondary} />
+                </Pressable>
+              ))}
+            </ScrollView>
           ) : null}
         </View>
 
@@ -430,18 +399,16 @@ export function SearchScreen() {
         )}
         </View>
       </View>
+      <FilterSheet
+        visible={sheetOpen}
+        locale={locale}
+        filters={filters}
+        activities={activities}
+        onChange={setFilters}
+        onReset={() => setFilters((current) => ({ ...EMPTY_FILTERS, query: current.query }))}
+        onClose={() => setSheetOpen(false)}
+      />
     </Screen>
-  );
-}
-
-function FilterGroup({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <View style={styles.group}>
-      <AppText variant="label" color="textSecondary">
-        {label}
-      </AppText>
-      {children}
-    </View>
   );
 }
 
@@ -617,6 +584,18 @@ function ResultRow({
 const styles = StyleSheet.create({
   sections: { gap: space[6], paddingTop: space[2] },
   stack: { gap: space[4] },
-  group: { gap: space[2] },
+  applied: { gap: space[2] },
+  appliedChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: space[2],
+    minHeight: 36,
+    paddingHorizontal: space[3],
+    borderRadius: radius.full,
+    backgroundColor: color.brand[50],
+    borderWidth: 1,
+    borderColor: color.brand[500],
+  },
+  appliedPressed: { opacity: 0.75 },
   menu: { flexDirection: "row", flexWrap: "wrap", gap: space[1], paddingHorizontal: space[4], paddingBottom: space[3] },
 });

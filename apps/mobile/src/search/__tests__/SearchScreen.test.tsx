@@ -5,6 +5,7 @@ import type { Match } from "../../api";
 import { fakeApp, withApp } from "../../app/testing/fakeApp";
 import { pressable, texts } from "../../moderation/testing/renderHelpers";
 import { activeFilters, EMPTY_FILTERS, SearchScreen, withoutFilter } from "../SearchScreen";
+import { fill } from "../../theme";
 
 jest.mock("expo-secure-store", () => ({
   getItemAsync: jest.fn(async () => null),
@@ -61,6 +62,13 @@ async function settle() {
   });
 }
 
+/** The filters live in a sheet behind the filter button at the end of the search bar. */
+async function openFilters(renderer: ReactTestRenderer) {
+  await act(async () => {
+    renderer.root.findAll((node) => node.props.testID === "search-filter-button" && typeof node.props.onPress === "function")[0].props.onPress();
+  });
+}
+
 async function tapChip(renderer: ReactTestRenderer, label: string) {
   await act(async () => {
     pressable(renderer, label, "radio").props.onPress();
@@ -100,6 +108,7 @@ describe("SearchScreen empty state", () => {
     // Filters alone search: with no text the browse endpoints answer.
     expect(texts(screen)).toEqual(expect.arrayContaining(["Game a", "Game b"]));
 
+    await openFilters(screen);
     await tapChip(screen, t.typeMatches);
     await tapChip(screen, "Basketball");
     expect(mocked.searchDiscoveries).not.toHaveBeenCalled();
@@ -123,8 +132,61 @@ describe("SearchScreen empty state", () => {
     });
     if (!renderer) throw new Error("Search did not render");
     await settle();
+    await openFilters(renderer);
     await tapChip(renderer, t.typeMatches);
     expect(texts(renderer)).toEqual(expect.arrayContaining([t.emptyTitle, t.emptyFallback]));
+  });
+});
+
+describe("SearchScreen bar and filter sheet", () => {
+  beforeEach(() => {
+    Object.values(mocked).forEach((mock) => mock.mockReset());
+    mocked.listMatches.mockResolvedValue([footballMatch("a")]);
+    mocked.listAvailability.mockResolvedValue([]);
+    mocked.listOfficialTeams.mockResolvedValue([]);
+    mocked.searchVenues.mockResolvedValue({ items: [], page: 0, size: 20, totalItems: 0, hasNext: false });
+    mocked.searchDiscoveries.mockResolvedValue([]);
+  });
+
+  it("shows no filter chips on the screen, counts active filters on the filter button and resets them", async () => {
+    let renderer: ReactTestRenderer | undefined;
+    await act(async () => {
+      renderer = create(withApp(<SearchScreen />, fakeApp({ stack: [{ name: "search" }] })));
+    });
+    if (!renderer) throw new Error("Search did not render");
+    const screen = renderer;
+    await settle();
+    // Nothing but the bar: the sport and city choices are not on the page until the sheet opens.
+    expect(texts(screen)).not.toContain(t.sportLabel);
+    expect(screen.root.findAll((node) => node.props.testID === "search-filter-count")).toHaveLength(0);
+
+    await openFilters(screen);
+    await tapChip(screen, t.typeMatches);
+    await tapChip(screen, "Football");
+    expect(screen.root.findAll((node) => node.props.testID === "search-filter-count" && typeof node.type === "string")).toHaveLength(1);
+    expect(screen.root.findAll((node) => node.props.accessibilityLabel === fill(t.filtersOpenCount, { n: 2 })).length).toBeGreaterThan(0);
+
+    await act(async () => {
+      screen.root.findAll((node) => node.props.testID === "search-filters-reset" && typeof node.props.onPress === "function")[0].props.onPress();
+    });
+    await settle();
+    expect(screen.root.findAll((node) => node.props.testID === "search-filter-count")).toHaveLength(0);
+  });
+
+  it("clears the typed text with the x in the bar", async () => {
+    let renderer: ReactTestRenderer | undefined;
+    await act(async () => {
+      renderer = create(withApp(<SearchScreen />, fakeApp({ stack: [{ name: "search" }] })));
+    });
+    if (!renderer) throw new Error("Search did not render");
+    const screen = renderer;
+    await act(async () => {
+      screen.root.findAll((node) => node.props.testID === "search-query")[0].props.onChangeText("dri");
+    });
+    await act(async () => {
+      screen.root.findAll((node) => node.props.testID === "search-clear" && typeof node.props.onPress === "function")[0].props.onPress();
+    });
+    expect(screen.root.findAll((node) => node.props.testID === "search-query")[0].props.value).toBe("");
   });
 });
 
