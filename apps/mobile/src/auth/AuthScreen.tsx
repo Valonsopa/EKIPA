@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
-import { BackHandler, Image, type ImageSourcePropType, Pressable, StyleSheet, View } from "react-native";
+import { BackHandler, Pressable, StyleSheet, View } from "react-native";
 import { getCopy, type Locale } from "@ekipa/i18n";
 import { login, register, requestPasswordReset, resendVerification, resetPassword, verifyEmail } from "../api";
-import { WelcomeHero } from "./WelcomeHero";
+import { PitchRing } from "./PitchRing";
+import { WelcomeWallpaper } from "./WelcomeHero";
 import { LOCALES, LOCALE_FLAGS } from "../i18n/locale";
 import { describeError, isEmailNotVerified } from "../i18n/errorMessages";
 import {
@@ -48,8 +49,6 @@ type Errors = Partial<Record<"email" | "password" | "username" | "displayName" |
  * Welcome, sign up, verify email (with resend), sign in, forgot and reset password. Every step is a full screen
  * with a fixed header; sign-in lands on Home.
  */
-const LOGO = require("../../assets/brand/icon.png") as ImageSourcePropType;
-
 export function AuthFlow({ locale, onChangeLocale, onSignedIn, notice = null, initialStep = "welcome" }: Props) {
   const copy = getCopy(locale);
   const t = copy.auth;
@@ -323,10 +322,12 @@ export function AuthFlow({ locale, onChangeLocale, onSignedIn, notice = null, in
 
   if (step === "welcome") {
     return (
-      <Screen bottom="safeArea" scroll={false} contentStyle={styles.welcomeFrame} testID="auth-welcome">
+      <Screen bottom="safeArea" scroll={false} backdrop={<WelcomeWallpaper />} contentStyle={styles.welcomeFrame} testID="auth-welcome">
         <View style={styles.welcomeTop}>
           {noticeBanner}
-          <Image source={LOGO} style={styles.logo} accessible={false} />
+          <View style={styles.logo}>
+            <PitchRing size={104} />
+          </View>
           <AppText variant="wordmark" style={styles.name} accessibilityRole="header">
             EKIPA
           </AppText>
@@ -334,7 +335,7 @@ export function AuthFlow({ locale, onChangeLocale, onSignedIn, notice = null, in
             {t.welcomeHook}
           </AppText>
         </View>
-        <WelcomeHero />
+        <View style={styles.spacer} />
         <View style={styles.actions}>
           {info ? <Banner tone="warning" locale={locale} message={info} testID="auth-social-soon" /> : null}
           <View style={styles.socialRow}>
@@ -609,7 +610,8 @@ const styles = StyleSheet.create({
   welcomeFrame: { paddingHorizontal: space[5], paddingTop: space[4], paddingBottom: space[8], gap: space[4] },
   welcomeTop: { gap: space[2], alignItems: "stretch" },
   center: { textAlign: "center" },
-  logo: { alignSelf: "center", width: 88, height: 88, borderRadius: radius.md, marginBottom: space[1], ...elevation.glow },
+  logo: { alignSelf: "center", marginTop: space[8], marginBottom: space[1] },
+  spacer: { flex: 1 },
   name: { textAlign: "center", fontSize: 46, lineHeight: 52, letterSpacing: 4 },
   flags: { flexDirection: "row", justifyContent: "center", gap: space[3] },
   flag: { width: 44, height: 36, borderRadius: radius.full, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: color.glassBorder, backgroundColor: color.glass },

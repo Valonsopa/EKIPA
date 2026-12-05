@@ -156,6 +156,8 @@ export type ScreenProps = {
   /** Forms: avoid the keyboard so the focused field and its error stay visible. */
   keyboardAvoiding?: boolean;
   refreshControl?: ReactElement<RefreshControlProps>;
+  /** Replaces nothing: drawn over the live backdrop and under the content (a full-screen picture). */
+  backdrop?: ReactNode;
   /** Layout-only overrides for the content container. */
   contentStyle?: StyleProp<ViewStyle>;
   testID?: string;
@@ -175,6 +177,7 @@ export function Screen({
   keyboardAvoiding = false,
   refreshControl,
   contentStyle,
+  backdrop,
   testID,
 }: ScreenProps) {
   const insets = useSafeAreaInsets();
@@ -235,6 +238,7 @@ export function Screen({
   return (
     <View style={styles.screen} testID={testID}>
       <LiveBackdrop />
+      {backdrop}
       <StatusBar style="light" />
       {keyboardAvoiding ? (
         <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>

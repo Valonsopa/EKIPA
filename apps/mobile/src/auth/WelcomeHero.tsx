@@ -1,18 +1,18 @@
 import { Image, StyleSheet, View, type ImageSourcePropType } from "react-native";
 
-/** One picture with every sport in it. Its edges are already faded to transparent, so it melts into the backdrop. */
-const SPORTS = require("../../assets/brand/welcome-sports.webp") as ImageSourcePropType;
+/** One wallpaper with every sport in it (football in front). Its top and bottom fade out, so the text and buttons stay readable. */
+const WALLPAPER = require("../../assets/brand/welcome-wallpaper.webp") as ImageSourcePropType;
 
-/** The picture in the middle of the welcome screen. Decorative: hidden from screen readers. */
-export function WelcomeHero() {
+/** Full-screen background of the welcome screen. Decorative: hidden from screen readers. */
+export function WelcomeWallpaper() {
   return (
-    <View style={styles.wrap} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" testID="welcome-hero">
-      <Image source={SPORTS} style={styles.photo} resizeMode="cover" accessible={false} />
+    <View pointerEvents="none" style={styles.fill} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" testID="welcome-hero">
+      <Image source={WALLPAPER} style={styles.photo} resizeMode="cover" accessible={false} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  wrap: { flex: 1, minHeight: 120, alignItems: "center", justifyContent: "center" },
-  photo: { width: "100%", height: "100%", opacity: 0.75 },
+  fill: { ...(StyleSheet.absoluteFill as object) },
+  photo: { width: "100%", height: "100%", opacity: 0.8 },
 });
