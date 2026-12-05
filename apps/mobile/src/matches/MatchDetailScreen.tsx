@@ -35,12 +35,14 @@ import {
   ListRow,
   LoadingState,
   PlayerRow,
+  RowGroup,
   Screen,
   SectionHeader,
   SpotsLeft,
   SportTag,
   StatusBadge,
   TextField,
+  color,
   fill,
   motion,
   space,
@@ -250,6 +252,7 @@ export function MatchDetailScreen({ matchId, now: fixedNow }: { matchId: string;
       bottom="safeArea"
       refreshControl={
         <RefreshControl
+          tintColor={color.text}
           refreshing={refreshing}
           onRefresh={async () => {
             setRefreshing(true);
@@ -300,12 +303,12 @@ export function MatchDetailScreen({ matchId, now: fixedNow }: { matchId: string;
         {primaryAction}
         {owner && !started ? <InlineMessage tone="info" message={t.youOwn} /> : null}
 
-        <View style={styles.actions}>
-          {place ? (
+        {/* Share lives in the header; directions is the one inline secondary action. */}
+        {place ? (
+          <View style={styles.actions}>
             <Button variant="secondary" size="sm" fullWidth={false} icon="place" label={t.directions} onPress={() => void openDirections(locale, match)} />
-          ) : null}
-          <Button variant="secondary" size="sm" fullWidth={false} icon="share" label={t.share} onPress={() => void shareMatch(locale, activities, match)} />
-        </View>
+          </View>
+        ) : null}
 
         {match.description ? (
           <View style={styles.stack}>
@@ -319,33 +322,35 @@ export function MatchDetailScreen({ matchId, now: fixedNow }: { matchId: string;
           {participants.length === 0 ? (
             <AppText color="textSecondary">{t.noPlayers}</AppText>
           ) : (
-            participants.map((person) => (
-              <PlayerRow
-                key={person.userId}
-                locale={locale}
-                displayName={person.displayName}
-                username={person.username}
-                detail={person.checkedInAt ? t.checkedIn : undefined}
-                trailing={
-                  owner && started && !person.checkedInAt ? (
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      fullWidth={false}
-                      label={t.checkIn}
-                      loading={busy === `checkIn:${person.userId}`}
-                      onPress={() =>
-                        act(`checkIn:${person.userId}`, async () => {
-                          await checkInMatchParticipant(match.id, person.userId);
-                          toast.show(t.checkInDone);
-                          void load();
-                        })
-                      }
-                    />
-                  ) : undefined
-                }
-              />
-            ))
+            <RowGroup>
+              {participants.map((person) => (
+                <PlayerRow
+                  key={person.userId}
+                  locale={locale}
+                  displayName={person.displayName}
+                  username={person.username}
+                  detail={person.checkedInAt ? t.checkedIn : undefined}
+                  trailing={
+                    owner && started && !person.checkedInAt ? (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        fullWidth={false}
+                        label={t.checkIn}
+                        loading={busy === `checkIn:${person.userId}`}
+                        onPress={() =>
+                          act(`checkIn:${person.userId}`, async () => {
+                            await checkInMatchParticipant(match.id, person.userId);
+                            toast.show(t.checkInDone);
+                            void load();
+                          })
+                        }
+                      />
+                    ) : undefined
+                  }
+                />
+              ))}
+            </RowGroup>
           )}
         </View>
 
@@ -355,35 +360,37 @@ export function MatchDetailScreen({ matchId, now: fixedNow }: { matchId: string;
             {friends.length === 0 ? (
               <AppText color="textSecondary">{t.noFriendsToInvite}</AppText>
             ) : (
-              friends
-                .filter((friend) => !participants.some((person) => person.userId === friend.id))
-                .map((friend) => (
-                  <ListRow
-                    key={friend.id}
-                    title={friend.displayName}
-                    subtitle={`@${friend.username}`}
-                    trailing={
-                      invited.has(friend.id) ? (
-                        <StatusBadge status="pending" locale={locale} label={t.invited} />
-                      ) : (
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          fullWidth={false}
-                          label={t.invite}
-                          loading={busy === `invite:${friend.id}`}
-                          onPress={() =>
-                            act(`invite:${friend.id}`, async () => {
-                              await inviteToMatch(match.id, friend.id);
-                              setInvited((current) => new Set(current).add(friend.id));
-                              toast.show(t.invited);
-                            })
-                          }
-                        />
-                      )
-                    }
-                  />
-                ))
+              <RowGroup>
+                {friends
+                  .filter((friend) => !participants.some((person) => person.userId === friend.id))
+                  .map((friend) => (
+                    <ListRow
+                      key={friend.id}
+                      title={friend.displayName}
+                      subtitle={`@${friend.username}`}
+                      trailing={
+                        invited.has(friend.id) ? (
+                          <StatusBadge status="pending" locale={locale} label={t.invited} />
+                        ) : (
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            fullWidth={false}
+                            label={t.invite}
+                            loading={busy === `invite:${friend.id}`}
+                            onPress={() =>
+                              act(`invite:${friend.id}`, async () => {
+                                await inviteToMatch(match.id, friend.id);
+                                setInvited((current) => new Set(current).add(friend.id));
+                                toast.show(t.invited);
+                              })
+                            }
+                          />
+                        )
+                      }
+                    />
+                  ))}
+              </RowGroup>
             )}
           </View>
         ) : null}

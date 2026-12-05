@@ -18,12 +18,16 @@ import {
   Button,
   ChipRow,
   ConfirmDialog,
+  Crest,
   EmptyState,
   ErrorState,
+  ListRow,
   LoadingState,
+  RowGroup,
   Screen,
   SectionHeader,
-  TeamRow,
+  SportTag,
+  StatusBadge,
   TextField,
   fill,
   space,
@@ -35,6 +39,8 @@ type Props = {
   activities: Activity[];
   selectedActivitySlugs: string[];
   onClose: () => void;
+  /** Screen-reader label of the back button, naming the real parent ("Back to Home"). Default: back to Teams. */
+  backLabel?: string;
   onSessionExpired: () => void;
 };
 
@@ -45,7 +51,7 @@ export const SQUAD_DESCRIPTION_MAX = 500;
 const ALL = "all";
 
 /** Casual squads: informal groups that play together. Browse, join or leave, and create one for a sport on my profile. */
-export function CasualSquadScreen({ locale, activities, selectedActivitySlugs, onClose, onSessionExpired }: Props) {
+export function CasualSquadScreen({ locale, activities, selectedActivitySlugs, onClose, backLabel, onSessionExpired }: Props) {
   const copy = getCopy(locale);
   const t = copy.squadUi;
   const toast = useToast();
@@ -160,6 +166,7 @@ export function CasualSquadScreen({ locale, activities, selectedActivitySlugs, o
       return (
         <Button
           size="sm"
+          variant="secondary"
           fullWidth={false}
           label={copy.casualSquadJoin}
           loading={loading}
@@ -174,7 +181,7 @@ export function CasualSquadScreen({ locale, activities, selectedActivitySlugs, o
 
   return (
     <Screen
-      header={{ title: copy.casualSquadsTitle, back: { onPress: onClose, accessibilityLabel: fill(copy.ui.backTo, { parent: copy.ui.tabTeams }) } }}
+      header={{ title: copy.casualSquadsTitle, back: { onPress: onClose, accessibilityLabel: backLabel ?? fill(copy.ui.backTo, { parent: copy.ui.tabTeams }) } }}
       bottom="safeArea"
       keyboardAvoiding
       testID="squads"
@@ -231,31 +238,32 @@ export function CasualSquadScreen({ locale, activities, selectedActivitySlugs, o
               testID="squads-empty"
             />
           ) : (
-            <View>
-              {squads.map((squad) => (
-                <View key={squad.id} style={styles.squad} testID={`squad-${squad.id}`}>
-                  <TeamRow
-                    locale={locale}
-                    name={squad.name}
-                    sport={{ slug: squad.activitySlug, name: sportName(squad.activitySlug, squad.activityName) }}
-                    memberCount={squad.memberCount}
-                    capacity={squad.maxMembers}
-                    role={`@${squad.ownerUsername}`}
+            <RowGroup>
+              {squads.map((squad) => {
+                const sport = { slug: squad.activitySlug, name: sportName(squad.activitySlug, squad.activityName) };
+                const members = fill(copy.ui.teamPlayersOf, { n: squad.memberCount, max: squad.maxMembers });
+                // One dense row: crest, name, sport · fill · owner, description, and at most one inline action.
+                return (
+                  <ListRow
+                    key={squad.id}
+                    testID={`squad-${squad.id}`}
+                    title={squad.name}
+                    leading={<Crest name={squad.name} sportSlug={squad.activitySlug} />}
+                    subtitle={
+                      <View style={styles.subtitle}>
+                        <SportTag sport={sport} />
+                        <AppText variant="caption" color="textSecondary" style={styles.shrink}>
+                          {`${members} · @${squad.ownerUsername}`}
+                        </AppText>
+                      </View>
+                    }
+                    meta={squad.description || undefined}
+                    trailing={squadAction(squad) ?? <StatusBadge status="full" locale={locale} label={copy.casualSquadFull} />}
+                    accessibilityLabel={[squad.name, sport.name, members, squad.status === "OPEN" ? copy.casualSquadOpen : copy.casualSquadFull].join(", ")}
                   />
-                  {squad.description ? (
-                    <AppText variant="caption" color="textSecondary" style={styles.inset}>
-                      {squad.description}
-                    </AppText>
-                  ) : null}
-                  <View style={[styles.inset, styles.actionRow]}>
-                    <AppText variant="caption" color={squad.status === "OPEN" ? "open" : "full"}>
-                      {squad.status === "OPEN" ? copy.casualSquadOpen : copy.casualSquadFull}
-                    </AppText>
-                    {squadAction(squad)}
-                  </View>
-                </View>
-              ))}
-            </View>
+                );
+              })}
+            </RowGroup>
           )}
         </View>
 
@@ -330,8 +338,8 @@ export function CasualSquadScreen({ locale, activities, selectedActivitySlugs, o
 
       <ConfirmDialog
         visible={cancelTarget !== null}
-        title={copy.casualSquadCancel}
-        body={copy.casualSquadCancelConfirmation}
+        title={fill(copy.casualSquadCancelConfirmation, { name: cancelTarget?.name ?? "" })}
+        body={t.cancelBody}
         confirmLabel={copy.casualSquadCancel}
         cancelLabel={t.keep}
         destructive
@@ -350,7 +358,6 @@ export function CasualSquadScreen({ locale, activities, selectedActivitySlugs, o
 const styles = StyleSheet.create({
   sections: { gap: space[6], paddingTop: space[2] },
   stack: { gap: space[3] },
-  squad: { paddingBottom: space[3] },
-  inset: { paddingHorizontal: space[4] },
-  actionRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space[2] },
+  subtitle: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space[2] },
+  shrink: { flexShrink: 1 },
 });

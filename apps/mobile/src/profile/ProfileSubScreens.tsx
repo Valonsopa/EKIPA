@@ -52,11 +52,13 @@ import {
   ListRow,
   LoadingState,
   PlayerRow,
+  RowGroup,
   Screen,
   SectionHeader,
   SegmentedControl,
   StatusBadge,
   TextField,
+  color,
   fill,
   space,
   useToast,
@@ -281,6 +283,7 @@ export function LookingToPlayScreen() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [reportingMatch, setReportingMatch] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoadError(null);
@@ -451,46 +454,48 @@ export function LookingToPlayScreen() {
           ) : posts.length === 0 ? (
             <AppText color="textSecondary">{copy.noAvailabilityPosts}</AppText>
           ) : (
-            posts.map((post) => {
-              const badge = postStatus(locale, post.status);
-              const mine = post.userId === me?.id && post.status === "OPEN";
-              return (
-                <View key={post.id} style={styles.card}>
-                  <ListRow
-                    title={`${post.displayName} · ${activityName(activities, post.activitySlug)}`}
-                    subtitle={[post.mode === "PLAYER_LFG" ? copy.availabilityLfg : copy.availabilityLtp, windowText(locale, post.availableFrom, post.availableUntil), post.platform]
-                      .filter(Boolean)
-                      .join(" · ")}
-                    meta={post.message ?? undefined}
-                    trailing={<StatusBadge status={badge.status} locale={locale} label={badge.label} />}
-                    divider={!mine}
-                  />
-                  {mine ? (
-                    <View style={styles.inset}>
-                      {friends
-                        .filter((friend) => !invited(post.id, friend.id))
-                        .map((friend) => (
-                          <Button
-                            key={friend.id}
-                            size="sm"
-                            variant="secondary"
-                            label={fill(copy.inviteFriend, { name: friend.displayName })}
-                            loading={busy === `invite-${post.id}-${friend.id}`}
-                            onPress={() => void run(`invite-${post.id}-${friend.id}`, () => inviteToAvailability(post.id, friend.id), copy.invitationSent)}
-                          />
-                        ))}
-                      <Button
-                        size="sm"
-                        variant="tertiary"
-                        label={copy.closeAvailability}
-                        loading={busy === `close-${post.id}`}
-                        onPress={() => void run(`close-${post.id}`, () => closeAvailability(post.id), copy.availabilityClosed, () => setMatches(null))}
-                      />
-                    </View>
-                  ) : null}
-                </View>
-              );
-            })
+            <RowGroup>
+              {posts.map((post) => {
+                const badge = postStatus(locale, post.status);
+                const mine = post.userId === me?.id && post.status === "OPEN";
+                return (
+                  <View key={post.id} style={styles.card}>
+                    <ListRow
+                      title={`${post.displayName} · ${activityName(activities, post.activitySlug)}`}
+                      subtitle={[post.mode === "PLAYER_LFG" ? copy.availabilityLfg : copy.availabilityLtp, windowText(locale, post.availableFrom, post.availableUntil), post.platform]
+                        .filter(Boolean)
+                        .join(" · ")}
+                      meta={post.message ?? undefined}
+                      trailing={<StatusBadge status={badge.status} locale={locale} label={badge.label} />}
+                      divider={!mine}
+                    />
+                    {mine ? (
+                      <View style={[styles.inset, styles.revealed]}>
+                        {friends
+                          .filter((friend) => !invited(post.id, friend.id))
+                          .map((friend) => (
+                            <Button
+                              key={friend.id}
+                              size="sm"
+                              variant="secondary"
+                              label={fill(copy.inviteFriend, { name: friend.displayName })}
+                              loading={busy === `invite-${post.id}-${friend.id}`}
+                              onPress={() => void run(`invite-${post.id}-${friend.id}`, () => inviteToAvailability(post.id, friend.id), copy.invitationSent)}
+                            />
+                          ))}
+                        <Button
+                          size="sm"
+                          variant="tertiary"
+                          label={copy.closeAvailability}
+                          loading={busy === `close-${post.id}`}
+                          onPress={() => void run(`close-${post.id}`, () => closeAvailability(post.id), copy.availabilityClosed, () => setMatches(null))}
+                        />
+                      </View>
+                    ) : null}
+                  </View>
+                );
+              })}
+            </RowGroup>
           )}
         </View>
 
@@ -506,91 +511,101 @@ export function LookingToPlayScreen() {
             testID="ltp-find"
           />
           {matches !== null && matches.length === 0 ? <AppText color="textSecondary">{copy.noAvailabilityMatches}</AppText> : null}
-          {(matches ?? []).map((match) => {
-            const friend = friends.find((item) => item.id === match.userId);
-            return (
-              <View key={match.id}>
-                <PlayerRow
-                  locale={locale}
-                  displayName={match.displayName}
-                  username={match.username}
-                  city={match.city ?? undefined}
-                  detail={[
-                    activityName(activities, match.activitySlug),
-                    match.mode === "PLAYER_LFG" ? copy.availabilityLfg : copy.availabilityLtp,
-                    match.sameCity ? copy.sameCity : null,
-                    windowText(locale, match.availableFrom, match.availableUntil),
-                    match.message,
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
-                  trailing={
-                    friend && !invited(match.sourceAvailabilityId, match.userId) ? (
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        fullWidth={false}
-                        label={fill(copy.inviteFriend, { name: friend.displayName })}
-                        loading={busy === `invite-${match.id}`}
-                        onPress={() => void run(`invite-${match.id}`, () => inviteToAvailability(match.sourceAvailabilityId, match.userId), copy.invitationSent)}
-                      />
-                    ) : undefined
-                  }
-                />
-                <View style={styles.inset}>
-                  <ReportButton locale={locale} targetType="POST" targetId={match.id} onSessionExpired={onSessionExpired} />
+          <RowGroup>
+            {(matches ?? []).map((match) => {
+              const friend = friends.find((item) => item.id === match.userId);
+              return (
+                <View key={match.id}>
+                  <PlayerRow
+                    locale={locale}
+                    displayName={match.displayName}
+                    username={match.username}
+                    city={match.city ?? undefined}
+                    detail={[
+                      activityName(activities, match.activitySlug),
+                      match.mode === "PLAYER_LFG" ? copy.availabilityLfg : copy.availabilityLtp,
+                      match.sameCity ? copy.sameCity : null,
+                      windowText(locale, match.availableFrom, match.availableUntil),
+                      match.message,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                    trailing={
+                      friend && !invited(match.sourceAvailabilityId, match.userId) ? (
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          fullWidth={false}
+                          label={fill(copy.inviteFriend, { name: friend.displayName })}
+                          loading={busy === `invite-${match.id}`}
+                          onPress={() => void run(`invite-${match.id}`, () => inviteToAvailability(match.sourceAvailabilityId, match.userId), copy.invitationSent)}
+                        />
+                      ) : undefined
+                    }
+                    onMore={() => setReportingMatch((current) => (current === match.id ? null : match.id))}
+                  />
+                  <ReportButton
+                    locale={locale}
+                    targetType="POST"
+                    targetId={match.id}
+                    onSessionExpired={onSessionExpired}
+                    open={reportingMatch === match.id}
+                    onOpenChange={(open) => setReportingMatch(open ? match.id : null)}
+                  />
                 </View>
-              </View>
-            );
-          })}
+              );
+            })}
+          </RowGroup>
         </View>
 
         <View>
           <SectionHeader title={copy.availabilityInvitations} />
           {invitations.length === 0 ? <AppText color="textSecondary">{copy.noAvailabilityInvitations}</AppText> : null}
-          {invitations.map((invitation) => {
-            const badge = inviteStatus(locale, invitation.status);
-            const pending = invitation.status === "PENDING";
-            return (
-              <ListRow
-                key={invitation.id}
-                title={invitation.incoming ? invitation.ownerDisplayName : invitation.inviteeDisplayName}
-                subtitle={activityName(activities, invitation.activitySlug)}
-                meta={invitation.message ?? undefined}
-                trailing={
-                  pending && invitation.incoming ? (
-                    <View style={styles.rowActions}>
-                      <Button
-                        size="sm"
-                        fullWidth={false}
-                        label={copy.accept}
-                        loading={busy === `accept-${invitation.id}`}
-                        onPress={() => void run(`accept-${invitation.id}`, () => respondToAvailabilityInvitation(invitation.id, "accept"), copy.invitationAccepted)}
-                      />
+          <RowGroup>
+            {invitations.map((invitation) => {
+              const badge = inviteStatus(locale, invitation.status);
+              const pending = invitation.status === "PENDING";
+              return (
+                <ListRow
+                  key={invitation.id}
+                  title={invitation.incoming ? invitation.ownerDisplayName : invitation.inviteeDisplayName}
+                  subtitle={activityName(activities, invitation.activitySlug)}
+                  meta={invitation.message ?? undefined}
+                  trailing={
+                    pending && invitation.incoming ? (
+                      <View style={styles.rowActions}>
+                        <Button
+                          size="sm"
+                          fullWidth={false}
+                          label={copy.accept}
+                          loading={busy === `accept-${invitation.id}`}
+                          onPress={() => void run(`accept-${invitation.id}`, () => respondToAvailabilityInvitation(invitation.id, "accept"), copy.invitationAccepted)}
+                        />
+                        <Button
+                          size="sm"
+                          variant="tertiary"
+                          fullWidth={false}
+                          label={copy.decline}
+                          onPress={() => void run(`decline-${invitation.id}`, () => respondToAvailabilityInvitation(invitation.id, "decline"), copy.invitationDeclined)}
+                        />
+                      </View>
+                    ) : pending ? (
                       <Button
                         size="sm"
                         variant="tertiary"
                         fullWidth={false}
-                        label={copy.decline}
-                        onPress={() => void run(`decline-${invitation.id}`, () => respondToAvailabilityInvitation(invitation.id, "decline"), copy.invitationDeclined)}
+                        label={copy.cancelRequest}
+                        loading={busy === `cancel-${invitation.id}`}
+                        onPress={() => void run(`cancel-${invitation.id}`, () => cancelAvailabilityInvitation(invitation.id), copy.invitationCancelled)}
                       />
-                    </View>
-                  ) : pending ? (
-                    <Button
-                      size="sm"
-                      variant="tertiary"
-                      fullWidth={false}
-                      label={copy.cancelRequest}
-                      loading={busy === `cancel-${invitation.id}`}
-                      onPress={() => void run(`cancel-${invitation.id}`, () => cancelAvailabilityInvitation(invitation.id), copy.invitationCancelled)}
-                    />
-                  ) : (
-                    <StatusBadge status={badge.status} locale={locale} label={badge.label} />
-                  )
-                }
-              />
-            );
-          })}
+                    ) : (
+                      <StatusBadge status={badge.status} locale={locale} label={badge.label} />
+                    )
+                  }
+                />
+              );
+            })}
+          </RowGroup>
         </View>
       </View>
     </Screen>
@@ -613,6 +628,7 @@ export function FriendsScreen() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [openFriend, setOpenFriend] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<PendingConfirm>(null);
 
   const load = useCallback(async () => {
@@ -662,24 +678,26 @@ export function FriendsScreen() {
           <View>
             <SectionHeader title={copy.friendRequests} />
             {requests.length === 0 ? <AppText color="textSecondary">{copy.noFriendRequests}</AppText> : null}
-            {requests.map((request) => (
-              <PlayerRow
-                key={request.userId}
-                locale={locale}
-                displayName={request.displayName}
-                username={request.username}
-                trailing={
-                  request.incoming ? (
-                    <View style={styles.rowActions}>
-                      <Button size="sm" fullWidth={false} label={copy.accept} loading={busy === request.userId} onPress={() => void run(request.userId, () => acceptFriendRequest(request.userId))} />
-                      <Button size="sm" variant="tertiary" fullWidth={false} label={copy.decline} onPress={() => void run(request.userId, () => declineFriendRequest(request.userId))} />
-                    </View>
-                  ) : (
-                    <Button size="sm" variant="tertiary" fullWidth={false} label={copy.cancelRequest} loading={busy === request.userId} onPress={() => void run(request.userId, () => cancelFriendRequest(request.userId))} />
-                  )
-                }
-              />
-            ))}
+            <RowGroup>
+              {requests.map((request) => (
+                <PlayerRow
+                  key={request.userId}
+                  locale={locale}
+                  displayName={request.displayName}
+                  username={request.username}
+                  trailing={
+                    request.incoming ? (
+                      <View style={styles.rowActions}>
+                        <Button size="sm" variant="secondary" fullWidth={false} label={copy.accept} loading={busy === request.userId} onPress={() => void run(request.userId, () => acceptFriendRequest(request.userId))} />
+                        <Button size="sm" variant="tertiary" fullWidth={false} label={copy.decline} onPress={() => void run(request.userId, () => declineFriendRequest(request.userId))} />
+                      </View>
+                    ) : (
+                      <Button size="sm" variant="tertiary" fullWidth={false} label={copy.cancelRequest} loading={busy === request.userId} onPress={() => void run(request.userId, () => cancelFriendRequest(request.userId))} />
+                    )
+                  }
+                />
+              ))}
+            </RowGroup>
           </View>
 
           <View>
@@ -687,29 +705,42 @@ export function FriendsScreen() {
             {friends.length === 0 ? (
               <EmptyState title={copy.noFriends} icon="people" action={{ label: copy.explorePlayers, onPress: () => push({ name: "search" }) }} />
             ) : null}
-            {friends.map((friend) => (
-              <View key={friend.id}>
-                <PlayerRow locale={locale} displayName={friend.displayName} username={friend.username} />
-                <View style={[styles.inset, styles.rowActions]}>
-                  <Button size="sm" variant="secondary" fullWidth={false} label={copy.removeFriend} loading={busy === friend.id} onPress={() => setConfirm({ kind: "remove", user: friend })} />
-                  <Button size="sm" variant="destructiveSecondary" fullWidth={false} icon="block" label={copy.blockUser} onPress={() => setConfirm({ kind: "block", user: friend })} />
+            <RowGroup>
+              {friends.map((friend) => (
+                <View key={friend.id}>
+                  <PlayerRow
+                    locale={locale}
+                    displayName={friend.displayName}
+                    username={friend.username}
+                    onMore={() => setOpenFriend((current) => (current === friend.id ? null : friend.id))}
+                    testID={`friend-${friend.id}`}
+                  />
+                  {/* Remove and block sit behind the row's overflow button, never as buttons under every row (spec 6.6). */}
+                  {openFriend === friend.id ? (
+                    <View style={[styles.inset, styles.rowActions, styles.revealed]}>
+                      <Button size="sm" variant="secondary" fullWidth={false} label={copy.removeFriend} loading={busy === friend.id} onPress={() => setConfirm({ kind: "remove", user: friend })} />
+                      <Button size="sm" variant="destructiveSecondary" fullWidth={false} icon="block" label={copy.blockUser} onPress={() => setConfirm({ kind: "block", user: friend })} />
+                    </View>
+                  ) : null}
                 </View>
-              </View>
-            ))}
+              ))}
+            </RowGroup>
           </View>
 
           <View>
             <SectionHeader title={copy.blockedPlayers} />
             {blocked.length === 0 ? <AppText color="textSecondary">{copy.noBlockedPlayers}</AppText> : null}
-            {blocked.map((user) => (
-              <PlayerRow
-                key={user.id}
-                locale={locale}
-                displayName={user.displayName}
-                username={user.username}
-                trailing={<Button size="sm" variant="secondary" fullWidth={false} label={copy.unblockUser} loading={busy === user.id} onPress={() => void run(user.id, () => unblockUser(user.id))} />}
-              />
-            ))}
+            <RowGroup>
+              {blocked.map((user) => (
+                <PlayerRow
+                  key={user.id}
+                  locale={locale}
+                  displayName={user.displayName}
+                  username={user.username}
+                  trailing={<Button size="sm" variant="secondary" fullWidth={false} label={copy.unblockUser} loading={busy === user.id} onPress={() => void run(user.id, () => unblockUser(user.id))} />}
+                />
+              ))}
+            </RowGroup>
           </View>
         </View>
       )}
@@ -834,4 +865,6 @@ const styles = StyleSheet.create({
   card: { paddingBottom: space[2] },
   inset: { paddingHorizontal: space[4], paddingVertical: space[2], gap: space[2] },
   rowActions: { flexDirection: "row", flexWrap: "wrap", gap: space[1] },
+  /** Actions revealed by a row's overflow button: same white block as the row above. */
+  revealed: { backgroundColor: color.surface, paddingBottom: space[3] },
 });

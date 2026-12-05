@@ -10,6 +10,7 @@ import {
   Button,
   ConfirmDialog,
   ListRow,
+  RowGroup,
   LoadingState,
   Screen,
   SectionHeader,
@@ -91,7 +92,7 @@ export function ProfileScreen() {
                 <View key={slug} style={styles.tag}>
                   <SportTag sport={{ slug, name: activityName(activities, slug) }} />
                   <AppText variant="caption" color="textSecondary">
-                    {rank ? t.rank.replace("{rank}", rank) : copy.unranked}
+                    {rank ? t.rank.replace("{rank}", rankLabel(rank)) : copy.unranked}
                   </AppText>
                 </View>
               );
@@ -101,16 +102,20 @@ export function ProfileScreen() {
 
         <View>
           <SectionHeader title={t.sectionPlay} />
-          {rows.map((row) => (
-            <ListRow key={row.testID} title={row.title} subtitle={row.subtitle} onPress={() => push(row.route)} testID={row.testID} />
-          ))}
+          <RowGroup>
+            {rows.map((row) => (
+              <ListRow key={row.testID} title={row.title} subtitle={row.subtitle} onPress={() => push(row.route)} testID={row.testID} />
+            ))}
+          </RowGroup>
         </View>
 
         <View>
           <SectionHeader title={t.sectionAccount} />
-          {accountRows.map((row) => (
-            <ListRow key={row.testID} title={row.title} subtitle={row.subtitle} onPress={() => push(row.route)} testID={row.testID} />
-          ))}
+          <RowGroup>
+            {accountRows.map((row) => (
+              <ListRow key={row.testID} title={row.title} subtitle={row.subtitle} onPress={() => push(row.route)} testID={row.testID} />
+            ))}
+          </RowGroup>
         </View>
 
         <Button label={copy.logout} variant="destructiveSecondary" onPress={() => setConfirmSignOut(true)} testID="profile-sign-out" />
@@ -140,3 +145,12 @@ const styles = StyleSheet.create({
   tags: { flexDirection: "row", flexWrap: "wrap", gap: space[3] },
   tag: { gap: space[1] },
 });
+
+/** A rank code as words, never the raw enum: "GOLD_I" → "Gold I", "SILVER_III" → "Silver III". */
+export function rankLabel(code: string): string {
+  return code
+    .split("_")
+    .filter(Boolean)
+    .map((part) => (/^[IVX]+$/.test(part) ? part : part.charAt(0) + part.slice(1).toLowerCase()))
+    .join(" ");
+}

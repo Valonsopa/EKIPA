@@ -11,6 +11,7 @@ import {
   EmptyState,
   ErrorState,
   LoadingState,
+  RowGroup,
   Screen,
   TextField,
   VenueRow,
@@ -127,24 +128,27 @@ export function VenueSearchScreen({ locale, activities, back, onSessionExpired, 
         ) : venues.length === 0 ? (
           <EmptyState title={copy.venueSearchEmpty} icon="venue" />
         ) : (
-          <View>
+          <View style={styles.venue}>
             <AppText variant="caption" color="textSecondary">
               {fill(copy.venueResultCount, { count: totalItems })}
             </AppText>
-            {venues.map((venue) => (
-              <View key={venue.id} style={styles.venue}>
+            <RowGroup>
+              {venues.map((venue) => (
                 <VenueRow
+                  key={venue.id}
                   locale={locale}
                   name={venue.name}
                   area={[venue.address, displayCity(locale, venue.city)].filter(Boolean).join(" · ")}
                   details={venue.activitySlugs.map(activityName).join(" · ")}
+                  action={
+                    onCreateMatch ? (
+                      <Button variant="tertiary" size="sm" fullWidth={false} icon="create" label={copy.search.createHere} onPress={() => onCreateMatch(venue)} />
+                    ) : undefined
+                  }
                   testID={`venue-${venue.id}`}
                 />
-                {onCreateMatch ? (
-                  <Button variant="tertiary" size="sm" fullWidth={false} icon="create" label={copy.search.createHere} onPress={() => onCreateMatch(venue)} />
-                ) : null}
-              </View>
-            ))}
+              ))}
+            </RowGroup>
             {hasNext ? (
               <Button
                 variant="secondary"
@@ -163,5 +167,5 @@ export function VenueSearchScreen({ locale, activities, back, onSessionExpired, 
 
 const styles = StyleSheet.create({
   sections: { gap: space[4], paddingTop: space[2] },
-  venue: { gap: space[1] },
+  venue: { gap: space[2] },
 });

@@ -18,6 +18,7 @@ import {
   ListRow,
   LoadingState,
   MatchRow,
+  RowGroup,
   Screen,
   SectionHeader,
   color,
@@ -200,7 +201,7 @@ export function HomeScreen({ onChooseCity, now: fixedNow }: { onChooseCity: () =
                 locale={locale}
                 testID="home-quick-filters"
               />
-              <View>
+              <RowGroup>
                 {filteredDay.slice(0, TONIGHT_LIMIT).map((match) => (
                   <MatchRow
                     key={match.id}
@@ -209,7 +210,7 @@ export function HomeScreen({ onChooseCity, now: fixedNow }: { onChooseCity: () =
                     testID={`home-match-${match.id}`}
                   />
                 ))}
-              </View>
+              </RowGroup>
               {day === "tomorrow" ? (
                 <Button variant="tertiary" fullWidth={false} label={t.seeTonight} onPress={() => setDay("tonight")} />
               ) : null}
@@ -227,7 +228,7 @@ export function HomeScreen({ onChooseCity, now: fixedNow }: { onChooseCity: () =
             ) : weekItems.length === 0 ? (
               <AppText color="textSecondary">{t.noMoreThisWeek}</AppText>
             ) : (
-              <View>
+              <RowGroup>
                 {weekItems.map((match) => (
                   <MatchRow
                     key={match.id}
@@ -236,21 +237,21 @@ export function HomeScreen({ onChooseCity, now: fixedNow }: { onChooseCity: () =
                     testID={`home-week-${match.id}`}
                   />
                 ))}
-              </View>
+              </RowGroup>
             )}
           </View>
         ) : null}
 
         <View style={styles.section}>
           <SectionHeader title={t.shortcuts} />
-          <View>
+          <RowGroup>
             <Shortcut icon="create" label={t.createMatch} onPress={() => push({ name: "matchCreate" })} />
             <Shortcut icon="venue" label={city ? fill(t.venuesIn, { city: cityLabel }) : t.venues} onPress={() => push({ name: "venues" })} />
             <Shortcut icon="teams" label={t.myTeam} onPress={() => goTab("teams")} />
             <Shortcut icon="tournament" label={t.tournaments} onPress={() => push({ name: "tournaments" })} />
             <Shortcut icon="people" label={t.squads} onPress={() => push({ name: "squads" })} />
             <Shortcut icon="search" label={t.lookingToPlay} onPress={() => push({ name: "lookingToPlay" })} />
-          </View>
+          </RowGroup>
         </View>
       </View>
     </Screen>
@@ -286,7 +287,7 @@ function NextMatchTicket({ match, more, onOpen, onMore }: { match: Match; more: 
     <View style={styles.section}>
       <SectionHeader title={t.nextMatch} action={more > 0 ? { label: fill(t.moreUpcoming, { n: more }), onPress: onMore } : undefined} />
       <View style={styles.ticket} testID="home-next-match">
-        <Pressable accessibilityRole="button" accessibilityLabel={[when, match.title, place, detail].filter(Boolean).join(", ")} onPress={onOpen} style={styles.ticketBody}>
+        <Pressable accessibilityRole="button" accessibilityLabel={[when, match.title, place, detail].filter(Boolean).join(", ")} onPress={onOpen} style={({ pressed }) => [styles.ticketBody, pressed ? styles.ticketPressed : null]}>
           <AppText variant="time">{when}</AppText>
           <AppText variant="rowTitle">{match.title}</AppText>
           {place ? <AppText color="textSecondary">{place}</AppText> : null}
@@ -306,9 +307,10 @@ function NextMatchTicket({ match, more, onOpen, onMore }: { match: Match; more: 
 }
 
 const styles = StyleSheet.create({
-  sections: { gap: space[8], paddingTop: space[2] },
+  sections: { gap: space[6], paddingTop: space[2] },
   section: { gap: space[3] },
   ticket: { backgroundColor: color.brand[100], borderRadius: radius.md, padding: space[4], gap: space[3] },
-  ticketBody: { gap: space[1] },
+  ticketBody: { gap: space[1], borderRadius: radius.sm },
+  ticketPressed: { backgroundColor: color.brand[50] },
   ticketActions: { flexDirection: "row", flexWrap: "wrap", gap: space[2] },
 });

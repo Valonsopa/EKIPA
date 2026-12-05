@@ -24,11 +24,15 @@ import {
   ListRow,
   LoadingState,
   MatchRow,
+  RowGroup,
   Screen,
+  SegmentedControl,
   SectionHeader,
   TextField,
+  color,
   fill,
   space,
+  useLargeText,
   useToast,
   type ChipOption,
 } from "../theme";
@@ -44,6 +48,7 @@ export function MatchesScreen({ now: fixedNow }: { now?: Date }) {
   const copy = getCopy(locale);
   const t = copy.matchUi;
   const toast = useToast();
+  const largeText = useLargeText();
   const [when, setWhen] = useState<When>("today");
   const [sport, setSport] = useState<string>(ALL);
   const [toggles, setToggles] = useState<Toggle[]>([]);
@@ -114,12 +119,18 @@ export function MatchesScreen({ now: fixedNow }: { now?: Date }) {
     ...activities.map((activity) => ({ value: activity.slug, label: activity.name })),
   ];
   const now = fixedNow ?? new Date();
+  const whenOptions: { value: When; label: string }[] = [
+    { value: "today", label: copy.ui.today },
+    { value: "tomorrow", label: copy.ui.tomorrow },
+    { value: "week", label: t.thisWeek },
+  ];
 
   return (
     <Screen
       header={{ title: copy.ui.tabMatches, rightAction: { kind: "text", label: t.create, onPress: () => push({ name: "matchCreate" }) } }}
       refreshControl={
         <RefreshControl
+          tintColor={color.text}
           refreshing={refreshing}
           onRefresh={async () => {
             setRefreshing(true);
@@ -136,27 +147,29 @@ export function MatchesScreen({ now: fixedNow }: { now?: Date }) {
         {invitations.length > 0 ? (
           <View style={styles.stack}>
             <SectionHeader title={t.invitationsTitle} />
-            {invitations.map((invitation) => (
-              <ListRow
-                key={invitation.id}
-                title={
-                  invitation.incoming
-                    ? fill(t.invitationFrom, { name: invitation.inviterUsername, title: invitation.matchTitle })
-                    : fill(t.invitationTo, { name: invitation.inviteeUsername, title: invitation.matchTitle })
-                }
-                onPress={() => push({ name: "matchDetail", matchId: invitation.matchId })}
-                trailing={
-                  invitation.incoming ? (
-                    <View style={styles.inviteActions}>
-                      <Button size="sm" fullWidth={false} label={t.accept} loading={busyInvite === invitation.id} onPress={() => void respond(invitation, "accept")} />
-                      <Button size="sm" variant="tertiary" fullWidth={false} label={t.decline} onPress={() => void respond(invitation, "decline")} />
-                    </View>
-                  ) : (
-                    <Button size="sm" variant="tertiary" fullWidth={false} label={t.cancelInvite} onPress={() => void respond(invitation, "cancel")} />
-                  )
-                }
-              />
-            ))}
+            <RowGroup>
+              {invitations.map((invitation) => (
+                <ListRow
+                  key={invitation.id}
+                  title={
+                    invitation.incoming
+                      ? fill(t.invitationFrom, { name: invitation.inviterUsername, title: invitation.matchTitle })
+                      : fill(t.invitationTo, { name: invitation.inviteeUsername, title: invitation.matchTitle })
+                  }
+                  onPress={() => push({ name: "matchDetail", matchId: invitation.matchId })}
+                  trailing={
+                    invitation.incoming ? (
+                      <View style={styles.inviteActions}>
+                        <Button size="sm" variant="secondary" fullWidth={false} label={t.accept} loading={busyInvite === invitation.id} onPress={() => void respond(invitation, "accept")} />
+                        <Button size="sm" variant="tertiary" fullWidth={false} label={t.decline} onPress={() => void respond(invitation, "decline")} />
+                      </View>
+                    ) : (
+                      <Button size="sm" variant="tertiary" fullWidth={false} label={t.cancelInvite} onPress={() => void respond(invitation, "cancel")} />
+                    )
+                  }
+                />
+              ))}
+            </RowGroup>
           </View>
         ) : null}
 
@@ -173,18 +186,12 @@ export function MatchesScreen({ now: fixedNow }: { now?: Date }) {
             onBlur={() => setSubmittedQuery(query.trim())}
             testID="matches-search"
           />
-          <ChipRow
-            options={[
-              { value: "today", label: copy.ui.today },
-              { value: "tomorrow", label: copy.ui.tomorrow },
-              { value: "week", label: t.thisWeek },
-            ]}
-            selected={when}
-            onToggle={(value) => setWhen(value)}
-            accessibilityLabel={t.whenLabel}
-            locale={locale}
-            testID="matches-when"
-          />
+          {largeText ? (
+            // Spec 6.5: when a segment label would not fit on one line, use chips instead.
+            <ChipRow options={whenOptions} selected={when} onToggle={setWhen} accessibilityLabel={t.whenLabel} locale={locale} mode="wrap" testID="matches-when" />
+          ) : (
+            <SegmentedControl segments={whenOptions} value={when} onChange={setWhen} accessibilityLabel={t.whenLabel} testID="matches-when" />
+          )}
           <ChipRow
             options={sportOptions}
             selected={sport}
@@ -233,7 +240,7 @@ export function MatchesScreen({ now: fixedNow }: { now?: Date }) {
             testID="matches-empty"
           />
         ) : (
-          <View>
+          <RowGroup>
             {matches.map((match) => (
               <MatchRow
                 key={match.id}
@@ -242,7 +249,7 @@ export function MatchesScreen({ now: fixedNow }: { now?: Date }) {
                 testID={`match-row-${match.id}`}
               />
             ))}
-          </View>
+          </RowGroup>
         )}
       </View>
     </Screen>

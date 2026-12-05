@@ -27,7 +27,9 @@ import {
   ListRow,
   LoadingState,
   MatchRow,
+  OverflowButton,
   PlayerRow,
+  RowGroup,
   Screen,
   TeamRow,
   TextField,
@@ -394,7 +396,7 @@ export function SearchScreen() {
             testID="search-empty"
           />
         ) : (
-          <View>
+          <RowGroup>
             {items.map((item) => (
               <ResultRow
                 key={`${item.type}-${item.id}`}
@@ -409,7 +411,7 @@ export function SearchScreen() {
                 onTeam={() => push({ name: "teams" })}
               />
             ))}
-          </View>
+          </RowGroup>
         )}
       </View>
     </Screen>
@@ -447,6 +449,7 @@ function ResultRow({
   const { locale, activities, me, onSessionExpired } = useApp();
   const copy = getCopy(locale);
   const t = copy.search;
+  const [reporting, setReporting] = useState(false);
   const sport = item.activitySlug ? { slug: item.activitySlug, name: activityName(activities, item.activitySlug) } : null;
   switch (item.type) {
     case "MATCH":
@@ -483,9 +486,12 @@ function ResultRow({
                 <Button variant="secondary" size="sm" fullWidth={false} label={t.addFriend} onPress={onAddFriend} />
               )
             }
+            onMore={item.id === me?.id ? undefined : () => setReporting((current) => !current)}
             testID={`search-player-${item.id}`}
           />
-          {item.id === me?.id ? null : <ReportButton locale={locale} targetType="USER" targetId={item.id} onSessionExpired={onSessionExpired} />}
+          {item.id === me?.id ? null : (
+            <ReportButton locale={locale} targetType="USER" targetId={item.id} onSessionExpired={onSessionExpired} open={reporting} onOpenChange={setReporting} />
+          )}
         </View>
       );
     case "AVAILABILITY":
@@ -498,9 +504,16 @@ function ResultRow({
               mode: item.mode === "PLAYER_LFG" ? t.modeLfg : t.modeLtp,
             })}
             meta={item.message ?? (item.username ? `@${item.username}` : undefined)}
+            trailing={
+              <OverflowButton
+                accessibilityLabel={copy.report}
+                onPress={() => setReporting((current) => !current)}
+                testID={`search-availability-${item.id}-more`}
+              />
+            }
             testID={`search-availability-${item.id}`}
           />
-          <ReportButton locale={locale} targetType="POST" targetId={item.id} onSessionExpired={onSessionExpired} />
+          <ReportButton locale={locale} targetType="POST" targetId={item.id} onSessionExpired={onSessionExpired} open={reporting} onOpenChange={setReporting} />
         </View>
       );
     case "TEAM":
