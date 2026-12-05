@@ -314,13 +314,27 @@ export function AuthFlow({ locale, onChangeLocale, onSignedIn, notice = null, in
           <AppText variant="wordmark" accessibilityRole="header">
             EKIPA
           </AppText>
+          <AppText variant="title" accessibilityRole="header">
+            {t.welcomeHook}
+          </AppText>
           <AppText variant="bodyLarge" color="textSecondary">
             {t.welcomeBody}
           </AppText>
         </View>
         <View style={styles.actions}>
-          <Button label={t.createAccount} onPress={() => go("signUp")} testID="welcome-sign-up" />
-          <Button variant="secondary" label={t.signIn} onPress={() => go("signIn")} testID="welcome-sign-in" />
+          {info ? <Banner tone="warning" locale={locale} message={info} testID="auth-social-soon" /> : null}
+          <Button variant="secondary" icon="apple" label={t.continueApple} onPress={() => setInfo(fill(t.socialSoon, { provider: "Apple" }))} testID="welcome-apple" />
+          <Button variant="secondary" icon="google" label={t.continueGoogle} onPress={() => setInfo(fill(t.socialSoon, { provider: "Google" }))} testID="welcome-google" />
+          <Button variant="secondary" icon="steam" label={t.continueSteam} onPress={() => setInfo(fill(t.socialSoon, { provider: "Steam" }))} testID="welcome-steam" />
+          <View style={styles.divider}>
+            <View style={styles.dividerLine} />
+            <AppText variant="label" color="textSecondary">
+              {t.orDivider}
+            </AppText>
+            <View style={styles.dividerLine} />
+          </View>
+          <Button icon="email" label={t.createAccount} onPress={() => go("signUp")} testID="welcome-sign-up" />
+          <Button variant="tertiary" label={t.signIn} onPress={() => go("signIn")} testID="welcome-sign-in" />
         </View>
         <View style={styles.language}>
           <AppText variant="label" color="textSecondary">
@@ -580,9 +594,11 @@ export function Checkbox({ label, checked, onToggle, error }: { label: string; c
 const BOX_SIZE = iconSize.header;
 
 const styles = StyleSheet.create({
-  welcome: { gap: space[3], paddingTop: space[12] },
-  actions: { gap: space[3], marginTop: space[8] },
-  language: { gap: space[2], marginTop: space[8] },
+  welcome: { gap: space[3], paddingTop: space[10] },
+  actions: { gap: space[3], marginTop: space[6] },
+  divider: { flexDirection: "row", alignItems: "center", gap: space[3] },
+  dividerLine: { flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: color.glassBorder },
+  language: { gap: space[2], marginTop: space[6] },
   form: { gap: space[4], paddingTop: space[2] },
   verifyIntro: { gap: space[1] },
   switchRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space[2] },

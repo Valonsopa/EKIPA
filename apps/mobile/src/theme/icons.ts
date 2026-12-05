@@ -18,6 +18,11 @@ export const ICONS = {
   search: "magnify",
   profile: "account-circle-outline",
   profileSelected: "account-circle",
+  // Sign-in providers
+  apple: "apple",
+  google: "google",
+  steam: "steam",
+  email: "email-outline",
   // Navigation
   back: "chevron-left",
   disclosure: "chevron-right",
