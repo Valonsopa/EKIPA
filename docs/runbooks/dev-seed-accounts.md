@@ -51,7 +51,7 @@ Sign in with the email. All accounts are verified and public.
 
 The `.test` domain is reserved, so no email can ever be delivered to these addresses.
 
-None of the accounts has a team-creator licence or a staff role. To try official team creation, grant a licence from
+None of the nine players has a team-creator licence or a staff role. `admin_dev@dev.ekipa.test` (same password) is a development SUPER_ADMIN for the admin site. To try official team creation, grant a licence from
 the admin site (or `POST /v1/admin/team-creator-licenses` as a super admin, see `super-admin-bootstrap.md`).
 
 ## Seeded content

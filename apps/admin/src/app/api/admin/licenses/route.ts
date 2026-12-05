@@ -36,7 +36,7 @@ export async function POST(request: NextRequest) {
     || typeof reason !== "string"
     || reason.trim().length < 5
     || reason.length > 500
-    || (requestedExpiry !== undefined && requestedExpiry !== "" && typeof requestedExpiry !== "string")
+    || (requestedExpiry !== undefined && requestedExpiry !== null && requestedExpiry !== "" && typeof requestedExpiry !== "string")
   ) {
     return problem(400, "Enter a valid user ID, activity, and reason.");
   }

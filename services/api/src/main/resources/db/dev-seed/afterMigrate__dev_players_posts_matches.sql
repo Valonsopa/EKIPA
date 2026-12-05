@@ -350,3 +350,22 @@ SELECT CAST('00000000-0000-4000-8000-00000000a008' AS UUID), CAST('00000000-0000
 WHERE EXISTS (SELECT 1 FROM matches WHERE id = CAST('00000000-0000-4000-8000-00000000a008' AS UUID))
   AND EXISTS (SELECT 1 FROM player_activities WHERE user_id = CAST('00000000-0000-4000-8000-00000000e008' AS UUID) AND activity_slug = 'volleyball')
   AND NOT EXISTS (SELECT 1 FROM match_participants WHERE match_id = CAST('00000000-0000-4000-8000-00000000a008' AS UUID) AND user_id = CAST('00000000-0000-4000-8000-00000000e008' AS UUID));
+
+-- 4. One development super admin, so the admin site and the team-creator licence flow can be tried on a fresh dev
+--    database (the role has no application endpoint; see docs/runbooks/super-admin-bootstrap.md for production).
+INSERT INTO users (id, email, email_normalized, password_hash, email_verified, created_at)
+SELECT CAST('00000000-0000-4000-8000-00000000e0a1' AS UUID), 'admin_dev@dev.ekipa.test', 'admin_dev@dev.ekipa.test', '$2a$12$BeVRlIAi1jnV3ZirADgvEOURqSikHoB.4w22E1n3L3c4LT/Zm/s5y', TRUE, CURRENT_TIMESTAMP
+WHERE NOT EXISTS (SELECT 1 FROM users WHERE id = CAST('00000000-0000-4000-8000-00000000e0a1' AS UUID) OR email_normalized = 'admin_dev@dev.ekipa.test');
+INSERT INTO player_profiles
+    (user_id, username, username_normalized, display_name, city, bio, locale, visibility, created_at, updated_at)
+SELECT CAST('00000000-0000-4000-8000-00000000e0a1' AS UUID), 'admin_dev', 'admin_dev', 'Dev Admin', 'Tirana', 'Development staff account.', 'en', 'PUBLIC', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
+WHERE EXISTS (SELECT 1 FROM users WHERE id = CAST('00000000-0000-4000-8000-00000000e0a1' AS UUID))
+  AND NOT EXISTS (SELECT 1 FROM player_profiles WHERE user_id = CAST('00000000-0000-4000-8000-00000000e0a1' AS UUID) OR username_normalized = 'admin_dev');
+INSERT INTO player_activities (user_id, activity_slug, created_at)
+SELECT CAST('00000000-0000-4000-8000-00000000e0a1' AS UUID), 'football', CURRENT_TIMESTAMP
+WHERE EXISTS (SELECT 1 FROM users WHERE id = CAST('00000000-0000-4000-8000-00000000e0a1' AS UUID))
+  AND NOT EXISTS (SELECT 1 FROM player_activities WHERE user_id = CAST('00000000-0000-4000-8000-00000000e0a1' AS UUID) AND activity_slug = 'football');
+INSERT INTO user_roles (user_id, role_code, granted_at, granted_by)
+SELECT CAST('00000000-0000-4000-8000-00000000e0a1' AS UUID), 'SUPER_ADMIN', CURRENT_TIMESTAMP, NULL
+WHERE EXISTS (SELECT 1 FROM users WHERE id = CAST('00000000-0000-4000-8000-00000000e0a1' AS UUID) AND email_verified = TRUE)
+  AND NOT EXISTS (SELECT 1 FROM user_roles WHERE user_id = CAST('00000000-0000-4000-8000-00000000e0a1' AS UUID) AND role_code = 'SUPER_ADMIN');
