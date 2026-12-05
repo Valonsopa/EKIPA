@@ -76,6 +76,8 @@ async function type(node: ReactTestInstance, value: string) {
   });
 }
 
+const mounted: ReactTestRenderer[] = [];
+
 async function openCup(): Promise<ReactTestRenderer> {
   let renderer: ReactTestRenderer | undefined;
   await act(async () => {
@@ -84,9 +86,17 @@ async function openCup(): Promise<ReactTestRenderer> {
     );
   });
   if (!renderer) throw new Error("Screen did not render");
+  mounted.push(renderer);
   await press(tappable(renderer, "tournament-cup-1"));
   return renderer;
 }
+
+afterEach(async () => {
+  // Unmount so the screen's timers stop; otherwise Jest never exits on a single-process runner (CI).
+  await act(async () => {
+    mounted.splice(0).forEach((renderer) => renderer.unmount());
+  });
+});
 
 beforeEach(() => {
   jest.clearAllMocks();
