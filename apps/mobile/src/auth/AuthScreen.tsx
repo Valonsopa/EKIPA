@@ -342,7 +342,7 @@ export function AuthFlow({ locale, onChangeLocale, onSignedIn, notice = null, in
             <SocialButton icon="google" label={t.providerGoogle} a11y={t.continueGoogle} onPress={() => setInfo(fill(t.socialSoon, { provider: t.providerGoogle }))} testID="welcome-google" />
             <SocialButton icon="steam" label={t.providerSteam} a11y={t.continueSteam} onPress={() => setInfo(fill(t.socialSoon, { provider: t.providerSteam }))} testID="welcome-steam" />
           </View>
-          <Button icon="email" label={t.createAccount} onPress={() => go("signUp")} testID="welcome-sign-up" />
+          <Button tone="green" icon="email" label={t.createAccount} onPress={() => go("signUp")} testID="welcome-sign-up" />
           <Button variant="tertiary" label={t.signIn} onPress={() => go("signIn")} testID="welcome-sign-in" />
           {languageSwitch}
         </View>

@@ -28,6 +28,8 @@ export type ButtonProps = {
   size?: ButtonSize;
   /** Optional 20 pt leading icon. */
   icon?: IconName;
+  /** Colour of the primary button: the brand gradient (default) or green. */
+  tone?: "brand" | "green";
   /**
    * Disable only when the action cannot happen for a reason outside the current form (spec 6.2). Always pass
    * `disabledReason` with it: it is shown under the button and read as the accessibility hint.
@@ -116,6 +118,7 @@ export function Button({
   variant = "primary",
   size = "md",
   icon,
+  tone = "brand",
   disabled = false,
   disabledReason,
   disabledReasonAction,
@@ -140,7 +143,8 @@ export function Button({
     if (!loading) setRestWidth(event.nativeEvent.layout.width);
   }
 
-  const labelColor: TextColorName = isDisabled ? "textTertiary" : v.label;
+  const green = tone === "green" && variant === "primary";
+  const labelColor: TextColorName = isDisabled ? "textTertiary" : green ? "textInverse" : v.label;
   const leading = loading ? (
     <ActivityIndicator size="small" color={v.spinner} testID={testID ? `${testID}-spinner` : undefined} />
   ) : isDisabled && !tertiary ? (
@@ -181,13 +185,13 @@ export function Button({
                   borderWidth: v.borderWidth,
                 },
             loading && restWidth !== null ? { minWidth: restWidth } : null,
-            variant === "primary" && !isDisabled ? styles.glow : null,
+            variant === "primary" && !isDisabled ? (green ? styles.glowGreen : styles.glow) : null,
           ]}
         >
           {variant === "primary" && !isDisabled ? (
             <LinearGradient
               pointerEvents="none"
-              colors={[...(pressedNow ? gradient.brandPressed : gradient.brand)]}
+              colors={[...(green ? (pressedNow ? gradient.greenPressed : gradient.green) : pressedNow ? gradient.brandPressed : gradient.brand)]}
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 1 }}
               style={styles.gradientFill}
@@ -237,6 +241,7 @@ const styles = StyleSheet.create({
   },
   gradientFill: { ...StyleSheet.absoluteFill as object, borderRadius: radius.sm },
   glow: { ...elevation.glow },
+  glowGreen: { ...elevation.glow, shadowColor: gradient.greenGlow },
   disabled: {
     backgroundColor: color.sunken,
     borderColor: color.borderStrong,

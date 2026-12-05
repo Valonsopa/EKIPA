@@ -14,5 +14,5 @@ export function WelcomeHero() {
 
 const styles = StyleSheet.create({
   wrap: { flex: 1, minHeight: 120, alignItems: "center", justifyContent: "center" },
-  photo: { width: "112%", height: "100%", opacity: 0.7 },
+  photo: { width: "100%", height: "100%", opacity: 0.75 },
 });

@@ -102,6 +102,10 @@ export const gradient = {
   brand: ["#D23F17", "#C2185B"],
   brandPressed: ["#B93412", "#A01250"],
   glow: "#FF3D6E",
+  /** The green primary button (welcome screen): dark label on it. */
+  green: ["#22D96E", "#12B886"],
+  greenPressed: ["#1BB85B", "#0E9A70"],
+  greenGlow: "#22D96E",
 } as const;
 
 /** One vivid colour per sport; the live backdrop breathes through SPORT_PALETTE. */
