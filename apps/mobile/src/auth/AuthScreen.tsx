@@ -324,7 +324,7 @@ export function AuthFlow({ locale, onChangeLocale, onSignedIn, notice = null, in
 
   if (step === "welcome") {
     return (
-      <Screen bottom="safeArea" scroll={false} backdrop={<WelcomeWallpaper />} contentStyle={styles.welcomeFrame} testID="auth-welcome">
+      <Screen bottom="safeArea" scroll={false} backdrop={<WelcomeWallpaper />} breathing contentStyle={styles.welcomeFrame} testID="auth-welcome">
         <View style={styles.welcomeTop}>
           {noticeBanner}
           <View style={styles.logo}>
@@ -586,7 +586,7 @@ function SocialButton({ icon, label, a11y, onPress, testID }: { icon: "apple" | 
         testID={testID}
         style={({ pressed }) => [styles.social, pressed ? styles.socialPressed : null]}
       >
-        <LinearGradient pointerEvents="none" colors={gradient.glass} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+        <LinearGradient pointerEvents="none" colors={gradient.glassUp} start={{ x: 0.5, y: 0 }} end={{ x: 0.5, y: 1 }} style={StyleSheet.absoluteFill} />
         <Icon name={icon} size={20} color={textColor.text} />
         <AppText variant="button" align="center">
           {label}

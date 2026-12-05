@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Animated, Easing, StyleSheet, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { useReducedMotion } from "../motion";
-import { BACKDROP_PALETTE, backdropAlpha, color } from "../tokens";
+import { BACKDROP_PALETTE, BACKDROP_STATIC, backdropAlpha, color } from "../tokens";
 
 const alphaHex = (alpha: number) => Math.round(alpha * 255).toString(16).padStart(2, "0");
 
@@ -24,13 +24,13 @@ function Wash({ tint }: { tint: string }) {
 }
 
 /**
- * The live backdrop behind every screen: a dark base with a sport-colour glow that slowly changes (football
+ * The backdrop behind every screen: a dark base with a green glow. Static dark green by default; on the welcome screen (`breathing`) it slowly changes (football
  * green, basketball orange, ping-pong pink, esports violet, ...). Two washes cross-fade, so it "breathes".
  * Static with Reduce motion on, and in tests.
  */
-export function LiveBackdrop() {
+export function LiveBackdrop({ breathing = false }: { breathing?: boolean }) {
   const reduced = useReducedMotion();
-  const animate = !reduced && process.env.NODE_ENV !== "test";
+  const animate = breathing && !reduced && process.env.NODE_ENV !== "test";
   const [index, setIndex] = useState(0);
   const fade = useRef(new Animated.Value(0)).current;
 
@@ -51,7 +51,7 @@ export function LiveBackdrop() {
     return () => run.stop();
   }, [animate, fade, index]);
 
-  const current = BACKDROP_PALETTE[index % BACKDROP_PALETTE.length];
+  const current = breathing ? BACKDROP_PALETTE[index % BACKDROP_PALETTE.length] : BACKDROP_STATIC;
   const next = BACKDROP_PALETTE[(index + 1) % BACKDROP_PALETTE.length];
   return (
     <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.base]} testID="live-backdrop">

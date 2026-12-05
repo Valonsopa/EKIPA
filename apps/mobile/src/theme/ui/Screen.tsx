@@ -158,6 +158,8 @@ export type ScreenProps = {
   refreshControl?: ReactElement<RefreshControlProps>;
   /** Replaces nothing: drawn over the live backdrop and under the content (a full-screen picture). */
   backdrop?: ReactNode;
+  /** The welcome screen only: the green backdrop slowly changes. Every other screen is static dark green. */
+  breathing?: boolean;
   /** Layout-only overrides for the content container. */
   contentStyle?: StyleProp<ViewStyle>;
   testID?: string;
@@ -178,6 +180,7 @@ export function Screen({
   refreshControl,
   contentStyle,
   backdrop,
+  breathing = false,
   testID,
 }: ScreenProps) {
   const insets = useSafeAreaInsets();
@@ -237,7 +240,7 @@ export function Screen({
 
   return (
     <View style={styles.screen} testID={testID}>
-      <LiveBackdrop />
+      <LiveBackdrop breathing={breathing} />
       {backdrop}
       <StatusBar style="light" />
       {keyboardAvoiding ? (

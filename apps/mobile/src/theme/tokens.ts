@@ -109,6 +109,8 @@ export const gradient = {
   /** Translucent green glass (provider buttons): top-left to bottom-right, and its edge. */
   glass: ["rgba(34,217,110,0.40)", "rgba(18,184,134,0.12)"],
   glassEdge: "rgba(34,217,110,0.55)",
+  /** Provider buttons: transparent at the top, green at the bottom. */
+  glassUp: ["rgba(34,217,110,0)", "rgba(34,217,110,0.5)"],
 } as const;
 
 /** One vivid colour per sport; the live backdrop breathes through SPORT_PALETTE. */
@@ -131,6 +133,9 @@ export const SPORT_PALETTE: readonly string[] = [
 
 /** What the live backdrop breathes through: green is the main colour, shifting to lime and mint and back. */
 export const BACKDROP_PALETTE: readonly string[] = [SPORT_COLORS.football, SPORT_COLORS.tennis, SPORT_COLORS.football, "#14C48E"];
+
+/** The calm, dark green behind every screen except the welcome screen, which breathes. */
+export const BACKDROP_STATIC = "#118545";
 
 /** Dark scheme (spec 2.6). Defined for v1.1 so it becomes a token swap; NOT shipped and NOT wired up. */
 export const darkColor = {
