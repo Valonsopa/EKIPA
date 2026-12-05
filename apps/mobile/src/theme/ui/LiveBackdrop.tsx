@@ -7,7 +7,7 @@ import { BACKDROP_PALETTE, backdropAlpha, color } from "../tokens";
 const alphaHex = (alpha: number) => Math.round(alpha * 255).toString(16).padStart(2, "0");
 
 /** How long one colour takes to melt into the next. */
-const FADE_MS = 7000;
+const FADE_MS = 16000;
 
 /** A soft colour wash from the top of the screen: the sport colour at 44% fading to the dark base. */
 function Wash({ tint }: { tint: string }) {
@@ -15,7 +15,7 @@ function Wash({ tint }: { tint: string }) {
     <LinearGradient
       pointerEvents="none"
       colors={[`${tint}${alphaHex(backdropAlpha.top)}`, `${tint}${alphaHex(backdropAlpha.card)}`, `${tint}${alphaHex(backdropAlpha.low)}`, `${tint}00`]}
-      locations={[0, 0.2, 0.55, 1]}
+      locations={[0, 0.25, 0.6, 1]}
       start={{ x: 0.2, y: 0 }}
       end={{ x: 0.8, y: 1 }}
       style={StyleSheet.absoluteFill}

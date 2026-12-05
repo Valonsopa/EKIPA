@@ -1,6 +1,8 @@
 import type { Locale } from "@ekipa/i18n";
 
 export const LOCALES: readonly Locale[] = ["sq", "mk", "en"];
+/** The flag shown on the language buttons (Albania, North Macedonia, United Kingdom). */
+export const LOCALE_FLAGS: Readonly<Record<Locale, string>> = { sq: "\u{1F1E6}\u{1F1F1}", mk: "\u{1F1F2}\u{1F1F0}", en: "\u{1F1EC}\u{1F1E7}" };
 export const LOCALE_STORAGE_KEY = "ekipa.locale";
 
 export function isLocale(value: unknown): value is Locale {

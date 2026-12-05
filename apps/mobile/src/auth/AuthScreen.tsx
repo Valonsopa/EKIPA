@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
-import { BackHandler, Pressable, StyleSheet, View } from "react-native";
+import { BackHandler, Image, type ImageSourcePropType, Pressable, StyleSheet, View } from "react-native";
 import { getCopy, type Locale } from "@ekipa/i18n";
 import { login, register, requestPasswordReset, resendVerification, resetPassword, verifyEmail } from "../api";
 import { WelcomeHero } from "./WelcomeHero";
-import { LOCALES } from "../i18n/locale";
+import { LOCALES, LOCALE_FLAGS } from "../i18n/locale";
 import { describeError, isEmailNotVerified } from "../i18n/errorMessages";
 import {
   AppText,
@@ -18,6 +18,7 @@ import {
   control,
   fill,
   iconSize,
+  elevation,
   radius,
   space,
   textColor,
@@ -47,6 +48,8 @@ type Errors = Partial<Record<"email" | "password" | "username" | "displayName" |
  * Welcome, sign up, verify email (with resend), sign in, forgot and reset password. Every step is a full screen
  * with a fixed header; sign-in lands on Home.
  */
+const LOGO = require("../../assets/brand/icon.png") as ImageSourcePropType;
+
 export function AuthFlow({ locale, onChangeLocale, onSignedIn, notice = null, initialStep = "welcome" }: Props) {
   const copy = getCopy(locale);
   const t = copy.auth;
@@ -282,13 +285,24 @@ export function AuthFlow({ locale, onChangeLocale, onSignedIn, notice = null, in
   }
 
   const languageSwitch = (
-    <SegmentedControl
-      segments={LOCALES.map((value) => ({ value, label: copy.nav.languageEndonyms[value] }))}
-      value={locale}
-      onChange={onChangeLocale}
-      accessibilityLabel={copy.nav.languageTitle}
-      testID="language-switch"
-    />
+    <View style={styles.flags} accessibilityRole="tablist" accessibilityLabel={copy.nav.languageTitle} testID="language-switch">
+      {LOCALES.map((value) => {
+        const selected = value === locale;
+        return (
+          <Pressable
+            key={value}
+            accessibilityRole="tab"
+            accessibilityLabel={copy.nav.languageEndonyms[value]}
+            accessibilityState={{ selected }}
+            onPress={() => onChangeLocale(value)}
+            hitSlop={8}
+            style={[styles.flag, selected ? styles.flagSelected : null]}
+          >
+            <AppText style={styles.flagGlyph}>{LOCALE_FLAGS[value]}</AppText>
+          </Pressable>
+        );
+      })}
+    </View>
   );
 
   const noticeBanner =
@@ -312,7 +326,8 @@ export function AuthFlow({ locale, onChangeLocale, onSignedIn, notice = null, in
       <Screen bottom="safeArea" scroll={false} contentStyle={styles.welcomeFrame} testID="auth-welcome">
         <View style={styles.welcomeTop}>
           {noticeBanner}
-          <AppText variant="wordmark" style={styles.center} accessibilityRole="header">
+          <Image source={LOGO} style={styles.logo} accessible={false} />
+          <AppText variant="wordmark" style={styles.name} accessibilityRole="header">
             EKIPA
           </AppText>
           <AppText variant="bodyLarge" color="textSecondary" style={styles.center}>
@@ -594,6 +609,12 @@ const styles = StyleSheet.create({
   welcomeFrame: { paddingHorizontal: space[5], paddingTop: space[4], paddingBottom: space[8], gap: space[4] },
   welcomeTop: { gap: space[2], alignItems: "stretch" },
   center: { textAlign: "center" },
+  logo: { alignSelf: "center", width: 88, height: 88, borderRadius: radius.md, marginBottom: space[1], ...elevation.glow },
+  name: { textAlign: "center", fontSize: 46, lineHeight: 52, letterSpacing: 4 },
+  flags: { flexDirection: "row", justifyContent: "center", gap: space[3] },
+  flag: { width: 44, height: 36, borderRadius: radius.full, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: color.glassBorder, backgroundColor: color.glass },
+  flagSelected: { borderColor: color.text, backgroundColor: color.glassStrong },
+  flagGlyph: { fontSize: 20, lineHeight: 26 },
   actions: { gap: space[3] },
   socialCell: { flex: 1 },
   socialRow: { flexDirection: "row", gap: space[2] },
