@@ -367,8 +367,10 @@ class ApiSecurityReviewTest {
         String auth = stranger.bearer();
 
         // Owner-only match actions answer 404 (the match is not theirs to know about) and change nothing.
+        // The roster of an open, visible match is readable by any signed-in player, but never shows attendance.
         mockMvc.perform(get("/v1/matches/{id}/participants", match).header("Authorization", auth))
-                .andExpect(status().isNotFound());
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.checkedInAt != null)]").isEmpty());
         mockMvc.perform(post("/v1/matches/{id}/cancel", match).header("Authorization", auth))
                 .andExpect(status().isNotFound());
         mockMvc.perform(post("/v1/matches/{id}/participants/{p}/check-in", match, owner.id())
