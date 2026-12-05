@@ -8,10 +8,10 @@ import { AppContext, type AppContextValue, type Route, type TabRoute } from "./s
 import { CitySheet } from "./src/app/CitySheet";
 import { SquadsRoute, TeamMatchesRoute, TournamentsRoute, VenuesRoute } from "./src/app/routeScreens";
 import { AuthFlow } from "./src/auth/AuthScreen";
-import { clearSession, fetchActivities, getMyProfile, logout, readSession, setApiLocale, SessionExpiredError, type Activity, type Profile } from "./src/api";
+import { clearSession, fetchActivities, getMyProfile, logout, readSession, setApiLocale, SessionExpiredError, updateMyProfile, type Activity, type Profile } from "./src/api";
 import { HomeScreen } from "./src/home/HomeScreen";
 import { LOCALE_STORAGE_KEY, getDeviceLocale, isLocale } from "./src/i18n/locale";
-import { cityIdOf, type CityId } from "./src/lib/cities";
+import { CITY_SERVER_NAMES, cityIdOf, type CityId } from "./src/lib/cities";
 import { MatchCreateScreen } from "./src/matches/MatchCreateScreen";
 import { MatchDetailScreen } from "./src/matches/MatchDetailScreen";
 import { MatchesScreen } from "./src/matches/MatchesScreen";
@@ -167,10 +167,20 @@ function SignedInApp({
     if (me && savedCity === null && !cityIdOf(me.city)) setCityPickerOpen(true);
   }, [me, savedCity]);
 
-  const setCity = useCallback((next: CityId) => {
-    setSavedCity(next);
-    SecureStore.setItemAsync(CITY_STORAGE_KEY, next).catch(() => undefined);
-  }, []);
+  const setCity = useCallback(
+    (next: CityId) => {
+      setSavedCity(next);
+      SecureStore.setItemAsync(CITY_STORAGE_KEY, next).catch(() => undefined);
+      // The Home choice is also the profile city, so Edit profile and other players see the same place. A failure
+      // here is harmless: Home keeps the choice on this phone.
+      if (cityIdOf(me?.city) !== next) {
+        updateMyProfile({ city: CITY_SERVER_NAMES[next] })
+          .then(refreshMe)
+          .catch(() => undefined);
+      }
+    },
+    [me?.city, refreshMe],
+  );
 
   const push = useCallback((route: Route) => setStack((current) => [...current, route]), []);
   const back = useCallback(() => setStack((current) => (current.length > 1 ? current.slice(0, -1) : current)), []);
@@ -221,14 +231,18 @@ function SignedInApp({
 
   const route = stack[stack.length - 1] ?? { name: "home" };
   const rootTab: TabRoute = TAB_ROUTES.includes(stack[0]?.name as TabRoute) ? (stack[0].name as TabRoute) : "home";
-  const showTabBar = stack.length === 1;
+  // A tab screen opened from a sub-screen (Friends > Find players opens Search) keeps the tab bar, shows that tab
+  // as active and gets a back arrow (SearchScreen reads the stack), so it is never a dead end.
+  const routeIsTab = TAB_ROUTES.includes(route.name as TabRoute);
+  const activeTab: TabRoute = routeIsTab ? (route.name as TabRoute) : rootTab;
+  const showTabBar = stack.length === 1 || routeIsTab;
 
   return (
     <AppContext.Provider value={value}>
       <View style={styles.paper}>
         <StatusBar style="dark" />
         <View style={styles.fill}>{renderRoute(route, () => setCityPickerOpen(true))}</View>
-        {showTabBar ? <TabBar tabs={mainTabs(locale)} activeKey={rootTab} onSelect={goTab} testID="tab-bar" /> : null}
+        {showTabBar ? <TabBar tabs={mainTabs(locale)} activeKey={activeTab} onSelect={goTab} testID="tab-bar" /> : null}
         <CitySheet
           visible={cityPickerOpen}
           locale={locale}

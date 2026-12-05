@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { AccessibilityInfo, StyleSheet, View } from "react-native";
 import { getCopy, type Locale } from "@ekipa/i18n";
 import {
+  blockUser,
   listAvailability,
   listMatches,
   listOfficialTeams,
@@ -13,6 +14,7 @@ import {
   type SearchResult,
 } from "../api";
 import { activityName, useApp } from "../app/AppContext";
+import { useBack } from "../app/navigation";
 import { describeError } from "../i18n/errorMessages";
 import { CITY_IDS, CITY_SERVER_NAMES, cityName, displayCity, type CityId } from "../lib/cities";
 import { dayLabel, formatTime, isToday } from "../lib/time";
@@ -21,6 +23,7 @@ import {
   AppText,
   Button,
   ChipRow,
+  ConfirmDialog,
   EmptyState,
   ErrorState,
   InlineMessage,
@@ -192,10 +195,13 @@ type Suggestion = { key: FilterKey; count: number };
 
 /** Search: filters start at "All", the play-mode filter only appears for "Looking to play", filters alone search. */
 export function SearchScreen() {
-  const { locale, activities, push, onSessionExpired } = useApp();
+  const { locale, activities, push, stack, onSessionExpired } = useApp();
   const copy = getCopy(locale);
   const t = copy.search;
   const toast = useToast();
+  const backAction = useBack();
+  // Opened from another screen (Friends > Find players) it has a parent to go back to; as the Search tab it is a root.
+  const back = stack.length > 1 ? backAction : undefined;
   const [filters, setFilters] = useState<SearchFilters>(EMPTY_FILTERS);
   const [items, setItems] = useState<SearchItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -302,7 +308,7 @@ export function SearchScreen() {
   const now = new Date();
 
   return (
-    <Screen header={{ title: copy.ui.tabSearch }} keyboardAvoiding testID="search-screen">
+    <Screen header={{ title: copy.ui.tabSearch, back }} keyboardAvoiding testID="search-screen">
       <View style={styles.sections}>
         <View style={styles.stack}>
           <TextField
@@ -417,6 +423,7 @@ export function SearchScreen() {
                   push({ name: "matchCreate", venue: { id: item.id, name: item.title, city: item.city ?? "" } })
                 }
                 onTeam={() => push({ name: "teams" })}
+                onError={setActionError}
               />
             ))}
           </RowGroup>
@@ -446,6 +453,7 @@ function ResultRow({
   onOpenMatch,
   onVenue,
   onTeam,
+  onError,
 }: {
   item: SearchItem;
   now: Date;
@@ -454,11 +462,17 @@ function ResultRow({
   onOpenMatch: () => void;
   onVenue: () => void;
   onTeam: () => void;
+  onError: (message: string) => void;
 }) {
   const { locale, activities, me, onSessionExpired } = useApp();
   const copy = getCopy(locale);
   const t = copy.search;
+  const toast = useToast();
   const [reporting, setReporting] = useState(false);
+  // "..." opens a small menu (Report, Block); it never opens the report form by itself.
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [blockOpen, setBlockOpen] = useState(false);
+  const [blocked, setBlocked] = useState(false);
   const sport = item.activitySlug ? { slug: item.activitySlug, name: activityName(activities, item.activitySlug) } : null;
   switch (item.type) {
     case "MATCH":
@@ -479,6 +493,7 @@ function ResultRow({
         />
       );
     case "PLAYER":
+      if (blocked) return null;
       return (
         <View>
           <PlayerRow
@@ -495,11 +510,63 @@ function ResultRow({
                 <Button variant="secondary" size="sm" fullWidth={false} label={t.addFriend} accessibilityLabel={`${t.addFriend}, ${item.title}`} onPress={onAddFriend} />
               )
             }
-            onMore={item.id === me?.id ? undefined : () => setReporting((current) => !current)}
+            onMore={item.id === me?.id ? undefined : () => setMenuOpen((current) => !current)}
             testID={`search-player-${item.id}`}
           />
           {item.id === me?.id ? null : (
-            <ReportButton locale={locale} targetType="USER" targetId={item.id} onSessionExpired={onSessionExpired} open={reporting} onOpenChange={setReporting} />
+            <>
+              {menuOpen && !reporting ? (
+                <View style={styles.menu} testID={`search-player-${item.id}-menu`}>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    fullWidth={false}
+                    icon="report"
+                    label={copy.report}
+                    accessibilityLabel={`${copy.report}, ${item.title}`}
+                    onPress={() => {
+                      setMenuOpen(false);
+                      setReporting(true);
+                    }}
+                    testID={`search-player-${item.id}-report`}
+                  />
+                  <Button
+                    size="sm"
+                    variant="destructiveSecondary"
+                    fullWidth={false}
+                    icon="block"
+                    label={copy.blockUser}
+                    accessibilityLabel={`${copy.blockUser}, ${item.title}`}
+                    onPress={() => setBlockOpen(true)}
+                    testID={`search-player-${item.id}-block`}
+                  />
+                </View>
+              ) : null}
+              <ReportButton locale={locale} targetType="USER" targetId={item.id} onSessionExpired={onSessionExpired} open={reporting} onOpenChange={setReporting} />
+              <ConfirmDialog
+                visible={blockOpen}
+                title={copy.blockTitle}
+                body={fill(copy.blockConfirmation, { name: item.title })}
+                confirmLabel={copy.blockUser}
+                cancelLabel={copy.profileUi.keep}
+                destructive
+                onCancel={() => setBlockOpen(false)}
+                onConfirm={() => {
+                  setBlockOpen(false);
+                  setMenuOpen(false);
+                  blockUser(item.id)
+                    .then(() => {
+                      setBlocked(true);
+                      toast.show(copy.socialUpdated);
+                    })
+                    .catch((reason: unknown) => {
+                      if (reason instanceof SessionExpiredError) onSessionExpired();
+                      else onError(describeError(reason, copy, t.actionFailed).message);
+                    });
+                }}
+                testID={`search-player-${item.id}-confirm`}
+              />
+            </>
           )}
         </View>
       );
@@ -551,4 +618,5 @@ const styles = StyleSheet.create({
   sections: { gap: space[6], paddingTop: space[2] },
   stack: { gap: space[4] },
   group: { gap: space[2] },
+  menu: { flexDirection: "row", flexWrap: "wrap", gap: space[1], paddingHorizontal: space[4], paddingBottom: space[3] },
 });

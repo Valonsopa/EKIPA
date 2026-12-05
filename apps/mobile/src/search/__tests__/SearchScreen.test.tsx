@@ -1,5 +1,5 @@
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
-import { getCopy } from "@ekipa/i18n";
+import { copy as allCopy, getCopy, type Locale } from "@ekipa/i18n";
 import * as api from "../../api";
 import type { Match } from "../../api";
 import { fakeApp, withApp } from "../../app/testing/fakeApp";
@@ -125,5 +125,67 @@ describe("SearchScreen empty state", () => {
     await settle();
     await tapChip(renderer, t.typeMatches);
     expect(texts(renderer)).toEqual(expect.arrayContaining([t.emptyTitle, t.emptyFallback]));
+  });
+});
+
+describe("SearchScreen navigation and player menu", () => {
+  beforeEach(() => {
+    Object.values(mocked).forEach((mock) => mock.mockReset());
+    mocked.listMatches.mockResolvedValue([]);
+    mocked.listAvailability.mockResolvedValue([]);
+    mocked.listOfficialTeams.mockResolvedValue([]);
+    mocked.searchVenues.mockResolvedValue({ items: [], page: 0, size: 20, totalItems: 0, hasNext: false });
+    mocked.searchDiscoveries.mockResolvedValue([
+      { type: "PLAYER", id: "p1", title: "Drilon Pr", username: "drilon_pr", subtitle: null, activitySlug: null, city: null, bio: null, mode: null, message: null, activitySlugs: [], availableFrom: null, availableUntil: null, platform: null, matchStartAt: null, matchEndAt: null, maxPlayers: null, participantCount: null, availableSpots: null },
+    ]);
+  });
+
+  async function renderSearch(stack: Parameters<typeof fakeApp>[0] extends infer O ? (O extends { stack?: infer S } ? S : never) : never) {
+    let renderer: ReactTestRenderer | undefined;
+    await act(async () => {
+      renderer = create(withApp(<SearchScreen />, fakeApp({ stack })));
+    });
+    if (!renderer) throw new Error("Search did not render");
+    return renderer;
+  }
+
+  it("has a back arrow naming the parent when opened from Friends, and none as the Search tab", async () => {
+    const pushed = await renderSearch([{ name: "profile" }, { name: "friends" }, { name: "search" }]);
+    const backLabel = copy.ui.backTo.replace("{parent}", copy.nav.friends);
+    const backButtons = (renderer: ReactTestRenderer) =>
+      renderer.root.findAll((node) => node.props.accessibilityRole === "button" && typeof node.props.onPress === "function" && node.props.accessibilityLabel === backLabel);
+    expect(backButtons(pushed).length).toBeGreaterThan(0);
+    const tab = await renderSearch([{ name: "search" }]);
+    expect(tab.root.findAll((node) => typeof node.props.accessibilityLabel === "string" && node.props.accessibilityLabel.startsWith(copy.ui.backTo.split("{")[0]))).toHaveLength(0);
+  });
+
+  it("opens a menu from the row's three dots instead of the report form", async () => {
+    const renderer = await renderSearch([{ name: "search" }]);
+    await act(async () => {
+      renderer.root.findAll((node) => node.props.testID === "search-query")[0].props.onChangeText("dri");
+    });
+    await settle();
+    await act(async () => {
+      renderer.root.findAll((node) => node.props.testID === "search-player-p1-more" && typeof node.props.onPress === "function")[0].props.onPress();
+    });
+    const shown = texts(renderer);
+    expect(shown).toEqual(expect.arrayContaining([copy.report, copy.blockUser]));
+    expect(shown).not.toContain(copy.reportTitle);
+    await act(async () => {
+      renderer.root.findAll((node) => node.props.testID === "search-player-p1-report" && typeof node.props.onPress === "function")[0].props.onPress();
+    });
+    expect(texts(renderer)).toContain(copy.reportTitle);
+  });
+});
+
+describe("search copy", () => {
+  it("never doubles the quotation marks around a filter name in any language", () => {
+    for (const locale of ["sq", "mk", "en"] as Locale[]) {
+      const search = allCopy[locale].search;
+      const label = search.removeFilter.replace("{filter}", search.queryFilter.replace("{q}", "zzzzqq"));
+      expect([locale, label.match(/[«»“”„"]/g)?.length ?? 0]).toEqual([locale, 2]);
+      const narrowest = search.emptyNarrowestOther.replace("{filter}", search.queryFilter.replace("{q}", "zzzzqq"));
+      expect([locale, narrowest.match(/[«»“”„"]/g)?.length ?? 0]).toEqual([locale, 2]);
+    }
   });
 });
