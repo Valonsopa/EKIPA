@@ -159,12 +159,12 @@ export function MatchesScreen({ now: fixedNow }: { now?: Date }) {
                   onPress={() => push({ name: "matchDetail", matchId: invitation.matchId })}
                   trailing={
                     invitation.incoming ? (
-                      <View style={styles.inviteActions}>
-                        <Button size="sm" variant="secondary" fullWidth={false} label={t.accept} loading={busyInvite === invitation.id} onPress={() => void respond(invitation, "accept")} />
-                        <Button size="sm" variant="tertiary" fullWidth={false} label={t.decline} onPress={() => void respond(invitation, "decline")} />
+                      <View style={[styles.inviteActions, largeText ? styles.inviteActionsStacked : null]}>
+                        <Button size="sm" variant="secondary" fullWidth={false} label={t.accept} accessibilityLabel={`${t.accept}, ${invitation.matchTitle}`} loading={busyInvite === invitation.id} onPress={() => void respond(invitation, "accept")} />
+                        <Button size="sm" variant="tertiary" fullWidth={false} label={t.decline} accessibilityLabel={`${t.decline}, ${invitation.matchTitle}`} onPress={() => void respond(invitation, "decline")} />
                       </View>
                     ) : (
-                      <Button size="sm" variant="tertiary" fullWidth={false} label={t.cancelInvite} onPress={() => void respond(invitation, "cancel")} />
+                      <Button size="sm" variant="tertiary" fullWidth={false} label={t.cancelInvite} accessibilityLabel={`${t.cancelInvite}, ${invitation.matchTitle}`} onPress={() => void respond(invitation, "cancel")} />
                     )
                   }
                 />
@@ -260,4 +260,6 @@ const styles = StyleSheet.create({
   sections: { gap: space[6], paddingTop: space[2] },
   stack: { gap: space[3] },
   inviteActions: { flexDirection: "row", gap: space[1] },
+  // Large text or long Albanian/Macedonian verbs: the two buttons stack instead of squeezing the invitation title.
+  inviteActionsStacked: { flexDirection: "column", alignItems: "flex-end" },
 });

@@ -76,7 +76,7 @@ function TabButton<K extends string>({ tab, selected, onPress }: { tab: TabItem<
           color={selected ? textColor.text : textColor.textTertiary}
         />
       </Animated.View>
-      <AppText variant={selected ? "tabSelected" : "tab"} color={selected ? "text" : "textTertiary"} numberOfLines={1}>
+      <AppText variant={selected ? "tabSelected" : "tab"} color={selected ? "text" : "textTertiary"} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={styles.tabLabel}>
         {tab.label}
       </AppText>
     </Pressable>
@@ -98,6 +98,8 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     gap: 2,
   },
+  // Long sq/mk names ("Kryefaqja", "Натпревари") shrink up to 20% to stay on one line; the full name is the accessibility label.
+  tabLabel: { alignSelf: "stretch", textAlign: "center", paddingHorizontal: 2 },
   indicator: {
     position: "absolute",
     top: 0,

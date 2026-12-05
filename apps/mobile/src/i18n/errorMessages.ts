@@ -1,6 +1,6 @@
 import { getCopy, type Locale } from "@ekipa/i18n";
 import { ApiError, MalformedResponseError, NetworkError, SessionExpiredError, type FieldError } from "../api";
-import { fill } from "../theme/format";
+import { localeOfCopy, plural } from "../theme/format";
 
 export type Copy = ReturnType<typeof getCopy>;
 
@@ -247,7 +247,7 @@ export function describeError(reason: unknown, copy: Copy, fallback?: string): D
     for (const item of reason.fieldErrors) fieldErrors[item.field] = fieldMessage(item.code, copy);
     const kind: ErrorKind = reason.status >= 500 ? "server" : "client";
     if (reason.code && (reason.code === "RATE_LIMITED" || reason.code === "TOO_MANY_ATTEMPTS") && reason.retryAfterSeconds) {
-      return { kind, message: fill(copy.errors.rateLimited, { seconds: reason.retryAfterSeconds }), fieldErrors };
+      return { kind, message: plural(localeOfCopy(copy), reason.retryAfterSeconds, { one: copy.errors.rateLimitedOne, other: copy.errors.rateLimitedOther }, {}, "seconds"), fieldErrors };
     }
     if (reason.code && isApiErrorCode(reason.code)) {
       // A generic status-level code says less than the screen's own sentence; prefer the fallback for those.

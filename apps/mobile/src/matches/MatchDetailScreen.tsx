@@ -22,7 +22,7 @@ import {
 import { activityName, useApp } from "../app/AppContext";
 import { useBack } from "../app/navigation";
 import { describeError } from "../i18n/errorMessages";
-import { dayLabel, formatLongDate, formatTime } from "../lib/time";
+import { dayLabel, formatLongDate, formatTime, localeTag } from "../lib/time";
 import { ReportButton } from "../moderation/ReportButton";
 import { isJoined, matchPlace, matchState, openDirections, shareMatch } from "./matchFormat";
 import {
@@ -443,7 +443,7 @@ export function MatchDetailScreen({ matchId, now: fixedNow }: { matchId: string;
 
       <ConfirmDialog
         visible={confirm !== null}
-        title={fill(confirm === "cancel" ? t.cancelTitle : t.leaveTitle, { day: day === copy.ui.today || day === copy.ui.tomorrow ? day.toLocaleLowerCase() : day, time })}
+        title={fill(confirm === "cancel" ? t.cancelTitle : t.leaveTitle, { day: day === copy.ui.today || day === copy.ui.tomorrow ? day.toLocaleLowerCase(localeTag(locale)) : day, time })}
         body={confirm === "cancel" ? t.cancelBody : t.leaveBody}
         confirmLabel={confirm === "cancel" ? t.cancel : t.leaveConfirm}
         cancelLabel={t.keep}

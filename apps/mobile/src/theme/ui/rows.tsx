@@ -1,7 +1,7 @@
 import { Children, useState, type ReactNode } from "react";
 import { Image, Pressable, StyleSheet, View } from "react-native";
 import { getCopy, type Locale } from "@ekipa/i18n";
-import { fill, pluralCategory, spotsText } from "../format";
+import { fill, plural, pluralCategory, spotsText } from "../format";
 import { useLargeText, useScreenPadding } from "../motion";
 import { sportIconName, type SportRef } from "../sports";
 import { color, control, iconSize, layout, radius, space, textColor, touch } from "../tokens";

@@ -41,6 +41,7 @@ import {
   StatusBadge,
   TextField,
   fill,
+  plural,
   space,
   useToast,
   type BadgeStatus,
@@ -367,7 +368,7 @@ export function TournamentScreen({ locale, activities, selectedActivitySlugs, on
                   testID={`tournament-${tournament.id}`}
                   title={tournament.name}
                   subtitle={[
-                    fill(copy.tournamentTeamsCount, { count: tournament.teamCount }),
+                    plural(locale, tournament.teamCount, { one: copy.tournamentTeamsCountOne, other: copy.tournamentTeamsCountOther }, {}, "count"),
                     fill(copy.tournamentOrganiser, { name: tournament.organiserUsername }),
                     tournament.championTeamName ? fill(copy.tournamentChampion, { name: tournament.championTeamName }) : null,
                   ]

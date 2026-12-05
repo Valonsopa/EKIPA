@@ -234,7 +234,7 @@ const adminOperationsCopy = {
       grantLicense: "Jep licencë për ekip",
     },
     content: {
-      title: "Postimet “Kërkoj lojë”",
+      title: "Postimet «Kërkoj lojë»",
       description: "Shqyrto postimet publike dhe hiq ato që shkelin rregullat. Autori nuk mund ta rihapë një postim të hequr.",
       searchPlaceholder: "Teksti ose përdoruesi",
       author: "Autori",

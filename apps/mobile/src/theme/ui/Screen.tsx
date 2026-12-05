@@ -68,7 +68,7 @@ export function ScreenHeader({ title, back, onTitlePress, rightAction, showDivid
 
   const variant = back ? "headline" : "title";
   const titleText = (
-    <AppText variant={variant} numberOfLines={back ? 1 : 2} accessibilityRole="header" style={styles.titleText}>
+    <AppText variant={variant} numberOfLines={2} accessibilityRole="header" style={styles.titleText}>
       {title}
     </AppText>
   );
@@ -94,7 +94,7 @@ export function ScreenHeader({ title, back, onTitlePress, rightAction, showDivid
               onPress={onTitlePress.onPress}
               style={({ pressed }) => [styles.titleButton, pressed ? styles.pressed : null]}
             >
-              <AppText variant="headline" numberOfLines={1} style={styles.titleText}>
+              <AppText variant="headline" numberOfLines={2} style={styles.titleText}>
                 {title}
               </AppText>
               <Icon name="dropdown" size={iconSize.header} color={textColor.text} />

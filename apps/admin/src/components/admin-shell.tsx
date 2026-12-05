@@ -2,6 +2,7 @@
 
 import { FormEvent, type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import { type AdminOperationsCopy, getAdminOperationsCopy, type Locale } from "@ekipa/i18n";
+import { formatTime } from "../lib/format";
 import { Banner, Field, fill, StatusBadge, TableSkeleton } from "./ui";
 
 /**
@@ -16,6 +17,7 @@ export type NavKey = "dashboard" | "users" | "content" | "matches" | "tournament
 export type Environment = "local" | "staging" | "production";
 
 const LOCALES: Locale[] = ["sq", "mk", "en"];
+const LOCALE_STORAGE_KEY = "ekipa.admin.locale";
 const NAV: { key: NavKey; href: string }[] = [
   { key: "dashboard", href: "/dashboard" },
   { key: "users", href: "/users" },
@@ -26,12 +28,7 @@ const NAV: { key: NavKey; href: string }[] = [
   { key: "licenses", href: "/" },
 ];
 
-export function formatTime(value: string | null | undefined, locale: Locale): string {
-  if (!value) return "—";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "—";
-  return new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" }).format(date);
-}
+export { formatTime };
 
 /** Which environment the site runs in, from its host name: a STAGING badge must be impossible to miss. */
 export function environmentOf(hostname: string): Environment {
@@ -85,9 +82,28 @@ export type AdminSession = {
 };
 
 export function useAdminSession(): AdminSession {
-  const [locale, setLocale] = useState<Locale>("sq");
+  const [locale, setLocaleState] = useState<Locale>("sq");
   const [access, setAccess] = useState<Access>("loading");
   const text = getAdminOperationsCopy(locale);
+
+  // The saved language is read after the first render, so server and browser render the same first frame.
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(LOCALE_STORAGE_KEY);
+      if (saved === "sq" || saved === "mk" || saved === "en") setLocaleState(saved);
+    } catch {
+      // Storage can be blocked; the language then lasts for this visit only.
+    }
+  }, []);
+
+  const setLocale = useCallback((next: Locale) => {
+    setLocaleState(next);
+    try {
+      window.localStorage.setItem(LOCALE_STORAGE_KEY, next);
+    } catch {
+      // See above.
+    }
+  }, []);
 
   useEffect(() => {
     document.documentElement.lang = locale;
@@ -136,7 +152,7 @@ export function useAdminSession(): AdminSession {
   }, [text]);
 
   return useMemo(() => ({ locale, setLocale, text, access, setAccess, load, send }),
-    [locale, text, access, load, send]);
+    [locale, setLocale, text, access, load, send]);
 }
 
 /** Translated text of anything a page caught. */
@@ -196,6 +212,12 @@ export function AdminFrame({
     setEnvironment(environmentOf(window.location.hostname));
   }, []);
 
+  // WCAG 2.4.2: every page has its own title, so the tab and the screen reader announcement say where you are.
+  const signedOut = access === "signedOut";
+  useEffect(() => {
+    document.title = `${signedOut ? text.signInTitle : title} · ${text.shell.product}`;
+  }, [signedOut, text.signInTitle, text.shell.product, title]);
+
   useEffect(() => {
     if (access !== "ready" && access !== "denied") {
       setStaffName(null);
@@ -212,12 +234,6 @@ export function AdminFrame({
       .catch(() => undefined);
     return () => {
       active = false;
-  // WCAG 2.4.2: every page has its own title, so the tab and the screen reader announcement say where you are.
-  const signedOut = access === "signedOut";
-  useEffect(() => {
-    document.title = `${signedOut ? text.signInTitle : title} · ${text.shell.product}`;
-  }, [signedOut, text.signInTitle, text.shell.product, title]);
-
     };
   }, [access]);
 

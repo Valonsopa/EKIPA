@@ -470,9 +470,17 @@ export async function errorFrom(response: Response): Promise<ApiError> {
 }
 
 /** fetch() rejects only when the request could not be sent or answered (no connection). */
+/** The language the user picked in the app. Every request names it in `Accept-Language` (spec: the API follows the app language). */
+let apiLocale: string | null = null;
+
+export function setApiLocale(locale: string | null): void {
+  apiLocale = locale;
+}
+
 async function send(url: string, init?: RequestInit): Promise<Response> {
   try {
-    return await fetch(url, init);
+    const headers = apiLocale ? { ...(init?.headers as Record<string, string> | undefined), "Accept-Language": apiLocale } : init?.headers;
+    return await fetch(url, headers ? { ...init, headers } : init);
   } catch (error) {
     throw new NetworkError(error instanceof Error ? error.message : undefined);
   }

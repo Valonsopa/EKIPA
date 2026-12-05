@@ -16,6 +16,7 @@ import {
   TextField,
   VenueRow,
   fill,
+  plural,
   space,
 } from "../theme";
 
@@ -130,7 +131,7 @@ export function VenueSearchScreen({ locale, activities, back, onSessionExpired, 
         ) : (
           <View style={styles.venue}>
             <AppText variant="caption" color="textSecondary">
-              {fill(copy.venueResultCount, { count: totalItems })}
+              {plural(locale, totalItems, { one: copy.venueResultCountOne, other: copy.venueResultCountOther }, {}, "count")}
             </AppText>
             <RowGroup>
               {venues.map((venue) => (

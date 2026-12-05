@@ -8,7 +8,7 @@ import { AppContext, type AppContextValue, type Route, type TabRoute } from "./s
 import { CitySheet } from "./src/app/CitySheet";
 import { SquadsRoute, TeamMatchesRoute, TournamentsRoute, VenuesRoute } from "./src/app/routeScreens";
 import { AuthFlow } from "./src/auth/AuthScreen";
-import { clearSession, fetchActivities, getMyProfile, logout, readSession, SessionExpiredError, type Activity, type Profile } from "./src/api";
+import { clearSession, fetchActivities, getMyProfile, logout, readSession, setApiLocale, SessionExpiredError, type Activity, type Profile } from "./src/api";
 import { HomeScreen } from "./src/home/HomeScreen";
 import { LOCALE_STORAGE_KEY, getDeviceLocale, isLocale } from "./src/i18n/locale";
 import { cityIdOf, type CityId } from "./src/lib/cities";
@@ -61,6 +61,10 @@ function Root() {
     setLocaleState(next);
     SecureStore.setItemAsync(LOCALE_STORAGE_KEY, next).catch(() => undefined);
   }, []);
+
+  useEffect(() => {
+    setApiLocale(locale);
+  }, [locale]);
 
   useEffect(() => {
     let active = true;

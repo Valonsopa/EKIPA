@@ -81,7 +81,7 @@ describe("dashboard page", () => {
 
     expect(page.lastCall("POST", "/api/auth/login")?.body).toEqual({ email: "admin@example.test", password: "a-password" });
     expect(page.text()).toContain(en.dashboard.counts.openReports);
-    expect(page.text()).toContain("1204");
+    expect(page.text()).toContain("1,204");
     expect(health()).toBe(en.dashboard.healthUp);
   });
 

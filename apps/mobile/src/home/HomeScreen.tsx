@@ -23,6 +23,7 @@ import {
   SectionHeader,
   color,
   fill,
+  plural,
   iconSize,
   radius,
   space,
@@ -285,7 +286,7 @@ function NextMatchTicket({ match, more, onOpen, onMore }: { match: Match; more: 
   const when = `${dayLabel(locale, match.startAt)} ${formatTime(locale, match.startAt)}`;
   return (
     <View style={styles.section}>
-      <SectionHeader title={t.nextMatch} action={more > 0 ? { label: fill(t.moreUpcoming, { n: more }), onPress: onMore } : undefined} />
+      <SectionHeader title={t.nextMatch} action={more > 0 ? { label: plural(locale, more, { one: t.moreUpcomingOne, other: t.moreUpcomingOther }), onPress: onMore } : undefined} />
       <View style={styles.ticket} testID="home-next-match">
         <Pressable accessibilityRole="button" accessibilityLabel={[when, match.title, place, detail].filter(Boolean).join(", ")} onPress={onOpen} style={({ pressed }) => [styles.ticketBody, pressed ? styles.ticketPressed : null]}>
           <AppText variant="time">{when}</AppText>

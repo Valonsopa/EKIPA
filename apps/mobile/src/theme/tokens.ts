@@ -195,7 +195,8 @@ const WRAPPING_CAP = 2;
 export const typeScale = {
   score: step("display700", 56, 56, 0, 1.2, { tabularNums: true }),
   kitNumber: step("display700", 32, 32, 0, 1.2, { tabularNums: true }),
-  title: step("display700", 30, 34, 0.2, WRAPPING_CAP),
+  // 35, not 34: Ë Ç Ќ Ѓ need line-height >= 1.15 x size (spec 3.5); 34 / 30 = 1.13 clips them on Android.
+  title: step("display700", 30, 35, 0.2, WRAPPING_CAP),
   headline: step("display600", 24, 28, 0.2, WRAPPING_CAP),
   time: step("display700", 22, 24, 0, 1.4, { tabularNums: true }),
   /** Compact scoreboard score (display700 22, tabular), spec 6.10. */

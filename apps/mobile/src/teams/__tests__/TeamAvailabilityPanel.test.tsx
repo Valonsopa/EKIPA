@@ -113,7 +113,7 @@ describe("TeamAvailabilityPanel", () => {
         copy.teamAvailabilityTitle,
         "Vardar Friends",
         `Football · ${copy.teamAvailabilityLfo}`,
-        `@vardar · ${copy.teamAvailabilityMembers.replace("{count}", "7")}`,
+        `@vardar · ${copy.teamAvailabilityMembersOther.replace("{count}", "7")}`,
         "Skopje",
         "Friendly on Saturday",
         "Tetovo United",

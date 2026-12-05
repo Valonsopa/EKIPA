@@ -3,6 +3,7 @@ import { Text } from "react-native";
 import * as SecureStore from "expo-secure-store";
 import { getCopy, type Locale } from "@ekipa/i18n";
 import App from "../../../App";
+import { fetchActivities } from "../../api";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { TabBar, mainTabs } from "../../theme";
 import { getDeviceLocale, localeFromTag, LOCALE_STORAGE_KEY } from "../locale";
@@ -86,6 +87,10 @@ describe("language switching", () => {
         expect(text).not.toContain(getCopy(other).auth.welcomeBody);
       }
       expect(secureStore.setItemAsync).toHaveBeenLastCalledWith(LOCALE_STORAGE_KEY, locale);
+      // The API is asked in the same language as the screen.
+      await fetchActivities(locale);
+      const [, init] = (global.fetch as jest.Mock).mock.calls.slice(-1)[0] as [string, RequestInit];
+      expect((init.headers as Record<string, string>)["Accept-Language"]).toBe(locale);
     }
 
     await act(async () => {

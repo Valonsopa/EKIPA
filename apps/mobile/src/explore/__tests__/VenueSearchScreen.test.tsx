@@ -95,7 +95,7 @@ describe("VenueSearchScreen", () => {
     expect(shown).toEqual(
       expect.arrayContaining([
         copy.venueSearchTitle,
-        copy.venueResultCount.replace("{count}", "2"),
+        copy.venueResultCountOther.replace("{count}", "2"),
         "Arena Karposh",
         "Main street 1 · Skopje",
         "Football",

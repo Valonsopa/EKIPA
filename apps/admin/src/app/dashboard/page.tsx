@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { AdminFrame, formatTime, messageOf, useAdminSession } from "@/components/admin-shell";
+import { formatNumber } from "@/lib/format";
 import { ErrorState, StatusBadge, TableSkeleton } from "@/components/ui";
 import { type Dashboard, DASHBOARD_COUNTS, isDashboard } from "@/lib/operations";
 
@@ -95,7 +96,7 @@ export default function DashboardPage() {
             {DASHBOARD_COUNTS.map((key) => (
               <li key={key} className="ek-kpi">
                 <span className="ek-kpi-label">{t.counts[key]}</span>
-                <a className="ek-kpi-value" href={COUNT_PAGE[key]}>{dashboard[key]}</a>
+                <a className="ek-kpi-value" href={COUNT_PAGE[key]}>{formatNumber(dashboard[key], locale)}</a>
               </li>
             ))}
           </ul>

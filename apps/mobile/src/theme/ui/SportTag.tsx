@@ -22,7 +22,7 @@ export function SportTag({ sport, iconOnly = false, testID }: SportTagProps) {
     >
       <Icon name={sportIconName(sport.slug)} size={iconSize.sportTag} color={textColor.text} />
       {iconOnly ? null : (
-        <AppText variant="caption" color="text" numberOfLines={1}>
+        <AppText variant="caption" color="text" numberOfLines={1} style={styles.name}>
           {sport.name}
         </AppText>
       )}
@@ -33,6 +33,7 @@ export function SportTag({ sport, iconOnly = false, testID }: SportTagProps) {
 const styles = StyleSheet.create({
   tag: {
     alignSelf: "flex-start",
+    maxWidth: "100%",
     minHeight: control.sportTagHeight,
     flexDirection: "row",
     alignItems: "center",
@@ -41,5 +42,6 @@ const styles = StyleSheet.create({
     borderRadius: radius.sm,
     paddingHorizontal: 6,
   },
+  name: { flexShrink: 1 },
   iconOnly: { paddingHorizontal: space[1] },
 });

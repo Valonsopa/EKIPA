@@ -30,6 +30,26 @@ const USER_FACING_PROPS = new Set([
   "aria-label",
 ]);
 
+/** Object properties that hold text a person reads: `{ label: "Save" }`, `{ accessibilityLabel: "Close" }`. */
+const USER_FACING_PROPERTIES = new Set([
+  "label",
+  "title",
+  "subtitle",
+  "message",
+  "placeholder",
+  "helper",
+  "hint",
+  "body",
+  "description",
+  "accessibilityLabel",
+  "accessibilityHint",
+  "emptyTitle",
+  "emptyBody",
+]);
+
+/** Toast and dialog helpers: `show("Saved")`, `toast.show(...)`, `showToast(...)`. */
+const MESSAGE_CALLS = /^(show|showToast|toast\.show|notify)$/;
+
 const MESSAGE_SETTER = /^set(Error|Notice|Success|Message|Status|Toast|[A-Z]\w*(Error|Notice|Message))$/;
 
 export type Violation = { file: string; line: number; text: string };
@@ -98,10 +118,15 @@ export function findHardcodedStrings(source: string, file = "sample.tsx"): Viola
           literalTexts(node.initializer.expression).forEach(report);
         }
       }
+    } else if (ts.isPropertyAssignment(node) && ts.isIdentifier(node.name) && USER_FACING_PROPERTIES.has(node.name.text)) {
+      // Property values that are a single lower-case word are keys and token names ({ title: "title" }), not prose.
+      literalTexts(node.initializer).forEach((literal) => {
+        if (/\s|^[\p{Lu}]|[^\u0000-\u007f]/u.test(textOf(literal).trim())) report(literal);
+      });
     } else if (ts.isCallExpression(node)) {
       const name = calleeName(node.expression);
       const shortName = name.split(".").pop() ?? "";
-      if (name === "Alert.alert" || name === "Alert.prompt" || MESSAGE_SETTER.test(shortName)) {
+      if (name === "Alert.alert" || name === "Alert.prompt" || MESSAGE_CALLS.test(name) || MESSAGE_SETTER.test(shortName)) {
         node.arguments.forEach((argument) => literalTexts(argument).forEach(report));
       }
     }
@@ -115,7 +140,7 @@ export function findHardcodedStrings(source: string, file = "sample.tsx"): Viola
 function sourceFiles(directory: string): string[] {
   return fs.readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
     const file = path.join(directory, entry.name);
-    if (entry.isDirectory()) return entry.name === "__tests__" ? [] : sourceFiles(file);
+    if (entry.isDirectory()) return entry.name === "__tests__" || entry.name === "__fixtures__" ? [] : sourceFiles(file);
     return /\.tsx?$/.test(entry.name) && !/\.test\.tsx?$/.test(entry.name) ? [file] : [];
   });
 }
@@ -163,6 +188,15 @@ describe("hard-coded user-facing strings", () => {
       "Continue",
       "Next step",
     ]);
+  });
+
+  it("catches text in object properties and toast calls (self-test)", () => {
+    const sample = `
+      const rows = [{ label: "Save changes", accessibilityLabel: "Close" }, { title: "title", label: "onBrand" }];
+      toast.show("Saved");
+      show("Could not save");
+    `;
+    expect(findHardcodedStrings(sample).map((item) => item.text)).toEqual(["Save changes", "Close", "Saved", "Could not save"]);
   });
 
   it("ignores translated text, symbols, numbers and the allow-list", () => {

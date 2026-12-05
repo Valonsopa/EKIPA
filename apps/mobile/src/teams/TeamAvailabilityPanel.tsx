@@ -12,7 +12,7 @@ import {
 } from "../api";
 import { CITY_IDS, CITY_SERVER_NAMES, cityName, displayCity, type CityId } from "../lib/cities";
 import { formatDateTime } from "../lib/time";
-import { AppText, Button, ChipRow, EmptyState, InlineMessage, ListRow, LoadingState, SectionHeader, TextField, fill, space } from "../theme";
+import { AppText, Button, ChipRow, EmptyState, InlineMessage, ListRow, LoadingState, SectionHeader, TextField, fill, plural, space } from "../theme";
 
 /** How long a new team availability stays visible. PROPOSED value; the server allows 15 minutes to 7 days. */
 export const TEAM_AVAILABILITY_HOURS = 24;
@@ -161,7 +161,7 @@ export function TeamAvailabilityPanel({ locale, activitySlug, managedTeams, onSe
                   {`${item.activityName} · ${modeLabel(item.mode)}`}
                 </AppText>
                 <AppText variant="caption" color="textSecondary">
-                  {`@${item.ownerUsername} · ${fill(copy.teamAvailabilityMembers, { count: item.memberCount })}`}
+                  {`@${item.ownerUsername} · ${plural(locale, item.memberCount, { one: copy.teamAvailabilityMembersOne, other: copy.teamAvailabilityMembersOther }, {}, "count")}`}
                 </AppText>
                 {item.city ? (
                   <AppText variant="caption" color="textSecondary">

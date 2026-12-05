@@ -181,6 +181,32 @@ describe("team licence page", () => {
     expect(page.hasButton(en.licenses.grant)).toBe(false);
   });
 
+  it("switches the whole page and the html lang at once, remembers the language, and uses 24-hour times", async () => {
+    page.routes.push(onPath("GET", "/api/admin/licenses", { status: 200, body: [license({ grantedAt: "2026-12-09T21:00:00Z" })] }));
+    await page.render(<LicensesPage />);
+    expect(document.documentElement.lang).toBe("sq");
+    expect(page.text()).toContain("21:00");
+    await page.click(page.button("Македонски"));
+    expect(document.documentElement.lang).toBe("mk");
+    expect(page.text()).toContain(getAdminOperationsCopy("mk").licenses.grant);
+    expect(page.text()).not.toContain(sq.licenses.grant);
+    expect(page.text()).toMatch(/9 дек\. 2026 г\., 21:00/);
+    expect(window.localStorage.getItem("ekipa.admin.locale")).toBe("mk");
+    await page.click(page.button("English"));
+    expect(document.documentElement.lang).toBe("en");
+    expect(page.text()).toContain("9 Dec 2026, 21:00");
+    expect(page.text()).not.toMatch(/(AM|PM)/i);
+
+    // A fresh visit opens in the remembered language.
+    await page.cleanup();
+    window.localStorage.setItem("ekipa.admin.locale", "mk");
+    page = createHarness();
+    window.localStorage.setItem("ekipa.admin.locale", "mk");
+    page.routes.push(onPath("GET", "/api/admin/licenses", { status: 200, body: [] }));
+    await page.render(<LicensesPage />);
+    expect(document.documentElement.lang).toBe("mk");
+  });
+
   it("shows a load error with a retry", async () => {
     let attempts = 0;
     page.routes.push(onPath("GET", "/api/admin/licenses", () => {

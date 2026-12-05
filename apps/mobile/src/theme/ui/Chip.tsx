@@ -45,7 +45,7 @@ export function FilterChip({ label, selected, onPress, role = "radio", icon, acc
       {iconName ? (
         <Icon name={iconName} size={iconSize.inline} color={selected ? textColor.textInverse : textColor.text} />
       ) : null}
-      <AppText variant="label" color={selected ? "textInverse" : "text"}>
+      <AppText variant="label" color={selected ? "textInverse" : "text"} style={styles.chipLabel}>
         {label}
       </AppText>
     </Pressable>
@@ -164,6 +164,7 @@ export function ChipRow<V extends string>({
 
 const styles = StyleSheet.create({
   chip: {
+    maxWidth: "100%",
     minHeight: control.chipHeight,
     flexDirection: "row",
     alignItems: "center",
@@ -172,6 +173,7 @@ const styles = StyleSheet.create({
     borderWidth: control.borderWidth,
     paddingHorizontal: space[3],
   },
+  chipLabel: { flexShrink: 1 },
   wrap: { flexDirection: "row", flexWrap: "wrap", gap: space[2], paddingVertical: space[1] },
   scrollContent: { flexDirection: "row", gap: space[2], paddingVertical: space[1] },
   fade: {

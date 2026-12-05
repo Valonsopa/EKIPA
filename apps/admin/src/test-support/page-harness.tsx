@@ -57,6 +57,8 @@ async function flush() {
 }
 
 export function createHarness(): Harness {
+  // The page remembers the chosen language in localStorage; every test starts from the default (Albanian).
+  window.localStorage.clear();
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root: Root = createRoot(container);
