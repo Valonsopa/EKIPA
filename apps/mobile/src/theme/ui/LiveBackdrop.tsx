@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Animated, Easing, StyleSheet, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { useReducedMotion } from "../motion";
-import { SPORT_PALETTE, backdropAlpha, color } from "../tokens";
+import { BACKDROP_PALETTE, backdropAlpha, color } from "../tokens";
 
 const alphaHex = (alpha: number) => Math.round(alpha * 255).toString(16).padStart(2, "0");
 
@@ -45,14 +45,14 @@ export function LiveBackdrop() {
     run.start(({ finished }) => {
       if (finished) {
         fade.setValue(0);
-        setIndex((current) => (current + 1) % SPORT_PALETTE.length);
+        setIndex((current) => (current + 1) % BACKDROP_PALETTE.length);
       }
     });
     return () => run.stop();
   }, [animate, fade, index]);
 
-  const current = SPORT_PALETTE[index % SPORT_PALETTE.length];
-  const next = SPORT_PALETTE[(index + 1) % SPORT_PALETTE.length];
+  const current = BACKDROP_PALETTE[index % BACKDROP_PALETTE.length];
+  const next = BACKDROP_PALETTE[(index + 1) % BACKDROP_PALETTE.length];
   return (
     <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.base]} testID="live-backdrop">
       <Wash tint={current} />

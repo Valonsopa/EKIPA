@@ -122,6 +122,9 @@ export const SPORT_PALETTE: readonly string[] = [
   SPORT_COLORS.tennis,
 ];
 
+/** What the live backdrop breathes through: green is the main colour, shifting to lime and mint and back. */
+export const BACKDROP_PALETTE: readonly string[] = [SPORT_COLORS.football, SPORT_COLORS.tennis, SPORT_COLORS.football, "#14C48E"];
+
 /** Dark scheme (spec 2.6). Defined for v1.1 so it becomes a token swap; NOT shipped and NOT wired up. */
 export const darkColor = {
   bg: "#121110",

@@ -1,4 +1,4 @@
-import { SPORT_PALETTE, backdropAlpha, color, gradient, textColor } from "../tokens";
+import { BACKDROP_PALETTE, backdropAlpha, color, gradient, textColor } from "../tokens";
 
 /**
  * Contrast (WCAG 2.x) for the dark glass scheme. Translucent colours are blended over what they really sit on:
@@ -58,7 +58,7 @@ const s = color.status;
 /** The base under the sport wash at a given strength, for each sport colour. */
 function washes(alpha: number): ReadonlyArray<readonly [string, string]> {
   const b = parse(color.bg);
-  return SPORT_PALETTE.map((tint) => {
+  return BACKDROP_PALETTE.map((tint) => {
     const t = parse(tint);
     return [
       tint,
