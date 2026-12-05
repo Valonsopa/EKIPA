@@ -19,7 +19,7 @@
       "adaptiveIcon": {
         "foregroundImage": "./assets/brand/adaptive-icon.png",
         "monochromeImage": "./assets/brand/monochrome-icon.png",
-        "backgroundColor": "#F2541B"
+        "backgroundColor": "#07130D"
       }
     },
     "plugins": [
@@ -39,7 +39,7 @@
     "splash": {
       "image": "./assets/brand/splash.png",
       "resizeMode": "contain",
-      "backgroundColor": "#F5F3EE"
+      "backgroundColor": "#07130D"
     }
   }
 }
