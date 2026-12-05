@@ -65,7 +65,7 @@ async function settle() {
 /** The filters live in a sheet behind the filter button at the end of the search bar. */
 async function openFilters(renderer: ReactTestRenderer) {
   await act(async () => {
-    renderer.root.findAll((node) => node.props.testID === "search-filter-button" && typeof node.props.onPress === "function")[0].props.onPress();
+    renderer.root.findAll((node) => node.props.testID === "search-query-filter-button" && typeof node.props.onPress === "function")[0].props.onPress();
   });
 }
 
@@ -158,19 +158,19 @@ describe("SearchScreen bar and filter sheet", () => {
     await settle();
     // Nothing but the bar: the sport and city choices are not on the page until the sheet opens.
     expect(texts(screen)).not.toContain(t.sportLabel);
-    expect(screen.root.findAll((node) => node.props.testID === "search-filter-count")).toHaveLength(0);
+    expect(screen.root.findAll((node) => node.props.testID === "search-query-filter-count")).toHaveLength(0);
 
     await openFilters(screen);
     await tapChip(screen, t.typeMatches);
     await tapChip(screen, "Football");
-    expect(screen.root.findAll((node) => node.props.testID === "search-filter-count" && typeof node.type === "string")).toHaveLength(1);
+    expect(screen.root.findAll((node) => node.props.testID === "search-query-filter-count" && typeof node.type === "string")).toHaveLength(1);
     expect(screen.root.findAll((node) => node.props.accessibilityLabel === fill(t.filtersOpenCount, { n: 2 })).length).toBeGreaterThan(0);
 
     await act(async () => {
       screen.root.findAll((node) => node.props.testID === "search-filters-reset" && typeof node.props.onPress === "function")[0].props.onPress();
     });
     await settle();
-    expect(screen.root.findAll((node) => node.props.testID === "search-filter-count")).toHaveLength(0);
+    expect(screen.root.findAll((node) => node.props.testID === "search-query-filter-count")).toHaveLength(0);
   });
 
   it("clears the typed text with the x in the bar", async () => {
@@ -184,7 +184,7 @@ describe("SearchScreen bar and filter sheet", () => {
       screen.root.findAll((node) => node.props.testID === "search-query")[0].props.onChangeText("dri");
     });
     await act(async () => {
-      screen.root.findAll((node) => node.props.testID === "search-clear" && typeof node.props.onPress === "function")[0].props.onPress();
+      screen.root.findAll((node) => node.props.testID === "search-query-clear" && typeof node.props.onPress === "function")[0].props.onPress();
     });
     expect(screen.root.findAll((node) => node.props.testID === "search-query")[0].props.value).toBe("");
   });

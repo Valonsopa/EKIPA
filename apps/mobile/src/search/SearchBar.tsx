@@ -1,13 +1,22 @@
 import { useState } from "react";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
-import { getCopy, type Locale } from "@ekipa/i18n";
-import { AppText, fill, Icon, useFontsReady } from "../theme";
+import { AppText, Icon, useFontsReady } from "../theme";
 import { color, control, iconSize, radius, space, textColor, textStyle } from "../theme/tokens";
 
 type Props = {
-  locale: Locale;
   value: string;
   onChangeText: (value: string) => void;
+  placeholder: string;
+  /** Spoken label of the text field. */
+  label: string;
+  hint?: string;
+  clearLabel: string;
+  filterLabel: string;
+  /** Spoken label of the filter button when filters are on, e.g. "Filters, 2 active". */
+  filterActiveLabel: (count: number) => string;
+  onSubmitEditing?: () => void;
+  onBlur?: () => void;
+  testID?: string;
   /** How many filters (besides the text) are on. */
   activeCount: number;
   onOpenFilters: () => void;
@@ -17,8 +26,21 @@ type Props = {
  * The search bar: a magnifier, the text, a clear button, and the filter button at the end with a count badge.
  * The filters themselves live in a sheet (`FilterSheet`), so the screen stays calm.
  */
-export function SearchBar({ locale, value, onChangeText, activeCount, onOpenFilters }: Props) {
-  const t = getCopy(locale).search;
+export function SearchBar({
+  value,
+  onChangeText,
+  placeholder,
+  label,
+  hint,
+  clearLabel,
+  filterLabel,
+  filterActiveLabel,
+  onSubmitEditing,
+  onBlur,
+  testID = "search-query",
+  activeCount,
+  onOpenFilters,
+}: Props) {
   const fontsReady = useFontsReady();
   const [focused, setFocused] = useState(false);
   const active = activeCount > 0;
@@ -27,30 +49,34 @@ export function SearchBar({ locale, value, onChangeText, activeCount, onOpenFilt
       <View style={[styles.field, focused ? styles.fieldFocused : null]}>
         <Icon name="search" size={iconSize.button} color={textColor.textSecondary} />
         <TextInput
-          testID="search-query"
+          testID={testID}
           value={value}
           onChangeText={onChangeText}
-          placeholder={t.queryPlaceholder}
+          placeholder={placeholder}
           placeholderTextColor={color.textTertiary}
           selectionColor={color.focus}
-          accessibilityLabel={t.queryLabel}
-          accessibilityHint={t.queryHelper}
+          accessibilityLabel={label}
+          accessibilityHint={hint}
           autoCapitalize="none"
           autoCorrect={false}
           returnKeyType="search"
           maxLength={50}
           onFocus={() => setFocused(true)}
-          onBlur={() => setFocused(false)}
+          onSubmitEditing={onSubmitEditing}
+          onBlur={() => {
+            setFocused(false);
+            onBlur?.();
+          }}
           style={[textStyle("bodyLarge", fontsReady), styles.input, { color: color.text }]}
         />
         {value.length > 0 ? (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={t.queryClear}
+            accessibilityLabel={clearLabel}
             onPress={() => onChangeText("")}
             hitSlop={8}
             style={styles.clear}
-            testID="search-clear"
+            testID={`${testID}-clear`}
           >
             <Icon name="close" size={iconSize.inline} color={textColor.textSecondary} />
           </Pressable>
@@ -58,14 +84,14 @@ export function SearchBar({ locale, value, onChangeText, activeCount, onOpenFilt
       </View>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={active ? fill(t.filtersOpenCount, { n: activeCount }) : t.filtersOpen}
+        accessibilityLabel={active ? filterActiveLabel(activeCount) : filterLabel}
         onPress={onOpenFilters}
         style={({ pressed }) => [styles.filter, active ? styles.filterActive : null, pressed ? styles.filterPressed : null]}
-        testID="search-filter-button"
+        testID={`${testID}-filter-button`}
       >
         <Icon name="filter" size={iconSize.header} color={active ? color.onBrand : textColor.text} />
         {active ? (
-          <View style={styles.badge} testID="search-filter-count">
+          <View style={styles.badge} testID={`${testID}-filter-count`}>
             <AppText variant="caption" color="textInverse">
               {String(activeCount)}
             </AppText>

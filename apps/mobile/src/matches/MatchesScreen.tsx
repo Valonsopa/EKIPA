@@ -14,21 +14,22 @@ import { useApp } from "../app/AppContext";
 import { describeError } from "../i18n/errorMessages";
 import { CITY_SERVER_NAMES, cityName } from "../lib/cities";
 import { addDays, atTime, dayKey } from "../lib/time";
+import { AppliedChips } from "../search/AppliedChips";
+import { FilterGroup, FilterSheetFrame } from "../search/FilterSheet";
+import { SearchBar } from "../search/SearchBar";
 import { isJoined, matchRowProps } from "./matchFormat";
 import {
   Banner,
   Button,
-  ChipRow,
   EmptyState,
   ErrorState,
+  FilterChip,
   ListRow,
   LoadingState,
   MatchRow,
   RowGroup,
   Screen,
-  SegmentedControl,
   SectionHeader,
-  TextField,
   color,
   fill,
   space,
@@ -52,6 +53,7 @@ export function MatchesScreen({ now: fixedNow }: { now?: Date }) {
   const [when, setWhen] = useState<When>("today");
   const [sport, setSport] = useState<string>(ALL);
   const [toggles, setToggles] = useState<Toggle[]>([]);
+  const [sheetOpen, setSheetOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [submittedQuery, setSubmittedQuery] = useState("");
   const [matches, setMatches] = useState<Match[] | null>(null);
@@ -125,6 +127,21 @@ export function MatchesScreen({ now: fixedNow }: { now?: Date }) {
     { value: "week", label: t.thisWeek },
   ];
 
+  // Today is the starting point, so it is not counted as a filter.
+  const sportName = sport === ALL ? "" : (sportOptions.find((option) => option.value === sport)?.label ?? sport);
+  const appliedChips = [
+    when !== "today" ? { key: "when", label: whenOptions.find((option) => option.value === when)?.label ?? "", reset: () => setWhen("today") } : null,
+    sport !== ALL ? { key: "sport", label: sportName, reset: () => setSport(ALL) } : null,
+    openOnly ? { key: "open", label: t.openOnly, reset: () => setToggles((current) => current.filter((item) => item !== "open")) } : null,
+    mine ? { key: "mine", label: t.mine, reset: () => setToggles((current) => current.filter((item) => item !== "mine")) } : null,
+  ]
+    .filter((chip): chip is { key: string; label: string; reset: () => void } => chip !== null)
+    .map((chip) => ({ key: chip.key, label: chip.label, removeLabel: fill(copy.search.removeFilter, { filter: chip.label }), onRemove: chip.reset }));
+  const toggleOptions: { value: Toggle; label: string }[] = [
+    { value: "open", label: t.openOnly },
+    { value: "mine", label: t.mine },
+  ];
+
   return (
     <Screen
       header={{ title: copy.ui.tabMatches, rightAction: { kind: "text", label: t.create, onPress: () => push({ name: "matchCreate" }) } }}
@@ -178,43 +195,24 @@ export function MatchesScreen({ now: fixedNow }: { now?: Date }) {
         ) : null}
 
         <View style={styles.stack}>
-          <TextField
-            label={t.searchLabel}
-            locale={locale}
-            optional
+          <SearchBar
+            testID="matches-search"
             value={query}
-            onChangeText={setQuery}
+            onChangeText={(value) => {
+              setQuery(value);
+              if (value === "") setSubmittedQuery("");
+            }}
             placeholder={t.searchPlaceholder}
-            returnKeyType="search"
+            label={t.searchLabel}
+            clearLabel={t.searchClear}
+            filterLabel={t.filtersOpen}
+            filterActiveLabel={(n) => fill(t.filtersOpenCount, { n })}
             onSubmitEditing={() => setSubmittedQuery(query.trim())}
             onBlur={() => setSubmittedQuery(query.trim())}
-            testID="matches-search"
+            activeCount={appliedChips.length}
+            onOpenFilters={() => setSheetOpen(true)}
           />
-          {largeText ? (
-            // Spec 6.5: when a segment label would not fit on one line, use chips instead.
-            <ChipRow options={whenOptions} selected={when} onToggle={setWhen} accessibilityLabel={t.whenLabel} locale={locale} mode="wrap" testID="matches-when" />
-          ) : (
-            <SegmentedControl segments={whenOptions} value={when} onChange={setWhen} accessibilityLabel={t.whenLabel} testID="matches-when" />
-          )}
-          <ChipRow
-            options={sportOptions}
-            selected={sport}
-            onToggle={(value) => setSport(value === sport ? ALL : value)}
-            accessibilityLabel={t.filterSports}
-            locale={locale}
-            testID="matches-sport"
-          />
-          <ChipRow
-            options={[
-              { value: "open", label: t.openOnly },
-              { value: "mine", label: t.mine },
-            ]}
-            selected={toggles}
-            onToggle={(value) => setToggles((current) => (current.includes(value) ? current.filter((item) => item !== value) : [...current, value]))}
-            accessibilityLabel={`${t.openOnly}, ${t.mine}`}
-            locale={locale}
-            testID="matches-toggles"
-          />
+          <AppliedChips chips={appliedChips} testID="matches-applied" />
         </View>
 
         {city && !mine ? <SectionHeader title={cityName(locale, city)} /> : null}
@@ -229,10 +227,11 @@ export function MatchesScreen({ now: fixedNow }: { now?: Date }) {
             body={t.emptyBody}
             action={{ label: copy.home.createMatch, onPress: () => push({ name: "matchCreate" }) }}
             secondaryAction={
-              sport !== ALL || toggles.length > 0 || submittedQuery
+              sport !== ALL || toggles.length > 0 || submittedQuery || when !== "today"
                 ? {
                     label: copy.ui.clearFilters,
                     onPress: () => {
+                      setWhen("today");
                       setSport(ALL);
                       setToggles([]);
                       setQuery("");
@@ -256,6 +255,48 @@ export function MatchesScreen({ now: fixedNow }: { now?: Date }) {
           </RowGroup>
         )}
       </View>
+      <FilterSheetFrame
+        visible={sheetOpen}
+        title={t.filtersTitle}
+        resetLabel={t.filtersReset}
+        applyLabel={t.filtersApply}
+        onReset={() => {
+          setWhen("today");
+          setSport(ALL);
+          setToggles([]);
+        }}
+        onClose={() => setSheetOpen(false)}
+        testID="matches-filters"
+      >
+        <FilterGroup label={t.whenLabel}>
+          {whenOptions.map((option) => (
+            <FilterChip key={option.value} label={option.label} selected={when === option.value} onPress={() => setWhen(option.value)} testID={`matches-when-${option.value}`} />
+          ))}
+        </FilterGroup>
+        <FilterGroup label={t.filterSports}>
+          {sportOptions.map((option) => (
+            <FilterChip
+              key={option.value}
+              label={option.label}
+              selected={sport === option.value}
+              onPress={() => setSport(option.value === sport ? ALL : option.value)}
+              testID={`matches-sport-${option.value}`}
+            />
+          ))}
+        </FilterGroup>
+        <View style={styles.toggles}>
+          {toggleOptions.map((option) => (
+            <FilterChip
+              key={option.value}
+              role="checkbox"
+              label={option.label}
+              selected={toggles.includes(option.value)}
+              onPress={() => setToggles((current) => (current.includes(option.value) ? current.filter((item) => item !== option.value) : [...current, option.value]))}
+              testID={`matches-toggle-${option.value}`}
+            />
+          ))}
+        </View>
+      </FilterSheetFrame>
     </Screen>
   );
 }
@@ -263,5 +304,6 @@ export function MatchesScreen({ now: fixedNow }: { now?: Date }) {
 const styles = StyleSheet.create({
   sections: { gap: space[6], paddingTop: space[2] },
   stack: { gap: space[3] },
+  toggles: { flexDirection: "row", flexWrap: "wrap", gap: space[2] },
   inviteActions: { flexDirection: "row", flexWrap: "wrap", gap: space[1] },
 });

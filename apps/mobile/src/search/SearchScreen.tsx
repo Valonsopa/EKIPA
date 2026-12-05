@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { AccessibilityInfo, StyleSheet, View } from "react-native";
 import { getCopy, type Locale } from "@ekipa/i18n";
 import {
   blockUser,
@@ -19,6 +19,7 @@ import { describeError } from "../i18n/errorMessages";
 import { CITY_SERVER_NAMES, cityName, displayCity, type CityId } from "../lib/cities";
 import { dayLabel, formatTime, isToday } from "../lib/time";
 import { ReportButton } from "../moderation/ReportButton";
+import { AppliedChips } from "./AppliedChips";
 import { FilterSheet } from "./FilterSheet";
 import { SearchBar } from "./SearchBar";
 import {
@@ -27,7 +28,6 @@ import {
   ConfirmDialog,
   EmptyState,
   ErrorState,
-  Icon,
   InlineMessage,
   ListRow,
   LoadingState,
@@ -320,31 +320,26 @@ export function SearchScreen() {
       <View style={styles.sections}>
         <View style={styles.stack}>
           <SearchBar
-            locale={locale}
             value={filters.query}
+            placeholder={t.queryPlaceholder}
+            label={t.queryLabel}
+            hint={t.queryHelper}
+            clearLabel={t.queryClear}
+            filterLabel={t.filtersOpen}
+            filterActiveLabel={(n) => fill(t.filtersOpenCount, { n })}
             onChangeText={(query) => setFilters((current) => ({ ...current, query }))}
             activeCount={appliedKeys.length}
             onOpenFilters={() => setSheetOpen(true)}
           />
-          {appliedKeys.length > 0 ? (
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.applied} testID="search-applied">
-              {appliedKeys.map((key) => (
-                <Pressable
-                  key={key}
-                  accessibilityRole="button"
-                  accessibilityLabel={fill(t.removeFilter, { filter: filterLabel(key) })}
-                  onPress={() => setFilters((current) => withoutFilter(current, key))}
-                  style={({ pressed }) => [styles.appliedChip, pressed ? styles.appliedPressed : null]}
-                  testID={`search-applied-${key}`}
-                >
-                  <AppText variant="label" color="text">
-                    {filterLabel(key)}
-                  </AppText>
-                  <Icon name="close" size={iconSize.inline} color={textColor.textSecondary} />
-                </Pressable>
-              ))}
-            </ScrollView>
-          ) : null}
+          <AppliedChips
+            testID="search-applied"
+            chips={appliedKeys.map((key) => ({
+              key,
+              label: filterLabel(key),
+              removeLabel: fill(t.removeFilter, { filter: filterLabel(key) }),
+              onRemove: () => setFilters((current) => withoutFilter(current, key)),
+            }))}
+          />
         </View>
 
         {actionError ? <InlineMessage tone="error" message={actionError} /> : null}
@@ -584,18 +579,5 @@ function ResultRow({
 const styles = StyleSheet.create({
   sections: { gap: space[6], paddingTop: space[2] },
   stack: { gap: space[4] },
-  applied: { gap: space[2] },
-  appliedChip: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: space[2],
-    minHeight: 36,
-    paddingHorizontal: space[3],
-    borderRadius: radius.full,
-    backgroundColor: color.brand[50],
-    borderWidth: 1,
-    borderColor: color.brand[500],
-  },
-  appliedPressed: { opacity: 0.75 },
   menu: { flexDirection: "row", flexWrap: "wrap", gap: space[1], paddingHorizontal: space[4], paddingBottom: space[3] },
 });

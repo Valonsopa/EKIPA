@@ -17,7 +17,7 @@ type Props = {
   onClose: () => void;
 };
 
-function Group({ label, children }: { label: string; children: ReactNode }) {
+export function FilterGroup({ label, children }: { label: string; children: ReactNode }) {
   return (
     <View style={styles.group}>
       <AppText variant="label" color="textSecondary">
@@ -30,10 +30,45 @@ function Group({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
+type FrameProps = {
+  visible: boolean;
+  title: string;
+  resetLabel: string;
+  applyLabel: string;
+  onReset: () => void;
+  onClose: () => void;
+  testID: string;
+  children: ReactNode;
+};
+
+/** The bottom sheet around filter groups: title, Reset, the groups, and a "Show results" button. */
+export function FilterSheetFrame({ visible, title, resetLabel, applyLabel, onReset, onClose, testID, children }: FrameProps) {
+  const reduced = useReducedMotion();
+  return (
+    <Modal visible={visible} transparent animationType={reduced ? "none" : "slide"} onRequestClose={onClose} statusBarTranslucent testID={testID}>
+      <View style={styles.root}>
+        <Pressable style={styles.scrim} onPress={onClose} accessible={false} importantForAccessibility="no" />
+        <View style={styles.sheet} accessibilityViewIsModal>
+          <View style={styles.handle} />
+          <View style={styles.titleRow}>
+            <AppText variant="headline" accessibilityRole="header">
+              {title}
+            </AppText>
+            <Button variant="tertiary" size="sm" fullWidth={false} label={resetLabel} onPress={onReset} testID={`${testID}-reset`} />
+          </View>
+          <ScrollView style={styles.body} contentContainerStyle={styles.bodyContent} showsVerticalScrollIndicator={false}>
+            {children}
+          </ScrollView>
+          <Button label={applyLabel} onPress={onClose} testID={`${testID}-apply`} />
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
 /** The search filters in a bottom sheet. Choices apply at once; "Show results" just closes it. */
 export function FilterSheet({ visible, locale, filters, activities, onChange, onReset, onClose }: Props) {
   const t = getCopy(locale).search;
-  const reduced = useReducedMotion();
   const types: { value: SearchType; label: string }[] = [
     { value: "ALL", label: t.typeAll },
     { value: "PLAYER", label: t.typePlayers },
@@ -43,19 +78,16 @@ export function FilterSheet({ visible, locale, filters, activities, onChange, on
     { value: "VENUE", label: t.typeVenues },
   ];
   return (
-    <Modal visible={visible} transparent animationType={reduced ? "none" : "slide"} onRequestClose={onClose} statusBarTranslucent testID="search-filters">
-      <View style={styles.root}>
-        <Pressable style={styles.scrim} onPress={onClose} accessible={false} importantForAccessibility="no" />
-        <View style={styles.sheet} accessibilityViewIsModal>
-          <View style={styles.handle} />
-          <View style={styles.titleRow}>
-            <AppText variant="headline" accessibilityRole="header">
-              {t.filtersTitle}
-            </AppText>
-            <Button variant="tertiary" size="sm" fullWidth={false} label={t.filtersReset} onPress={onReset} testID="search-filters-reset" />
-          </View>
-          <ScrollView style={styles.body} contentContainerStyle={styles.bodyContent} showsVerticalScrollIndicator={false}>
-            <Group label={t.typeLabel}>
+    <FilterSheetFrame
+      visible={visible}
+      title={t.filtersTitle}
+      resetLabel={t.filtersReset}
+      applyLabel={t.filtersApply}
+      onReset={onReset}
+      onClose={onClose}
+      testID="search-filters"
+    >
+            <FilterGroup label={t.typeLabel}>
               {types.map((option) => (
                 <FilterChip
                   key={option.value}
@@ -67,9 +99,9 @@ export function FilterSheet({ visible, locale, filters, activities, onChange, on
                   testID={`search-type-${option.value}`}
                 />
               ))}
-            </Group>
+            </FilterGroup>
             {filters.type === "AVAILABILITY" ? (
-              <Group label={t.modeLabel}>
+              <FilterGroup label={t.modeLabel}>
                 {(
                   [
                     [null, t.modeAll],
@@ -85,9 +117,9 @@ export function FilterSheet({ visible, locale, filters, activities, onChange, on
                     testID={`search-mode-${value ?? "ALL"}`}
                   />
                 ))}
-              </Group>
+              </FilterGroup>
             ) : null}
-            <Group label={t.sportLabel}>
+            <FilterGroup label={t.sportLabel}>
               <FilterChip label={t.sportAll} selected={filters.sport === null} onPress={() => onChange({ ...filters, sport: null })} testID="search-sport-ALL" />
               {activities.map((activity) => (
                 <FilterChip
@@ -98,8 +130,8 @@ export function FilterSheet({ visible, locale, filters, activities, onChange, on
                   testID={`search-sport-${activity.slug}`}
                 />
               ))}
-            </Group>
-            <Group label={t.cityLabel}>
+            </FilterGroup>
+            <FilterGroup label={t.cityLabel}>
               <FilterChip label={t.cityAll} selected={filters.city === null} onPress={() => onChange({ ...filters, city: null })} testID="search-city-ALL" />
               {CITY_IDS.map((id: CityId) => (
                 <FilterChip
@@ -110,12 +142,8 @@ export function FilterSheet({ visible, locale, filters, activities, onChange, on
                   testID={`search-city-${id}`}
                 />
               ))}
-            </Group>
-          </ScrollView>
-          <Button label={t.filtersApply} onPress={onClose} testID="search-filters-apply" />
-        </View>
-      </View>
-    </Modal>
+            </FilterGroup>
+    </FilterSheetFrame>
   );
 }
 
