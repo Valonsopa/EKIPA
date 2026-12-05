@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { BackHandler, Pressable, StyleSheet, View } from "react-native";
 import { getCopy, type Locale } from "@ekipa/i18n";
 import { login, register, requestPasswordReset, resendVerification, resetPassword, verifyEmail } from "../api";
 import { LOCALES } from "../i18n/locale";
@@ -75,8 +75,55 @@ export function AuthFlow({ locale, onChangeLocale, onSignedIn, notice = null, in
     setErrors({});
     setFormError(null);
     if (next !== "verify") setInfo(null);
+    // Nothing typed in one flow follows the person into another: the password typed on Sign in must not show up
+    // as the new password of the reset flow (Verify keeps it, to sign in right after the code is accepted).
+    if (next === "welcome" || next === "forgot" || next === "reset") setPassword("");
+    if (next === "forgot") setCode("");
     setStep(next);
   }
+
+  // Android back goes to the previous auth step; from Welcome it leaves the app as usual.
+  useEffect(() => {
+    const parent: Partial<Record<AuthStep, AuthStep>> = {
+      signIn: "welcome",
+      signUp: "welcome",
+      verify: "signIn",
+      forgot: "signIn",
+      reset: "forgot",
+    };
+    const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
+      const target = parent[step];
+      if (!target) return false;
+      go(target);
+      return true;
+    });
+    return () => subscription.remove();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step]);
+
+  // An error goes away as soon as its field is corrected, not at the next submit. Only errors already shown are
+  // re-checked, so a field the person has not reached yet stays quiet.
+  useEffect(() => {
+    setFormError(null);
+    setErrors((current) => {
+      const shown = Object.keys(current) as (keyof Errors)[];
+      if (shown.length === 0) return current;
+      const still: Errors = {};
+      if (step === "signIn" || step === "signUp" || step === "forgot") checkEmail(still);
+      if (step === "signIn" && password.length === 0) still.password = copy.errors.fieldRequired;
+      if ((step === "signUp" || step === "reset") && password.length < PASSWORD_MIN) still.password = t.passwordShort;
+      if (step === "signUp") {
+        if (!USERNAME_PATTERN.test(username.trim())) still.username = t.usernameInvalid;
+        if (!displayName.trim()) still.displayName = t.displayNameRequired;
+        if (!ageConfirmed) still.age = t.ageRequired;
+      }
+      if ((step === "verify" || step === "reset") && !CODE_PATTERN.test(code.trim())) still.code = t.codeInvalid;
+      const next: Errors = {};
+      for (const field of shown) if (still[field]) next[field] = current[field];
+      return Object.keys(next).length === shown.length ? current : next;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [email, password, username, displayName, ageConfirmed, code]);
 
   function fail(reason: unknown, fallback: string) {
     const described = describeError(reason, copy, fallback);
@@ -402,7 +449,11 @@ export function AuthFlow({ locale, onChangeLocale, onSignedIn, notice = null, in
         <View style={styles.form}>
           {infoBanner}
           {errorBanner}
-          <AppText>{fill(t.verifyBody, { email: email.trim() })}</AppText>
+          {/* The address sits on its own line: a full stop after it used to wrap alone onto the next line. */}
+          <View style={styles.verifyIntro}>
+            <AppText>{t.verifyBody}</AppText>
+            {email.trim() ? <AppText variant="bodyStrong">{email.trim()}</AppText> : null}
+          </View>
           {email.trim() ? null : (
             <TextField
               label={t.emailLabel}
@@ -533,6 +584,7 @@ const styles = StyleSheet.create({
   actions: { gap: space[3], marginTop: space[8] },
   language: { gap: space[2], marginTop: space[8] },
   form: { gap: space[4], paddingTop: space[2] },
+  verifyIntro: { gap: space[1] },
   switchRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space[2] },
   checkboxWrap: { gap: space[1] },
   checkboxRow: { flexDirection: "row", alignItems: "center", gap: space[3], minHeight: touch.min },
