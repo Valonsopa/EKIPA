@@ -36,6 +36,7 @@ import {
   space,
   useToast,
 } from "../theme";
+import { useHardwareBack } from "../app/navigation";
 import { QrCheckInScreen } from "./QrCheckInScreen";
 
 /** PROPOSED: start choices for a challenge, in hours from now, and the length of a team match. */
@@ -45,6 +46,8 @@ export const TEAM_MATCH_MINUTES = 90;
 type Props = {
   locale: Locale;
   onClose: () => void;
+  /** Screen-reader label of the back button, naming the real parent ("Back to Home"). Default: back to Teams. */
+  backLabel?: string;
   onSessionExpired: () => void;
   /** Lets tests fix "now"; defaults to the device clock. */
   now?: () => number;
@@ -52,7 +55,7 @@ type Props = {
 
 type QrView = { match: TeamMatch; mode: "show" | "scan" };
 
-export function TeamMatchScreen({ locale, onClose, onSessionExpired, now = Date.now }: Props) {
+export function TeamMatchScreen({ locale, onClose, backLabel, onSessionExpired, now = Date.now }: Props) {
   const copy = getCopy(locale);
   const toast = useToast();
   const [opponentError, setOpponentError] = useState<string | undefined>();
@@ -141,16 +144,19 @@ export function TeamMatchScreen({ locale, onClose, onSessionExpired, now = Date.
     }, copy.teamMatchUi.challengeSent);
   }
 
+  const closeQr = useCallback(() => {
+    setQrView(null);
+    void load();
+  }, [load]);
+  useHardwareBack(qrView !== null, closeQr);
+
   if (qrView) {
     return (
       <QrCheckInScreen
         locale={locale}
         match={qrView.match}
         mode={qrView.mode}
-        onClose={() => {
-          setQrView(null);
-          void load();
-        }}
+        onClose={closeQr}
         onSessionExpired={onSessionExpired}
       />
     );
@@ -277,7 +283,7 @@ export function TeamMatchScreen({ locale, onClose, onSessionExpired, now = Date.
 
   return (
     <Screen
-      header={{ title: copy.teamMatchesTitle, back: { onPress: onClose, accessibilityLabel: fill(copy.ui.backTo, { parent: copy.ui.tabTeams }) } }}
+      header={{ title: copy.teamMatchesTitle, back: { onPress: onClose, accessibilityLabel: backLabel ?? fill(copy.ui.backTo, { parent: copy.ui.tabTeams }) } }}
       bottom="safeArea"
       keyboardAvoiding
       testID="team-matches"
@@ -286,6 +292,18 @@ export function TeamMatchScreen({ locale, onClose, onSessionExpired, now = Date.
         <AppText color="textSecondary">{copy.teamMatchesDescription}</AppText>
         {error ? <Banner tone="error" locale={locale} message={error} onDismiss={() => setError("")} /> : null}
         {notice ? <InlineMessage tone="success" message={notice} /> : null}
+
+        {/* The user's matches come first; challenging a team is the secondary task below them. */}
+        <View style={styles.form}>
+          <SectionHeader title={copy.teamMatchUi.listTitle} />
+          {matches === null ? (
+            error ? <ErrorState locale={locale} message={error} onRetry={() => void load()} /> : <LoadingState locale={locale} rows={2} />
+          ) : matches.length === 0 ? (
+            <EmptyState title={copy.teamMatchEmpty} body={copy.teamMatchUi.emptyBody} icon="referee" />
+          ) : (
+            matches.map(renderMatch)
+          )}
+        </View>
 
         {managedTeams.length > 0 && homeTeam ? (
           <View style={styles.form}>
@@ -355,13 +373,6 @@ export function TeamMatchScreen({ locale, onClose, onSessionExpired, now = Date.
           </View>
         ) : null}
 
-        {matches === null ? (
-          error ? <ErrorState locale={locale} message={error} onRetry={() => void load()} /> : <LoadingState locale={locale} rows={2} />
-        ) : matches.length === 0 ? (
-          <EmptyState title={copy.teamMatchEmpty} icon="referee" />
-        ) : (
-          matches.map(renderMatch)
-        )}
       </View>
     </Screen>
   );

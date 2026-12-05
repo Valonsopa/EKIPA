@@ -25,12 +25,14 @@ export function VenuesRoute() {
 
 export function SquadsRoute() {
   const { locale, activities, me, back, onSessionExpired } = useApp();
+  const backLabel = useBack().accessibilityLabel;
   return (
     <CasualSquadScreen
       locale={locale}
       activities={[...activities]}
       selectedActivitySlugs={me?.activitySlugs ?? []}
       onClose={back}
+      backLabel={backLabel}
       onSessionExpired={onSessionExpired}
     />
   );
@@ -38,17 +40,20 @@ export function SquadsRoute() {
 
 export function TeamMatchesRoute() {
   const { locale, back, onSessionExpired } = useApp();
-  return <TeamMatchScreen locale={locale} onClose={back} onSessionExpired={onSessionExpired} />;
+  const backLabel = useBack().accessibilityLabel;
+  return <TeamMatchScreen locale={locale} onClose={back} backLabel={backLabel} onSessionExpired={onSessionExpired} />;
 }
 
 export function TournamentsRoute() {
   const { locale, activities, me, back, onSessionExpired } = useApp();
+  const backLabel = useBack().accessibilityLabel;
   return (
     <TournamentScreen
       locale={locale}
       activities={[...activities]}
       selectedActivitySlugs={me?.activitySlugs ?? []}
       onClose={back}
+      backLabel={backLabel}
       onSessionExpired={onSessionExpired}
     />
   );

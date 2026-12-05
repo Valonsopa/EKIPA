@@ -33,6 +33,7 @@ import {
   ChipRow,
   EmptyState,
   ListRow,
+  RowGroup,
   LoadingState,
   Screen,
   SectionHeader,
@@ -43,6 +44,7 @@ import {
   useToast,
   type BadgeStatus,
 } from "../theme";
+import { useHardwareBack } from "../app/navigation";
 import { BracketView, fixtureStatusLabel } from "./BracketView";
 import { StandingsView } from "./StandingsView";
 
@@ -55,6 +57,8 @@ type Props = {
   activities: Activity[];
   selectedActivitySlugs: string[];
   onClose: () => void;
+  /** Screen-reader label of the back button, naming the real parent ("Back to Home"). Default: back to Teams. */
+  backLabel?: string;
   onSessionExpired: () => void;
 };
 
@@ -113,7 +117,7 @@ export function parseScore(value: string): number | null {
   return Number(value.trim());
 }
 
-export function TournamentScreen({ locale, activities, selectedActivitySlugs, onClose, onSessionExpired }: Props) {
+export function TournamentScreen({ locale, activities, selectedActivitySlugs, onClose, backLabel, onSessionExpired }: Props) {
   const copy = getCopy(locale);
   const t = copy.tournamentUi;
   const toast = useToast();
@@ -219,6 +223,9 @@ export function TournamentScreen({ locale, activities, selectedActivitySlugs, on
 
   const errorBanner = error ? <Banner tone="error" locale={locale} message={error} onDismiss={() => setError("")} /> : null;
 
+  const closeDetail = useCallback(() => setSelected(null), []);
+  useHardwareBack(selected !== null, closeDetail);
+
   if (selected) {
     const organiser = selected.viewerRoles.includes("ORGANISER");
     const registered = new Set(selected.teams.map((team) => team.teamId));
@@ -232,7 +239,7 @@ export function TournamentScreen({ locale, activities, selectedActivitySlugs, on
     const fixture = selected.fixtures.find((candidate) => candidate.id === fixtureId) ?? null;
     return (
       <Screen
-        header={{ title: selected.name, back: { onPress: () => setSelected(null), accessibilityLabel: copy.tournamentBack } }}
+        header={{ title: selected.name, back: { onPress: closeDetail, accessibilityLabel: fill(copy.ui.backTo, { parent: copy.tournamentsTitle }) } }}
         bottom="safeArea"
         keyboardAvoiding
         testID="tournament-detail"
@@ -270,19 +277,21 @@ export function TournamentScreen({ locale, activities, selectedActivitySlugs, on
 
           <View>
             <SectionHeader title={copy.tournamentTeamsTitle} />
-            {selected.teams.map((team) => (
-              <ListRow
-                key={team.teamId}
-                singleLine
-                title={team.name}
-                subtitle={[
-                  team.seed === null ? null : fill(copy.tournamentSeed, { seed: team.seed }),
-                  fill(copy.tournamentRating, { rating: team.rating }),
-                ]
-                  .filter((part): part is string => part !== null)
-                  .join(" · ")}
-              />
-            ))}
+            <RowGroup>
+              {selected.teams.map((team) => (
+                <ListRow
+                  key={team.teamId}
+                  singleLine
+                  title={team.name}
+                  subtitle={[
+                    team.seed === null ? null : fill(copy.tournamentSeed, { seed: team.seed }),
+                    fill(copy.tournamentRating, { rating: team.rating }),
+                  ]
+                    .filter((part): part is string => part !== null)
+                    .join(" · ")}
+                />
+              ))}
+            </RowGroup>
           </View>
 
           <StandingsView locale={locale} groups={selected.groups} activitySlug={selected.activitySlug} />
@@ -290,19 +299,21 @@ export function TournamentScreen({ locale, activities, selectedActivitySlugs, on
           {groupGames.length > 0 ? (
             <View>
               <SectionHeader title={copy.tournamentGroupGamesTitle} />
-              {groupGames.map((game) => (
-                <ListRow
-                  key={game.id}
-                  testID={`group-fixture-${game.id}`}
-                  title={`${fill(copy.fixtureVersus, {
-                    home: game.homeTeamName ?? copy.bracketToBeDecided,
-                    away: game.awayTeamName ?? copy.bracketToBeDecided,
-                  })}${game.status === "COMPLETED" ? `  ${game.homeScore}–${game.awayScore}` : ""}`}
-                  subtitle={`${fill(copy.tournamentGroup, { label: game.groupLabel ?? "" })} · ${fixtureStatusLabel(copy, game)}`}
-                  trailing={game.id === fixtureId ? <StatusBadge status="confirmed" locale={locale} label={t.fixtureTitle} /> : undefined}
-                  onPress={() => setFixtureId(game.id)}
-                />
-              ))}
+              <RowGroup>
+                {groupGames.map((game) => (
+                  <ListRow
+                    key={game.id}
+                    testID={`group-fixture-${game.id}`}
+                    title={`${fill(copy.fixtureVersus, {
+                      home: game.homeTeamName ?? copy.bracketToBeDecided,
+                      away: game.awayTeamName ?? copy.bracketToBeDecided,
+                    })}${game.status === "COMPLETED" ? `  ${game.homeScore}–${game.awayScore}` : ""}`}
+                    subtitle={`${fill(copy.tournamentGroup, { label: game.groupLabel ?? "" })} · ${fixtureStatusLabel(copy, game)}`}
+                    trailing={game.id === fixtureId ? <StatusBadge status="confirmed" locale={locale} label={t.fixtureTitle} /> : undefined}
+                    onPress={() => setFixtureId(game.id)}
+                  />
+                ))}
+              </RowGroup>
             </View>
           ) : null}
 
@@ -333,7 +344,7 @@ export function TournamentScreen({ locale, activities, selectedActivitySlugs, on
 
   return (
     <Screen
-      header={{ title: copy.tournamentsTitle, back: { onPress: onClose, accessibilityLabel: fill(copy.ui.backTo, { parent: copy.ui.tabTeams }) } }}
+      header={{ title: copy.tournamentsTitle, back: { onPress: onClose, accessibilityLabel: backLabel ?? fill(copy.ui.backTo, { parent: copy.ui.tabTeams }) } }}
       bottom="safeArea"
       keyboardAvoiding
       testID="tournaments"
@@ -346,24 +357,26 @@ export function TournamentScreen({ locale, activities, selectedActivitySlugs, on
           {tournaments === null ? (
             error ? null : <LoadingState locale={locale} rows={3} />
           ) : tournaments.length === 0 ? (
-            <EmptyState title={copy.tournamentsEmpty} icon="tournament" />
+            <EmptyState title={copy.tournamentsEmpty} body={t.emptyBody} icon="tournament" />
           ) : (
-            tournaments.map((tournament) => (
-              <ListRow
-                key={tournament.id}
-                testID={`tournament-${tournament.id}`}
-                title={tournament.name}
-                subtitle={[
-                  fill(copy.tournamentTeamsCount, { count: tournament.teamCount }),
-                  fill(copy.tournamentOrganiser, { name: tournament.organiserUsername }),
-                  tournament.championTeamName ? fill(copy.tournamentChampion, { name: tournament.championTeamName }) : null,
-                ]
-                  .filter((part): part is string => part !== null)
-                  .join(" · ")}
-                trailing={<StatusBadge status={statusBadge(tournament.status)} locale={locale} label={statusLabel(copy, tournament.status)} />}
-                onPress={() => void open(tournament.id)}
-              />
-            ))
+            <RowGroup>
+              {tournaments.map((tournament) => (
+                <ListRow
+                  key={tournament.id}
+                  testID={`tournament-${tournament.id}`}
+                  title={tournament.name}
+                  subtitle={[
+                    fill(copy.tournamentTeamsCount, { count: tournament.teamCount }),
+                    fill(copy.tournamentOrganiser, { name: tournament.organiserUsername }),
+                    tournament.championTeamName ? fill(copy.tournamentChampion, { name: tournament.championTeamName }) : null,
+                  ]
+                    .filter((part): part is string => part !== null)
+                    .join(" · ")}
+                  trailing={<StatusBadge status={statusBadge(tournament.status)} locale={locale} label={statusLabel(copy, tournament.status)} />}
+                  onPress={() => void open(tournament.id)}
+                />
+              ))}
+            </RowGroup>
           )}
         </View>
 

@@ -1,3 +1,5 @@
+import { useEffect } from "react";
+import { BackHandler } from "react-native";
 import { getCopy, type Locale } from "@ekipa/i18n";
 import { fill } from "../theme/format";
 import { useApp, type Route } from "./AppContext";
@@ -27,4 +29,20 @@ export function useBack(): { onPress: () => void; accessibilityLabel: string } {
   const parent = stack.length > 1 ? stack[stack.length - 2] : undefined;
   const label = parent ? fill(getCopy(locale).ui.backTo, { parent: routeTitle(locale, parent) }) : getCopy(locale).ui.tabHome;
   return { onPress: back, accessibilityLabel: label };
+}
+
+/**
+ * Android back for a view that lives inside one route (team detail inside Teams, a tournament inside
+ * Tournaments, the QR view inside Team matches): while `active`, the hardware back closes that view instead of
+ * leaving the route, so back always goes to the real parent.
+ */
+export function useHardwareBack(active: boolean, onBack: () => void): void {
+  useEffect(() => {
+    if (!active) return undefined;
+    const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
+      onBack();
+      return true;
+    });
+    return () => subscription.remove();
+  }, [active, onBack]);
 }

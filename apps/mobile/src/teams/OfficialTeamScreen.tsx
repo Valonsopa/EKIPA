@@ -21,6 +21,7 @@ import {
   type TeamCreatorEligibility,
 } from "../api";
 import { activityName, useApp } from "../app/AppContext";
+import { useHardwareBack } from "../app/navigation";
 import { PlayerPicker } from "../components/PlayerPicker";
 import { describeError } from "../i18n/errorMessages";
 import { ReportButton } from "../moderation/ReportButton";
@@ -38,6 +39,7 @@ import {
   ListRow,
   LoadingState,
   PlayerRow,
+  RowGroup,
   Screen,
   SectionHeader,
   TeamRow,
@@ -74,6 +76,8 @@ export function OfficialTeamScreen() {
   const [selected, setSelected] = useState<OfficialTeam | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [busyInvite, setBusyInvite] = useState<string | null>(null);
+  /** The create form is a step the user opens, not a permanent block on the tab root. */
+  const [creating, setCreating] = useState(false);
 
   const load = useCallback(async () => {
     setLoadError(null);
@@ -123,15 +127,18 @@ export function OfficialTeamScreen() {
     }
   }
 
+  const closeDetail = useCallback(() => {
+    setSelected(null);
+    void load();
+  }, [load]);
+  useHardwareBack(selected !== null, closeDetail);
+
   if (selected) {
     return (
       <TeamDetail
         team={selected}
         invitations={invitations.filter((invitation) => invitation.teamId === selected.id && !invitation.incoming && invitation.status === "PENDING")}
-        onClose={() => {
-          setSelected(null);
-          void load();
-        }}
+        onClose={closeDetail}
         onChanged={load}
       />
     );
@@ -150,19 +157,21 @@ export function OfficialTeamScreen() {
         {incoming.length > 0 ? (
           <View style={styles.stack}>
             <SectionHeader title={t.invitations} />
-            {incoming.map((invitation) => (
-              <ListRow
-                key={invitation.id}
-                title={fill(t.invitationFrom, { name: invitation.inviterUsername, team: invitation.teamName })}
-                subtitle={activityName(activities, invitation.activitySlug)}
-                trailing={
-                  <View style={styles.row}>
-                    <Button size="sm" fullWidth={false} label={t.accept} loading={busyInvite === invitation.id} onPress={() => void respond(invitation, "accept")} />
-                    <Button size="sm" variant="tertiary" fullWidth={false} label={t.decline} onPress={() => void respond(invitation, "decline")} />
-                  </View>
-                }
-              />
-            ))}
+            <RowGroup>
+              {incoming.map((invitation) => (
+                <ListRow
+                  key={invitation.id}
+                  title={fill(t.invitationFrom, { name: invitation.inviterUsername, team: invitation.teamName })}
+                  subtitle={activityName(activities, invitation.activitySlug)}
+                  trailing={
+                    <View style={styles.row}>
+                      <Button size="sm" variant="secondary" fullWidth={false} label={t.accept} loading={busyInvite === invitation.id} onPress={() => void respond(invitation, "accept")} />
+                      <Button size="sm" variant="tertiary" fullWidth={false} label={t.decline} onPress={() => void respond(invitation, "decline")} />
+                    </View>
+                  }
+                />
+              ))}
+            </RowGroup>
           </View>
         ) : null}
 
@@ -180,8 +189,9 @@ export function OfficialTeamScreen() {
               secondaryAction={{ label: t.findTeam, onPress: () => push({ name: "search" }) }}
               testID="teams-empty"
             />
-          ) : (
-            myTeams.map((team) => (
+          ) : null}
+          <RowGroup>
+            {myTeams.map((team) => (
               <TeamRow
                 key={team.id}
                 locale={locale}
@@ -193,21 +203,31 @@ export function OfficialTeamScreen() {
                 onPress={() => setSelected(team)}
                 testID={`my-team-${team.id}`}
               />
-            ))
-          )}
-          <ListRow singleLine title={t.teamMatches} leading={<Icon name="referee" size={iconSize.header} color={textColor.text} />} onPress={() => push({ name: "teamMatches" })} />
-          <ListRow singleLine title={t.tournaments} leading={<Icon name="tournament" size={iconSize.header} color={textColor.text} />} onPress={() => push({ name: "tournaments" })} />
+            ))}
+            <ListRow singleLine title={t.teamMatches} leading={<Icon name="referee" size={iconSize.header} color={textColor.text} />} onPress={() => push({ name: "teamMatches" })} />
+            <ListRow singleLine title={t.tournaments} leading={<Icon name="tournament" size={iconSize.header} color={textColor.text} />} onPress={() => push({ name: "tournaments" })} />
+            <ListRow
+              singleLine
+              title={t.createTitle}
+              leading={<Icon name="create" size={iconSize.header} color={textColor.text} />}
+              onPress={() => setCreating((current) => !current)}
+              testID="team-create-open"
+            />
+          </RowGroup>
         </View>
 
-        <View style={styles.stack}>
-          <SectionHeader title={t.createTitle} />
-          <CreateTeam eligibility={eligibility} onCreated={(team) => {
-            toast.show(t.created);
-            void load();
-            void loadEligibility();
-            setSelected(team);
-          }} />
-        </View>
+        {creating ? (
+          <View style={styles.stack}>
+            <SectionHeader title={t.createTitle} />
+            <CreateTeam eligibility={eligibility} onCreated={(team) => {
+              toast.show(t.created);
+              setCreating(false);
+              void load();
+              void loadEligibility();
+              setSelected(team);
+            }} />
+          </View>
+        ) : null}
 
         <View style={styles.stack}>
           <SectionHeader title={t.browse} />
@@ -236,19 +256,11 @@ export function OfficialTeamScreen() {
           ) : otherTeams.length === 0 ? (
             <AppText color="textSecondary">{t.noTeamsFound}</AppText>
           ) : (
-            otherTeams.map((team) => (
-              <View key={team.id}>
-                <TeamRow
-                  locale={locale}
-                  name={team.name}
-                  sport={{ slug: team.activitySlug, name: team.activityName }}
-                  memberCount={team.memberCount}
-                  status={team.status === "ACTIVE" ? "verified" : "pending"}
-                  testID={`team-${team.id}`}
-                />
-                <ReportButton locale={locale} targetType="TEAM" targetId={team.id} onSessionExpired={onSessionExpired} />
-              </View>
-            ))
+            <RowGroup>
+              {otherTeams.map((team) => (
+                <BrowseTeamRow key={team.id} team={team} />
+              ))}
+            </RowGroup>
           )}
         </View>
 
@@ -260,6 +272,26 @@ export function OfficialTeamScreen() {
         />
       </View>
     </Screen>
+  );
+}
+
+/** A team in the browse list; report sits behind its overflow button. */
+function BrowseTeamRow({ team }: { team: OfficialTeam }) {
+  const { locale, onSessionExpired } = useApp();
+  const [reporting, setReporting] = useState(false);
+  return (
+    <View>
+      <TeamRow
+        locale={locale}
+        name={team.name}
+        sport={{ slug: team.activitySlug, name: team.activityName }}
+        memberCount={team.memberCount}
+        status={team.status === "ACTIVE" ? "verified" : "pending"}
+        onMore={() => setReporting((current) => !current)}
+        testID={`team-${team.id}`}
+      />
+      <ReportButton locale={locale} targetType="TEAM" targetId={team.id} onSessionExpired={onSessionExpired} open={reporting} onOpenChange={setReporting} />
+    </View>
   );
 }
 
@@ -479,14 +511,16 @@ function TeamDetail({
       testID="team-detail"
     >
       <View style={styles.sections}>
-        <TeamRow
-          locale={locale}
-          name={team.name}
-          sport={{ slug: team.activitySlug, name: team.activityName }}
-          memberCount={team.memberCount}
-          status={team.status === "ACTIVE" ? "verified" : "pending"}
-          role={roleLabel(team.viewerStatus, t)}
-        />
+        <RowGroup>
+          <TeamRow
+            locale={locale}
+            name={team.name}
+            sport={{ slug: team.activitySlug, name: team.activityName }}
+            memberCount={team.memberCount}
+            status={team.status === "ACTIVE" ? "verified" : "pending"}
+            role={roleLabel(team.viewerStatus, t)}
+          />
+        </RowGroup>
         {team.description ? <AppText>{team.description}</AppText> : null}
         {actionError ? <Banner tone="error" locale={locale} message={actionError} onDismiss={() => setActionError(null)} /> : null}
 
@@ -497,20 +531,22 @@ function TeamDetail({
           ) : members === null ? (
             <LoadingState locale={locale} rows={3} />
           ) : (
-            members.map((member) => (
-              <PlayerRow
-                key={member.userId}
-                locale={locale}
-                displayName={member.displayName}
-                username={member.username}
-                detail={roleLabel(member.role, t)}
-                trailing={
-                  manager && member.role !== "OWNER" && member.userId !== me?.id ? (
-                    <Button variant="destructiveSecondary" size="sm" fullWidth={false} label={t.remove} onPress={() => setConfirm({ kind: "remove", member })} />
-                  ) : undefined
-                }
-              />
-            ))
+            <RowGroup>
+              {members.map((member) => (
+                <PlayerRow
+                  key={member.userId}
+                  locale={locale}
+                  displayName={member.displayName}
+                  username={member.username}
+                  detail={roleLabel(member.role, t)}
+                  trailing={
+                    manager && member.role !== "OWNER" && member.userId !== me?.id ? (
+                      <Button variant="destructiveSecondary" size="sm" fullWidth={false} label={t.remove} onPress={() => setConfirm({ kind: "remove", member })} />
+                    ) : undefined
+                  }
+                />
+              ))}
+            </RowGroup>
           )}
         </View>
 
@@ -540,29 +576,31 @@ function TeamDetail({
                 <AppText variant="label" color="textSecondary">
                   {t.pendingInvites}
                 </AppText>
-                {pending.map((invitation) => (
-                  <ListRow
-                    key={invitation.id}
-                    singleLine
-                    title={`@${invitation.inviteeUsername}`}
-                    trailing={
-                      <Button
-                        variant="tertiary"
-                        size="sm"
-                        fullWidth={false}
-                        label={t.cancelInvite}
-                        onPress={() =>
-                          void run(async () => {
-                            await cancelOfficialTeamInvitation(invitation.id);
-                            setPending((current) => current.filter((item) => item.id !== invitation.id));
-                            toast.show(t.inviteCancelled);
-                            await onChanged();
-                          })
-                        }
-                      />
-                    }
-                  />
-                ))}
+                <RowGroup>
+                  {pending.map((invitation) => (
+                    <ListRow
+                      key={invitation.id}
+                      singleLine
+                      title={`@${invitation.inviteeUsername}`}
+                      trailing={
+                        <Button
+                          variant="tertiary"
+                          size="sm"
+                          fullWidth={false}
+                          label={t.cancelInvite}
+                          onPress={() =>
+                            void run(async () => {
+                              await cancelOfficialTeamInvitation(invitation.id);
+                              setPending((current) => current.filter((item) => item.id !== invitation.id));
+                              toast.show(t.inviteCancelled);
+                              await onChanged();
+                            })
+                          }
+                        />
+                      }
+                    />
+                  ))}
+                </RowGroup>
               </View>
             ) : null}
           </View>
@@ -592,7 +630,7 @@ function TeamDetail({
 }
 
 const styles = StyleSheet.create({
-  sections: { gap: space[8], paddingTop: space[2] },
+  sections: { gap: space[6], paddingTop: space[2] },
   stack: { gap: space[3] },
   field: { gap: space[2] },
   row: { flexDirection: "row", gap: space[1] },
