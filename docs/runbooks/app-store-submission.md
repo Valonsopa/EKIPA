@@ -16,7 +16,7 @@ provisioning profile. `.gitignore` refuses `credentials.json`, `*.jks`, `*.keyst
 - [ ] An Apple Developer Program membership (yearly fee), an App Store Connect app for the bundle id
       `app.ekipa.mobile`, and an App Store Connect API key, uploaded to EAS.
 - [ ] The live API address from [deploy.md](deploy.md), for example `https://api.example.org`.
-- [ ] Store listing texts in Albanian, Macedonian and English, screenshots, an icon, a privacy policy URL and the
+- [ ] Store listing texts in Albanian, Macedonian and English, screenshots, an icon (a placeholder mark is in `apps/mobile/assets/brand/`; replace it with the designed logo before the store build), a privacy policy URL and the
       data-safety / privacy-nutrition answers (the app stores account, profile and match data and uses the camera
       only to scan check-in QR codes).
 

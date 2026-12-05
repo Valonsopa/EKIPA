@@ -88,6 +88,15 @@ Waiting on the owner (HUMAN gate of T08):
 - Create the Expo/EAS project and the Apple and Google developer accounts; build with `docs/runbooks/app-store-submission.md`; install the build and run the pilot flows against the live server.
 - Confirm the PROPOSED values: rate limits, HSTS of one year with subdomains, the 16-character minimum database password, the app identifiers `app.ekipa.mobile`, and the backup retention.
 
+## Launch polish (branch `launch-polish`)
+
+Verified status of the pre-launch UX, design, accessibility, i18n and security work. The verdict and open items are in `docs/launch-readiness.md`; evidence is in `docs/launch-evidence/`.
+
+- New visual identity (light scheme, one brand colour, condensed display + text fonts, no sport recolouring) specified in `docs/design/brand-and-ui.md` and implemented as tokens and shared components in `apps/mobile/src/theme/` and `apps/admin/src/app/tokens.css`. All phone screens and admin pages were rebuilt on them; safe areas handled by `Screen`/`ScreenHeader`.
+- Server: every error carries a machine-readable `code` (with `fieldErrors` for validation); `GET /v1/teams/creator-eligibility`; `POST /v1/auth/resend-verification`; matches carry `city`, `place`, `venueId`, `format` with list filters (migration V29); dev-only seed data; roster of a visible match readable by signed-in players (attendance stays owner-only); fixes from the API security review (`docs/design/api-security-review.md`).
+- Placeholder app icon, adaptive icon and splash generated in `apps/mobile/assets/brand/` (pitch-marking mark in brand colours). A designed logo is still a human task.
+- Not verified: iPhone devices, PostgreSQL concurrency tests since these changes (Docker was unavailable), official-team creation, team matches/QR check-in, tournament detail/bracket/results/ratings/disputes and admin staff screens on a screen, screen-reader use, native-speaker review of sq/mk copy.
+
 ## Blockers and production gates
 
 - No email/SMS, Steam, FACEIT, identity-verification, push, maps, or payment credentials are configured. Implement adapters and safe unavailable/mock states before attempting live connections.

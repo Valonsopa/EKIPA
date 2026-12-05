@@ -15,7 +15,12 @@
       }
     },
     "android": {
-      "package": "app.ekipa.mobile"
+      "package": "app.ekipa.mobile",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/brand/adaptive-icon.png",
+        "monochromeImage": "./assets/brand/monochrome-icon.png",
+        "backgroundColor": "#F2541B"
+      }
     },
     "plugins": [
       "expo-secure-store",
@@ -29,6 +34,12 @@
       ],
       "expo-web-browser",
       "expo-font"
-    ]
+    ],
+    "icon": "./assets/brand/icon.png",
+    "splash": {
+      "image": "./assets/brand/splash.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#F5F3EE"
+    }
   }
 }
