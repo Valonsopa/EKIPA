@@ -21,8 +21,8 @@ export function SectionHeader({ title, action, testID }: SectionHeaderProps) {
         <Pressable
           accessibilityRole="link"
           onPress={action.onPress}
-          hitSlop={space[3]}
-          style={({ pressed }) => (pressed ? styles.pressed : null)}
+          hitSlop={{ top: space[1], bottom: space[1], left: space[2], right: space[2] }}
+          style={({ pressed }) => [styles.link, pressed ? styles.pressed : null]}
         >
           <AppText variant="label" color="textLink">
             {action.label}
@@ -37,11 +37,12 @@ const styles = StyleSheet.create({
   row: {
     minHeight: touch.min,
     flexDirection: "row",
-    alignItems: "flex-end",
+    alignItems: "center",
     justifyContent: "space-between",
     gap: space[3],
     paddingBottom: space[2],
   },
   title: { flex: 1 },
+  link: { flexShrink: 1, maxWidth: "60%", minHeight: touch.min - space[2], minWidth: touch.min - space[4], justifyContent: "center", alignItems: "flex-end" },
   pressed: { backgroundColor: color.brand[50], borderRadius: radius.sm },
 });

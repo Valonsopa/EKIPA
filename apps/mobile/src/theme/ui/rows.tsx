@@ -1,10 +1,10 @@
-import { Children, type ReactNode } from "react";
+import { Children, useState, type ReactNode } from "react";
 import { Image, Pressable, StyleSheet, View } from "react-native";
 import { getCopy, type Locale } from "@ekipa/i18n";
 import { fill, pluralCategory, spotsText } from "../format";
 import { useLargeText, useScreenPadding } from "../motion";
 import { sportIconName, type SportRef } from "../sports";
-import { color, control, iconSize, layout, radius, space, textColor } from "../tokens";
+import { color, control, iconSize, layout, radius, space, textColor, touch } from "../tokens";
 import { AppText } from "./AppText";
 import { Icon } from "./Icon";
 import { SpotsLeft } from "./SpotsLeft";
@@ -24,8 +24,10 @@ export type ListRowProps = {
   meta?: ReactNode;
   /** Avatar, crest, thumbnail or icon on the left. */
   leading?: ReactNode;
-  /** One status or one small button on the right (never the row's main action). */
+  /** One status or one small button on the right (never the row's main action). A sibling of the row text for screen readers. */
   trailing?: ReactNode;
+  /** Small actions or links under the text (inside the row's white block). A sibling of the row text for screen readers. */
+  below?: ReactNode;
   /** The whole row is the tap target. Without it the row is static. */
   onPress?: () => void;
   /** Read as one; defaults to the title. */
@@ -38,13 +40,20 @@ export type ListRowProps = {
   testID?: string;
 };
 
-/** `surface` row, ≥ 68 pt (56 single-line), 12 × 16 padding, pressed fill `sunken`. No chevrons. */
+/**
+ * `surface` row, ≥ 68 pt (56 single-line), 12 × 16 padding, pressed fill `sunken`. No chevrons.
+ *
+ * Screen readers: the text part (avatar, title, lines) is one element, and `trailing` and `below` are siblings of
+ * it, never children. An accessible parent (a Pressable or a View with a label) hides its children from VoiceOver
+ * and TalkBack, which would make a button in `trailing` unreachable.
+ */
 export function ListRow({
   title,
   subtitle,
   meta,
   leading,
   trailing,
+  below,
   onPress,
   accessibilityLabel,
   accessibilityHint,
@@ -52,7 +61,8 @@ export function ListRow({
   divider = true,
   testID,
 }: ListRowProps) {
-  const body = (
+  const [pressed, setPressed] = useState(false);
+  const main = (
     <>
       {leading ? <View style={styles.leading}>{leading}</View> : null}
       <View style={styles.body}>
@@ -74,32 +84,34 @@ export function ListRow({
           meta ?? null
         )}
       </View>
-      {trailing ? <View style={styles.trailing}>{trailing}</View> : null}
     </>
   );
   const minHeight = singleLine ? layout.rowMinHeightSingle : layout.rowMinHeight;
   const dividerInset = leading ? layout.dividerInsetAvatar : layout.dividerInset;
+  const mainStyle = [styles.main, trailing ? null : styles.mainEnd];
   return (
     <View testID={testID}>
-      {onPress ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={accessibilityLabel ?? title}
-          accessibilityHint={accessibilityHint}
-          onPress={onPress}
-          style={({ pressed }) => [styles.row, { minHeight }, pressed ? styles.pressed : null]}
-        >
-          {body}
-        </Pressable>
-      ) : (
-        <View
-          style={[styles.row, { minHeight }]}
-          accessible={accessibilityLabel !== undefined}
-          accessibilityLabel={accessibilityLabel}
-        >
-          {body}
-        </View>
-      )}
+      <View style={[styles.row, styles.rowShell, { minHeight }, onPress && pressed ? styles.pressed : null]}>
+        {onPress ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={accessibilityLabel ?? title}
+            accessibilityHint={accessibilityHint}
+            onPress={onPress}
+            onPressIn={() => setPressed(true)}
+            onPressOut={() => setPressed(false)}
+            style={mainStyle}
+          >
+            {main}
+          </Pressable>
+        ) : (
+          <View style={mainStyle} accessible={accessibilityLabel !== undefined} accessibilityLabel={accessibilityLabel}>
+            {main}
+          </View>
+        )}
+        {trailing ? <View style={styles.trailing}>{trailing}</View> : null}
+      </View>
+      {below ? <View style={[styles.below, { paddingLeft: dividerInset }]}>{below}</View> : null}
       {divider ? <View style={[styles.divider, { marginLeft: dividerInset }]} /> : null}
     </View>
   );
@@ -359,7 +371,7 @@ export type PlayerRowProps = {
 export function PlayerRow({ locale, displayName, username, city, avatarUri, detail, trailing, onPress, onMore, testID }: PlayerRowProps) {
   const subtitle = joinParts([`@${username}`, city]);
   const more = onMore ? (
-    <OverflowButton accessibilityLabel={getCopy(locale).ui.moreActions} onPress={onMore} testID={testID ? `${testID}-more` : undefined} />
+    <OverflowButton accessibilityLabel={`${getCopy(locale).ui.moreActions}, ${displayName}`} onPress={onMore} testID={testID ? `${testID}-more` : undefined} />
   ) : null;
   return (
     <ListRow
@@ -405,7 +417,7 @@ export function TeamRow({ locale, name, sport, memberCount, capacity, city, stat
     memberCount === undefined
       ? null
       : capacity === undefined
-        ? fill(ui.teamPlayers, { n: memberCount })
+        ? plural(locale, memberCount, { one: ui.teamPlayersOne, other: ui.teamPlayersOther })
         : fill(ui.teamPlayersOf, { n: memberCount, max: capacity });
   const text = joinParts([members, city, role]);
   return (
@@ -427,7 +439,7 @@ export function TeamRow({ locale, name, sport, memberCount, capacity, city, stat
         status || onMore ? (
           <View style={styles.trailingGroup}>
             {status ? <StatusBadge status={status} locale={locale} /> : null}
-            {onMore ? <OverflowButton accessibilityLabel={ui.moreActions} onPress={onMore} testID={testID ? `${testID}-more` : undefined} /> : null}
+            {onMore ? <OverflowButton accessibilityLabel={`${ui.moreActions}, ${name}`} onPress={onMore} testID={testID ? `${testID}-more` : undefined} /> : null}
           </View>
         ) : undefined
       }
@@ -471,42 +483,49 @@ export function VenueRow({ locale, name, area, distance, details, matchesToday, 
       )}
     </View>
   );
-  const metaLine =
-    details || todayText ? (
-      <View style={styles.subtitleLine}>
-        {details ? (
-          <AppText variant="caption" color="textSecondary" style={styles.flexShrink}>
-            {details}
-          </AppText>
-        ) : null}
-        {todayText ? (
-          onMatchesTodayPress ? (
-            <Pressable accessibilityRole="link" onPress={onMatchesTodayPress} hitSlop={space[3]}>
-              <AppText variant="caption" color="textLink" style={styles.linkStrong}>
-                {todayText}
-              </AppText>
-            </Pressable>
-          ) : (
-            <AppText variant="caption" color="textLink">
+  // The "matches today" link and the inline action sit under the row text (siblings of it), so they stay
+  // reachable by screen readers and keep a 44 pt target. The count is also part of the row's spoken label.
+  const metaLine = details ? (
+    <View style={styles.subtitleLine}>
+      <AppText variant="caption" color="textSecondary" style={styles.flexShrink}>
+        {details}
+      </AppText>
+      {todayText && !onMatchesTodayPress ? (
+        <AppText variant="caption" color="textLink">
+          {todayText}
+        </AppText>
+      ) : null}
+    </View>
+  ) : todayText && !onMatchesTodayPress ? (
+    <AppText variant="caption" color="textLink">
+      {todayText}
+    </AppText>
+  ) : null;
+  const below =
+    (todayText && onMatchesTodayPress) || action ? (
+      <View style={styles.rowActions}>
+        {todayText && onMatchesTodayPress ? (
+          <Pressable
+            accessibilityRole="link"
+            accessibilityLabel={`${todayText}, ${name}`}
+            onPress={onMatchesTodayPress}
+            style={styles.linkTarget}
+          >
+            <AppText variant="caption" color="textLink" style={styles.linkStrong}>
               {todayText}
             </AppText>
-          )
+          </Pressable>
         ) : null}
+        {action}
       </View>
-    ) : null;
-  const meta =
-    metaLine || action ? (
-      <>
-        {metaLine}
-        {action ? <View style={styles.rowAction}>{action}</View> : null}
-      </>
     ) : undefined;
   return (
     <ListRow
       testID={testID}
       title={name}
       subtitle={joinParts([area, distance])}
-      meta={meta}
+      meta={metaLine ?? undefined}
+      below={below}
       leading={thumb}
       onPress={onPress}
       accessibilityLabel={joinParts([name, area, distance, details, todayText]).replaceAll(" · ", ", ")}
@@ -523,17 +542,29 @@ const styles = StyleSheet.create({
     paddingVertical: space[3],
     paddingHorizontal: space[4],
   },
+  /** ListRow: padding lives on the parts so the row text can be its own accessible element. */
+  rowShell: { paddingHorizontal: 0, paddingVertical: 0, gap: 0 },
+  main: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: space[3],
+    paddingVertical: space[3],
+    paddingLeft: space[4],
+  },
+  mainEnd: { paddingRight: space[4] },
+  below: { backgroundColor: color.surface, paddingBottom: space[3], paddingRight: space[4], alignItems: "flex-start" },
   matchRow: { minHeight: layout.rowMinHeight, alignItems: "flex-start" },
   pressed: { backgroundColor: color.sunken },
   leading: { alignSelf: "flex-start" },
   body: { flex: 1, gap: space[1] },
-  trailing: { alignItems: "flex-end" },
+  trailing: { alignItems: "flex-end", justifyContent: "center", paddingLeft: space[3], paddingRight: space[4], alignSelf: "stretch" },
   trailingGroup: { flexDirection: "row", alignItems: "center", gap: space[1] },
   divider: { height: StyleSheet.hairlineWidth, backgroundColor: color.divider },
   group: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.divider },
   subtitleLine: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space[2] },
   flexShrink: { flexShrink: 1 },
-  timeColumn: { width: layout.matchTimeColumn, gap: 2 },
+  timeColumn: { minWidth: layout.matchTimeColumn, maxWidth: layout.matchTimeColumn + space[6], gap: 2 },
   spotsColumn: { minWidth: layout.matchSpotsColumn, alignItems: "flex-end" },
   stack: { flex: 1, gap: space[1] },
   stackTime: { flexDirection: "row", alignItems: "center", gap: space[2] },
@@ -577,5 +608,6 @@ const styles = StyleSheet.create({
   },
   thumbImage: { width: layout.venueThumb, height: layout.venueThumb },
   linkStrong: { textDecorationLine: "underline" },
-  rowAction: { alignItems: "flex-start" },
+  rowActions: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: space[3] },
+  linkTarget: { minHeight: touch.min, justifyContent: "center" },
 });

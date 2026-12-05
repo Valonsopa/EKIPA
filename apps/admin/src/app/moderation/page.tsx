@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { type AdminModerationCopy, getAdminModerationCopy } from "@ekipa/i18n";
 import { AdminFrame, AdminRequestError, formatTime, useAdminSession } from "@/components/admin-shell";
 import {
@@ -62,6 +62,19 @@ export default function ModerationPage() {
   const [listState, setListState] = useState<ListState>("loading");
   const [listError, setListError] = useState("");
   const [selected, setSelected] = useState<QueueReport | null>(null);
+  const opener = useRef<HTMLElement | null>(null);
+  const reportTitle = useRef<HTMLHeadingElement>(null);
+  const selectedReportId = selected?.id ?? null;
+  // Opening a report moves focus to its heading; closing returns it to the button that opened it.
+  useEffect(() => {
+    if (selectedReportId) reportTitle.current?.focus();
+  }, [selectedReportId]);
+  function closeReport() {
+    setSelected(null);
+    const target = opener.current;
+    opener.current = null;
+    setTimeout(() => (target?.isConnected ? target : null)?.focus(), 0);
+  }
   const [action, setAction] = useState<Decision>("WARN");
   const [durationHours, setDurationHours] = useState("");
   const [reason, setReason] = useState("");
@@ -106,6 +119,7 @@ export default function ModerationPage() {
   }, [reload]);
 
   async function openReport(reportId: string, keepNotice = false) {
+    if (!keepNotice) opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setPageError("");
     if (!keepNotice) setNotice("");
     try {
@@ -302,12 +316,12 @@ export default function ModerationPage() {
             <section className="ek-panel ek-stack" aria-labelledby="report-title">
               <div className="ek-panel-header">
                 <div className="ek-stack-sm">
-                  <h2 id="report-title" className="ek-section-title">
+                  <h2 id="report-title" className="ek-section-title" tabIndex={-1} ref={reportTitle}>
                     {text.targetType[selected.targetType]} · @{selected.targetUsername}
                   </h2>
                   <div><StatusBadge tone={REPORT_TONE[selected.status]}>{text.status[selected.status]}</StatusBadge></div>
                 </div>
-                <button type="button" className="ek-button ek-button--tertiary" onClick={() => setSelected(null)}>
+                <button type="button" className="ek-button ek-button--tertiary" onClick={closeReport}>
                   {text.closeReport}
                 </button>
               </div>

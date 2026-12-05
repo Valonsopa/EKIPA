@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { StyleSheet, View } from "react-native";
+import { AccessibilityInfo, StyleSheet, View } from "react-native";
 import { getCopy, type Locale } from "@ekipa/i18n";
 import {
   listAvailability,
@@ -249,6 +249,13 @@ export function SearchScreen() {
     [locale, onSessionExpired],
   );
 
+  // Screen reader users do not see the list change: say when a search came back with nothing.
+  useEffect(() => {
+    if (items !== null && items.length === 0 && suggestion !== null) {
+      AccessibilityInfo.announceForAccessibility?.(t.emptyTitle);
+    }
+  }, [items, suggestion, t.emptyTitle]);
+
   useEffect(() => {
     setItems(null);
     const timer = setTimeout(() => void execute(filters), DEBOUNCE_MS);
@@ -367,6 +374,7 @@ export function SearchScreen() {
 
         {actionError ? <InlineMessage tone="error" message={actionError} /> : null}
 
+        <View accessibilityLiveRegion="polite">
         {filters.type === "PLAYER" && filters.query.trim().length < QUERY_MIN ? (
           <InlineMessage tone="info" message={t.playersNeedName} testID="search-need-name" />
         ) : error ? (
@@ -413,6 +421,7 @@ export function SearchScreen() {
             ))}
           </RowGroup>
         )}
+        </View>
       </View>
     </Screen>
   );
@@ -483,7 +492,7 @@ function ResultRow({
                   {t.requested}
                 </AppText>
               ) : (
-                <Button variant="secondary" size="sm" fullWidth={false} label={t.addFriend} onPress={onAddFriend} />
+                <Button variant="secondary" size="sm" fullWidth={false} label={t.addFriend} accessibilityLabel={`${t.addFriend}, ${item.title}`} onPress={onAddFriend} />
               )
             }
             onMore={item.id === me?.id ? undefined : () => setReporting((current) => !current)}

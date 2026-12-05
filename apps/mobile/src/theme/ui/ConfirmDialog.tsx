@@ -1,4 +1,5 @@
-import { Modal, Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
+import { Modal, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLargeText, useReducedMotion } from "../motion";
 import { color, elevation, layout, radius, space } from "../tokens";
 import { AppText } from "./AppText";
@@ -40,7 +41,8 @@ export function ConfirmDialog({
   loadingLabel,
   testID,
 }: ConfirmDialogProps) {
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   const stacked = useLargeText();
   const reduced = useReducedMotion();
   const dialogWidth = Math.min(width - layout.dialogMargin * 2, layout.dialogMaxWidth);
@@ -82,14 +84,21 @@ export function ConfirmDialog({
           accessible={false}
           importantForAccessibility="no"
         />
-        <View style={[styles.dialog, { width: dialogWidth }]} accessibilityViewIsModal accessibilityRole="alert">
-          <AppText variant="headline" accessibilityRole="header">
-            {title}
-          </AppText>
-          <AppText variant="body">{body}</AppText>
-          <View style={[styles.buttons, stacked ? styles.buttonsStacked : styles.buttonsRow]}>
-            {stacked ? [confirm, cancel] : [cancel, confirm]}
-          </View>
+        <View
+          style={[styles.dialog, { width: dialogWidth, maxHeight: height - insets.top - insets.bottom - layout.dialogMargin * 2 }]}
+          accessibilityViewIsModal
+          accessibilityRole="alert"
+        >
+          {/* Scrolls when the text is large (200%) so the buttons can always be reached. */}
+          <ScrollView contentContainerStyle={styles.content} bounces={false}>
+            <AppText variant="headline" accessibilityRole="header">
+              {title}
+            </AppText>
+            <AppText variant="body">{body}</AppText>
+            <View style={[styles.buttons, stacked ? styles.buttonsStacked : styles.buttonsRow]}>
+              {stacked ? [confirm, cancel] : [cancel, confirm]}
+            </View>
+          </ScrollView>
         </View>
       </View>
     </Modal>
@@ -103,9 +112,9 @@ const styles = StyleSheet.create({
     backgroundColor: color.surface,
     borderRadius: radius.md,
     padding: space[5],
-    gap: space[3],
     ...elevation[2],
   },
+  content: { gap: space[3] },
   buttons: { marginTop: space[2], gap: space[3] },
   buttonsRow: { flexDirection: "row" },
   buttonsStacked: { flexDirection: "column" },

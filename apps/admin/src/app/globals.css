@@ -28,6 +28,10 @@ code, .ek-mono { font: var(--ek-text-mono); overflow-wrap: anywhere; }
 .ek-num { font-variant-numeric: tabular-nums; }
 
 :focus-visible { outline: var(--ek-focus-outline); outline-offset: 2px; }
+/* The skip link lands on <main> (not a control): no ring around the whole page. */
+.ek-content:focus { outline: none; }
+/* Inside clipped containers the ring is drawn inward so overflow:hidden cannot cut it off. */
+.ek-segmented button:focus-visible, .ek-locale button:focus-visible { outline-offset: -2px; }
 
 .ek-visually-hidden {
   position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden;
@@ -190,7 +194,9 @@ textarea.ek-input { min-height: calc(var(--ek-size-table-row) * 2); resize: vert
 }
 .ek-table thead th {
   position: sticky; top: 0; z-index: 1; background: var(--ek-color-paper);
-  color: var(--ek-color-text-secondary); font-weight: 600; white-space: nowrap;
+  color: var(--ek-color-text-secondary); font-weight: 600;
+  /* Albanian and Macedonian headings run 30-50% longer than English: let them wrap instead of widening the table. */
+  white-space: normal; overflow-wrap: break-word; vertical-align: bottom;
 }
 .ek-table tbody th { font-weight: 600; }
 .ek-table tbody tr:last-child > * { border-bottom: 0; }
@@ -298,6 +304,15 @@ textarea.ek-input { min-height: calc(var(--ek-size-table-row) * 2); resize: vert
   .ek-content { padding: var(--ek-space-4); }
   .ek-facts { grid-template-columns: minmax(0, 1fr); }
   .ek-facts dd { margin-bottom: var(--ek-space-2); }
+}
+
+/* Windows high contrast / forced colours: states that rely on background colour get an explicit outline. */
+@media (forced-colors: active) {
+  .ek-badge, .ek-banner { border: 1px solid CanvasText; }
+  .ek-segmented button[aria-pressed="true"], .ek-locale button[aria-pressed="true"] { outline: 2px solid Highlight; outline-offset: -2px; }
+  .ek-nav a[aria-current="page"] { border-color: Highlight; }
+  .ek-table tbody tr.is-selected > :first-child { box-shadow: none; border-left: 3px solid Highlight; }
+  .ek-skeleton-bar { border: 1px solid GrayText; }
 }
 
 @media (prefers-reduced-motion: reduce) {

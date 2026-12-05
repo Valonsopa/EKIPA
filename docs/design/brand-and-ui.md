@@ -236,20 +236,22 @@ and the layout must grow.
 |---|---|---|---|---|---|---|
 | `score` | display700 | 56 / 56 | 0 | — | 1.2 | Capped (67 pt). The block stays on one line, and team names wrap below. |
 | `kitNumber` | display700 | 32 / 32 | 0 | — | 1.2 | Capped. Fixed square container. |
-| `title` (screen title) | display700 | 30 / 34 | 0.2 | Sentence | 1.5 | Wraps, max 2 lines, then ellipsis. |
-| `headline` (detail heading, dialog title) | display600 | 24 / 28 | 0.2 | Sentence | 1.6 | Wraps. |
+| `title` (screen title) | display700 | 30 / 34 | 0.2 | Sentence | 2.0 | Wraps, max 2 lines, then ellipsis. |
+| `headline` (detail heading, dialog title) | display600 | 24 / 28 | 0.2 | Sentence | 2.0 | Wraps. |
 | `time` (row time) | display700 | 22 / 24 | 0 | — | 1.4 | Capped. The row switches to the stacked layout (6.7). |
-| `sectionLabel` | display600 | 15 / 20 | 0.8 | UPPER | 1.6 | Wraps. |
+| `sectionLabel` | display600 | 15 / 20 | 0.8 | UPPER | 2.0 | Wraps. |
 | `rowTitle` | text600 | 16 / 22 | 0 | Sentence | none | Wraps to 2 lines (`numberOfLines={2}`). |
 | `bodyLarge` (input text) | text400 | 16 / 22 | 0 | Sentence | none | Wraps. The input grows. |
 | `body` | text400 | 15 / 22 | 0 | Sentence | none | Wraps. |
 | `bodyStrong` | text600 | 15 / 22 | 0 | Sentence | none | Wraps. |
-| `button` | text600 | 16 / 20 | 0 | Sentence | 1.6 | Wraps to 2 lines centred, and the button grows in height. Never truncated. |
-| `label` (field label, chip) | text500 | 14 / 20 | 0 | Sentence | 1.8 | Wraps. |
+| `button` | text600 | 16 / 20 | 0 | Sentence | 2.0 | Wraps to 2 lines centred, and the button grows in height. Never truncated. |
+| `label` (field label, chip) | text500 | 14 / 20 | 0 | Sentence | 2.0 | Wraps. |
 | `caption` (meta, helper, error) | text400 | 13 / 18 | 0.1 | Sentence | none | Wraps. |
 | `badge` | display600 | 13 / 16 | 0.6 | UPPER | 1.4 | Capped. The badge may wrap to a new line in its row. |
 | `dayLabel` ("SOT" under the time) | display600 | 12 / 14 | 0.8 | UPPER | 1.4 | Capped. |
 | `tab` | text500 / text600 when selected | 11 / 14 | 0.1 | Sentence | 1.3 | Capped. Labels never wrap and use the short tab names in 6.11. |
+
+Caps follow one rule (a11y audit, `docs/design/accessibility-audit.md`): text that wraps and sits in a container that grows is capped at 2.0 so it reaches 200% (WCAG 1.4.4); only text in a fixed-size container (score, kit number, time column, badge, day label, tab label, crest) keeps a lower cap. `accessibility.test.tsx` enforces it.
 
 Minimum size for reading text is 13 pt. The 11 pt tab label and 12 pt day label are chrome exceptions,
 and both stay at least 4.5:1.

@@ -184,20 +184,27 @@ function step(
   };
 }
 
+/**
+ * Cap for text that wraps and whose container grows (titles, buttons, labels). WCAG 1.4.4 needs text to reach
+ * 200%, so these are capped at 2.0 (the OS maximum most users pick). Only text in fixed-size containers
+ * (score, kit number, crest, badge, day label, tab label, time column) keeps a lower cap.
+ */
+const WRAPPING_CAP = 2;
+
 /** Type scale, spec 3.2. Sizes in pt. Uppercase is applied with textTransform; i18n stores sentence case. */
 export const typeScale = {
   score: step("display700", 56, 56, 0, 1.2, { tabularNums: true }),
   kitNumber: step("display700", 32, 32, 0, 1.2, { tabularNums: true }),
-  title: step("display700", 30, 34, 0.2, 1.5),
-  headline: step("display600", 24, 28, 0.2, 1.6),
+  title: step("display700", 30, 34, 0.2, WRAPPING_CAP),
+  headline: step("display600", 24, 28, 0.2, WRAPPING_CAP),
   time: step("display700", 22, 24, 0, 1.4, { tabularNums: true }),
   /** Compact scoreboard score (display700 22, tabular), spec 6.10. */
   scoreCompact: step("display700", 22, 26, 0, 1.4, { tabularNums: true }),
   /** Wordmark "EKIPA": welcome, sign-in and splash only (spec 6.1). */
   wordmark: step("display700", 22, 26, 1.5, 1.4, { uppercase: true }),
-  sectionLabel: step("display600", 15, 20, 0.8, 1.6, { uppercase: true }),
+  sectionLabel: step("display600", 15, 20, 0.8, WRAPPING_CAP, { uppercase: true }),
   /** Scoreboard team short name, spec 6.10. */
-  teamShort: step("display600", 16, 20, 0.6, 1.6, { uppercase: true }),
+  teamShort: step("display600", 16, 20, 0.6, WRAPPING_CAP, { uppercase: true }),
   /** Team crest initials (display700 18), spec 6.6. */
   crestInitials: step("display700", 18, 22, 0, 1.2, { uppercase: true }),
   /** Avatar initials fallback (display600 16), spec 6.6. */
@@ -206,10 +213,10 @@ export const typeScale = {
   bodyLarge: step("text400", 16, 22, 0, 0),
   body: step("text400", 15, 22, 0, 0),
   bodyStrong: step("text600", 15, 22, 0, 0),
-  button: step("text600", 16, 20, 0, 1.6),
-  label: step("text500", 14, 20, 0, 1.8),
+  button: step("text600", 16, 20, 0, WRAPPING_CAP),
+  label: step("text500", 14, 20, 0, WRAPPING_CAP),
   /** Spots-left count (text600 14, tabular), spec 6.8. */
-  labelStrong: step("text600", 14, 20, 0, 1.8, { tabularNums: true }),
+  labelStrong: step("text600", 14, 20, 0, WRAPPING_CAP, { tabularNums: true }),
   caption: step("text400", 13, 18, 0.1, 0),
   badge: step("display600", 13, 16, 0.6, 1.4, { uppercase: true }),
   dayLabel: step("display600", 12, 14, 0.8, 1.4, { uppercase: true }),

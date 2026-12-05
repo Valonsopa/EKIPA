@@ -9,7 +9,8 @@ function flatten(node: ReactTestInstance): string {
 }
 
 function textsIn(node: ReactTestInstance): string[] {
-  return node.findAllByType(Text).map(flatten);
+  // Icons (the winner's check) are decorative and hidden from screen readers.
+  return node.findAllByType(Text).filter((text) => text.props.accessibilityElementsHidden !== true).map(flatten);
 }
 
 async function render(locale: Locale = "en", onSelectFixture = jest.fn()): Promise<ReactTestRenderer> {

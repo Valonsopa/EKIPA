@@ -33,6 +33,7 @@ import {
   ChipRow,
   EmptyState,
   ListRow,
+  InlineMessage,
   RowGroup,
   LoadingState,
   Screen,
@@ -545,11 +546,7 @@ function FixturePanel({
               <TextField label={copy.fixtureAwayScore} locale={locale} value={awayScore} onChangeText={setAwayScore} keyboardType="number-pad" maxLength={3} />
             </View>
           </View>
-          {scoreError ? (
-            <AppText variant="caption" color="error" accessibilityLiveRegion="polite">
-              {scoreError}
-            </AppText>
-          ) : null}
+          {scoreError ? <InlineMessage tone="error" message={scoreError} testID="score-error" /> : null}
         </View>
       ) : null}
       <View style={styles.actions}>

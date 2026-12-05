@@ -9,6 +9,7 @@ import {
   Banner,
   Button,
   Icon,
+  InlineMessage,
   Screen,
   SegmentedControl,
   TextField,
@@ -510,6 +511,7 @@ export function Checkbox({ label, checked, onToggle, error }: { label: string; c
         accessibilityRole="checkbox"
         accessibilityState={{ checked }}
         accessibilityLabel={label}
+        accessibilityHint={error}
         onPress={onToggle}
         style={styles.checkboxRow}
         testID="age-checkbox"
@@ -519,11 +521,7 @@ export function Checkbox({ label, checked, onToggle, error }: { label: string; c
         </View>
         <AppText style={styles.checkboxLabel}>{label}</AppText>
       </Pressable>
-      {error ? (
-        <AppText variant="caption" color="error">
-          {error}
-        </AppText>
-      ) : null}
+      {error ? <InlineMessage tone="error" message={error} testID="age-checkbox-error" /> : null}
     </View>
   );
 }

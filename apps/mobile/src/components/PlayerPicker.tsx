@@ -104,6 +104,7 @@ export function PlayerPicker({ locale, activitySlug, actionLabel, onPick, exclud
               size="sm"
               fullWidth={false}
               label={actionLabel}
+              accessibilityLabel={`${actionLabel}, ${player.displayName}`}
               loading={busyId === player.id}
               onPress={() => void pick(player)}
               testID={testID ? `${testID}-pick-${player.id}` : undefined}

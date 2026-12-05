@@ -277,6 +277,7 @@ const styles = StyleSheet.create({
   },
   textButton: {
     minHeight: control.iconButton,
+    minWidth: control.iconButton,
     justifyContent: "center",
     paddingHorizontal: space[2],
     borderRadius: radius.sm,

@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, type ReactNode, useCallback, useEffect, useState } from "react";
+import { FormEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import {
   type AuditEntry,
   DURATION_MAX_HOURS,
@@ -102,6 +102,8 @@ export function ResourceConsole<S, D>({ config: makeConfig }: Props<S, D>) {
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState<ConsoleAction<D> | null>(null);
   const secondName = config.secondFilter?.name;
+  const opener = useRef<HTMLElement | null>(null);
+  const detailTitle = useRef<HTMLHeadingElement>(null);
 
   const loadList = useCallback(async () => {
     setListState((current) => (current === "ready" ? "ready" : "loading"));
@@ -128,6 +130,7 @@ export function ResourceConsole<S, D>({ config: makeConfig }: Props<S, D>) {
   }, [loadList]);
 
   async function openItem(id: string) {
+    opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setPageError("");
     setNotice("");
     setFormError(null);
@@ -228,6 +231,19 @@ export function ResourceConsole<S, D>({ config: makeConfig }: Props<S, D>) {
   const filter = config.secondFilter;
   const filtered = applied.query.trim() !== "" || applied.status !== "" || applied.second.trim() !== "";
   const selectedId = selected ? config.detailId(selected) : null;
+
+  // Keyboard and screen reader users: opening an item moves focus to its panel heading; closing returns it.
+  useEffect(() => {
+    if (selectedId) detailTitle.current?.focus();
+  }, [selectedId]);
+
+  function closeDetail() {
+    setSelected(null);
+    const target = opener.current;
+    opener.current = null;
+    // Wait for the panel to unmount, then go back to the "Open" button that opened it.
+    setTimeout(() => (target?.isConnected ? target : null)?.focus(), 0);
+  }
   const history = selected ? config.history(selected) : [];
 
   return (
@@ -341,7 +357,7 @@ export function ResourceConsole<S, D>({ config: makeConfig }: Props<S, D>) {
                 </table>
               </div>
               <div className="ek-pager">
-                <span className="ek-num">{fill(text.shell.rows, { from: offset + 1, to: offset + items.length })}</span>
+                <span className="ek-num" role="status">{fill(text.shell.rows, { from: offset + 1, to: offset + items.length })}</span>
                 <div className="ek-button-row">
                   <button type="button" className="ek-button" disabled={offset === 0}
                     onClick={() => setOffset(Math.max(0, offset - PAGE_SIZE))}>{text.previous}</button>
@@ -356,8 +372,8 @@ export function ResourceConsole<S, D>({ config: makeConfig }: Props<S, D>) {
         {selected ? (
           <section className="ek-panel ek-stack" aria-labelledby="detail-title">
             <div className="ek-panel-header">
-              <h2 id="detail-title" className="ek-section-title">{config.detailTitle(selected)}</h2>
-              <button type="button" className="ek-button ek-button--tertiary" onClick={() => setSelected(null)}>
+              <h2 id="detail-title" className="ek-section-title" tabIndex={-1} ref={detailTitle}>{config.detailTitle(selected)}</h2>
+              <button type="button" className="ek-button ek-button--tertiary" onClick={closeDetail}>
                 {text.close}
               </button>
             </div>

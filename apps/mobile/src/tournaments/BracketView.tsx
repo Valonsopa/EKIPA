@@ -1,7 +1,7 @@
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { getCopy, type Locale } from "@ekipa/i18n";
 import type { TournamentFixture } from "../api";
-import { AppText, color, control, layout, radius, space, type TextColorName } from "../theme";
+import { AppText, Icon, color, control, iconSize, layout, radius, space, textColor, type TextColorName } from "../theme";
 
 type Props = {
   locale: Locale;
@@ -52,6 +52,15 @@ export function fixtureStatusLabel(copy: Copy, fixture: TournamentFixture): stri
   }
 }
 
+/** One spoken sentence per fixture: "Team A vs Team B, 2 – 1, winner Team A, <status>". */
+function fixtureLabel(copy: Copy, fixture: TournamentFixture): string {
+  const home = fixture.homeTeamName ?? copy.bracketToBeDecided;
+  const away = fixture.status === "BYE" ? copy.bracketBye : (fixture.awayTeamName ?? copy.bracketToBeDecided);
+  const score = fixture.status === "COMPLETED" ? `${fixture.homeScore} – ${fixture.awayScore}` : null;
+  const winner = fixture.winnerTeamId === null ? null : fixture.winnerTeamId === fixture.homeTeamId ? home : away;
+  return [`${home}, ${away}`, score, winner, fixtureStatusLabel(copy, fixture)].filter(Boolean).join(", ");
+}
+
 /** The knockout bracket: one column per round, byes and winners marked. Pure: renders the fixtures it is given. */
 export function BracketView({ locale, fixtures, selectedFixtureId, onSelectFixture }: Props) {
   const copy = getCopy(locale);
@@ -71,6 +80,7 @@ export function BracketView({ locale, fixtures, selectedFixtureId, onSelectFixtu
                 key={fixture.id}
                 testID={`bracket-fixture-${fixture.round}-${fixture.slot}`}
                 accessibilityRole="button"
+                accessibilityLabel={fixtureLabel(copy, fixture)}
                 accessibilityState={{ selected: fixture.id === selectedFixtureId }}
                 disabled={!onSelectFixture}
                 onPress={() => onSelectFixture?.(fixture)}
@@ -125,7 +135,9 @@ function TeamLine({
   const tone: TextColorName = winner ? "brandStrong" : "text";
   return (
     <View style={styles.teamLine} testID={lineId} accessibilityState={{ selected: winner }}>
-      <AppText variant={winner ? "bodyStrong" : "body"} color={tone} numberOfLines={1} style={styles.teamName}>
+      {/* The winner is also marked by a check and bold type, not by colour alone. */}
+      {winner ? <Icon name="check" size={iconSize.inline} color={textColor.brandStrong} /> : null}
+      <AppText variant={winner ? "bodyStrong" : "body"} color={tone} numberOfLines={2} style={styles.teamName}>
         {name}
       </AppText>
       {score === null ? null : (
@@ -150,8 +162,8 @@ const styles = StyleSheet.create({
     backgroundColor: color.surface,
     minHeight: control.iconButton,
   },
-  selected: { borderColor: color.focus },
+  selected: { borderColor: color.focus, borderWidth: control.focusWidth },
   laterRound: { marginVertical: space[1] },
-  teamLine: { flexDirection: "row", justifyContent: "space-between", gap: space[2] },
-  teamName: { flexShrink: 1 },
+  teamLine: { flexDirection: "row", alignItems: "center", gap: space[1] },
+  teamName: { flex: 1 },
 });

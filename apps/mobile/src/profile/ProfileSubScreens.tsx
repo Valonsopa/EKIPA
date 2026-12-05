@@ -578,6 +578,7 @@ export function LookingToPlayScreen() {
                           size="sm"
                           fullWidth={false}
                           label={copy.accept}
+                          accessibilityLabel={`${copy.accept}, ${invitation.ownerDisplayName}`}
                           loading={busy === `accept-${invitation.id}`}
                           onPress={() => void run(`accept-${invitation.id}`, () => respondToAvailabilityInvitation(invitation.id, "accept"), copy.invitationAccepted)}
                         />
@@ -688,11 +689,11 @@ export function FriendsScreen() {
                   trailing={
                     request.incoming ? (
                       <View style={styles.rowActions}>
-                        <Button size="sm" variant="secondary" fullWidth={false} label={copy.accept} loading={busy === request.userId} onPress={() => void run(request.userId, () => acceptFriendRequest(request.userId))} />
-                        <Button size="sm" variant="tertiary" fullWidth={false} label={copy.decline} onPress={() => void run(request.userId, () => declineFriendRequest(request.userId))} />
+                        <Button size="sm" variant="secondary" fullWidth={false} label={copy.accept} accessibilityLabel={`${copy.accept}, ${request.displayName}`} loading={busy === request.userId} onPress={() => void run(request.userId, () => acceptFriendRequest(request.userId))} />
+                        <Button size="sm" variant="tertiary" fullWidth={false} label={copy.decline} accessibilityLabel={`${copy.decline}, ${request.displayName}`} onPress={() => void run(request.userId, () => declineFriendRequest(request.userId))} />
                       </View>
                     ) : (
-                      <Button size="sm" variant="tertiary" fullWidth={false} label={copy.cancelRequest} loading={busy === request.userId} onPress={() => void run(request.userId, () => cancelFriendRequest(request.userId))} />
+                      <Button size="sm" variant="tertiary" fullWidth={false} label={copy.cancelRequest} accessibilityLabel={`${copy.cancelRequest}, ${request.displayName}`} loading={busy === request.userId} onPress={() => void run(request.userId, () => cancelFriendRequest(request.userId))} />
                     )
                   }
                 />
@@ -718,8 +719,8 @@ export function FriendsScreen() {
                   {/* Remove and block sit behind the row's overflow button, never as buttons under every row (spec 6.6). */}
                   {openFriend === friend.id ? (
                     <View style={[styles.inset, styles.rowActions, styles.revealed]}>
-                      <Button size="sm" variant="secondary" fullWidth={false} label={copy.removeFriend} loading={busy === friend.id} onPress={() => setConfirm({ kind: "remove", user: friend })} />
-                      <Button size="sm" variant="destructiveSecondary" fullWidth={false} icon="block" label={copy.blockUser} onPress={() => setConfirm({ kind: "block", user: friend })} />
+                      <Button size="sm" variant="secondary" fullWidth={false} label={copy.removeFriend} accessibilityLabel={`${copy.removeFriend}, ${friend.displayName}`} loading={busy === friend.id} onPress={() => setConfirm({ kind: "remove", user: friend })} />
+                      <Button size="sm" variant="destructiveSecondary" fullWidth={false} icon="block" label={copy.blockUser} accessibilityLabel={`${copy.blockUser}, ${friend.displayName}`} onPress={() => setConfirm({ kind: "block", user: friend })} />
                     </View>
                   ) : null}
                 </View>
@@ -737,7 +738,7 @@ export function FriendsScreen() {
                   locale={locale}
                   displayName={user.displayName}
                   username={user.username}
-                  trailing={<Button size="sm" variant="secondary" fullWidth={false} label={copy.unblockUser} loading={busy === user.id} onPress={() => void run(user.id, () => unblockUser(user.id))} />}
+                  trailing={<Button size="sm" variant="secondary" fullWidth={false} label={copy.unblockUser} accessibilityLabel={`${copy.unblockUser}, ${user.displayName}`} loading={busy === user.id} onPress={() => void run(user.id, () => unblockUser(user.id))} />}
                 />
               ))}
             </RowGroup>

@@ -165,8 +165,8 @@ export function OfficialTeamScreen() {
                   subtitle={activityName(activities, invitation.activitySlug)}
                   trailing={
                     <View style={styles.row}>
-                      <Button size="sm" variant="secondary" fullWidth={false} label={t.accept} loading={busyInvite === invitation.id} onPress={() => void respond(invitation, "accept")} />
-                      <Button size="sm" variant="tertiary" fullWidth={false} label={t.decline} onPress={() => void respond(invitation, "decline")} />
+                      <Button size="sm" variant="secondary" fullWidth={false} label={t.accept} accessibilityLabel={`${t.accept}, ${invitation.teamName}`} loading={busyInvite === invitation.id} onPress={() => void respond(invitation, "accept")} />
+                      <Button size="sm" variant="tertiary" fullWidth={false} label={t.decline} accessibilityLabel={`${t.decline}, ${invitation.teamName}`} onPress={() => void respond(invitation, "decline")} />
                     </View>
                   }
                 />
@@ -541,7 +541,7 @@ function TeamDetail({
                   detail={roleLabel(member.role, t)}
                   trailing={
                     manager && member.role !== "OWNER" && member.userId !== me?.id ? (
-                      <Button variant="destructiveSecondary" size="sm" fullWidth={false} label={t.remove} onPress={() => setConfirm({ kind: "remove", member })} />
+                      <Button variant="destructiveSecondary" size="sm" fullWidth={false} label={t.remove} accessibilityLabel={`${t.remove}, ${member.displayName}`} onPress={() => setConfirm({ kind: "remove", member })} />
                     ) : undefined
                   }
                 />
@@ -588,6 +588,7 @@ function TeamDetail({
                           size="sm"
                           fullWidth={false}
                           label={t.cancelInvite}
+                          accessibilityLabel={`${t.cancelInvite}, @${invitation.inviteeUsername}`}
                           onPress={() =>
                             void run(async () => {
                               await cancelOfficialTeamInvitation(invitation.id);

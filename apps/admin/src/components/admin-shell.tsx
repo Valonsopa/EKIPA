@@ -212,6 +212,12 @@ export function AdminFrame({
       .catch(() => undefined);
     return () => {
       active = false;
+  // WCAG 2.4.2: every page has its own title, so the tab and the screen reader announcement say where you are.
+  const signedOut = access === "signedOut";
+  useEffect(() => {
+    document.title = `${signedOut ? text.signInTitle : title} · ${text.shell.product}`;
+  }, [signedOut, text.signInTitle, text.shell.product, title]);
+
     };
   }, [access]);
 

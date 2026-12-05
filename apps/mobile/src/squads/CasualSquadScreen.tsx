@@ -148,7 +148,7 @@ export function CasualSquadScreen({ locale, activities, selectedActivitySlugs, o
   function squadAction(squad: CasualSquad) {
     const loading = busySquadId === squad.id;
     if (squad.viewerStatus === "OWNER") {
-      return <Button size="sm" variant="destructiveSecondary" fullWidth={false} label={copy.casualSquadCancel} loading={loading} onPress={() => setCancelTarget(squad)} />;
+      return <Button size="sm" variant="destructiveSecondary" fullWidth={false} label={copy.casualSquadCancel} accessibilityLabel={`${copy.casualSquadCancel}, ${squad.name}`} loading={loading} onPress={() => setCancelTarget(squad)} />;
     }
     if (squad.viewerStatus === "MEMBER") {
       return (
@@ -157,6 +157,7 @@ export function CasualSquadScreen({ locale, activities, selectedActivitySlugs, o
           variant="secondary"
           fullWidth={false}
           label={copy.casualSquadLeave}
+          accessibilityLabel={`${copy.casualSquadLeave}, ${squad.name}`}
           loading={loading}
           onPress={() => void runAction(squad, () => leaveCasualSquad(squad.id), fill(t.left, { name: squad.name }))}
         />
@@ -169,6 +170,7 @@ export function CasualSquadScreen({ locale, activities, selectedActivitySlugs, o
           variant="secondary"
           fullWidth={false}
           label={copy.casualSquadJoin}
+          accessibilityLabel={`${copy.casualSquadJoin}, ${squad.name}`}
           loading={loading}
           onPress={() => void runAction(squad, () => joinCasualSquad(squad.id), fill(t.joined, { name: squad.name }))}
         />

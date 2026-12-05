@@ -2,6 +2,9 @@ import { Pressable, StyleSheet, View } from "react-native";
 import { color, control, hitSlopFor, radius, space } from "../tokens";
 import { AppText } from "./AppText";
 
+/** Inner height of a segment: the 40 pt track minus its 1 pt border and 2 pt padding on both sides. */
+const SEGMENT_HEIGHT = control.segmentedHeight - 2 * control.borderWidth - 2 * 2;
+
 export type Segment<V extends string> = { value: V; label: string };
 
 export type SegmentedControlProps<V extends string> = {
@@ -14,8 +17,9 @@ export type SegmentedControlProps<V extends string> = {
 };
 
 /**
- * Segmented control (spec 6.5). If a label does not fit on one line at the current font scale, use a
- * `ChipRow` instead.
+ * Segmented control (spec 6.5). Labels wrap at large text sizes and the track grows with them, so nothing
+ * clips; if they would need three lines, use a `ChipRow` instead. The selected segment has a dark border and
+ * bold label, so selection never relies on colour alone.
  */
 export function SegmentedControl<V extends string>({ segments, value, onChange, accessibilityLabel, testID }: SegmentedControlProps<V>) {
   return (
@@ -30,7 +34,7 @@ export function SegmentedControl<V extends string>({ segments, value, onChange, 
             accessibilityLabel={segment.label}
             accessibilityState={{ selected }}
             onPress={() => onChange(segment.value)}
-            hitSlop={{ top: hitSlopFor(control.segmentedHeight), bottom: hitSlopFor(control.segmentedHeight) }}
+            hitSlop={{ top: hitSlopFor(SEGMENT_HEIGHT), bottom: hitSlopFor(SEGMENT_HEIGHT) }}
             style={({ pressed }) => [
               styles.segment,
               selected ? styles.selected : pressed ? styles.pressed : null,
@@ -39,7 +43,6 @@ export function SegmentedControl<V extends string>({ segments, value, onChange, 
             <AppText
               variant={selected ? "labelStrong" : "label"}
               color={selected ? "text" : "textSecondary"}
-              numberOfLines={1}
               align="center"
             >
               {segment.label}
@@ -63,6 +66,7 @@ const styles = StyleSheet.create({
   },
   segment: {
     flex: 1,
+    minHeight: SEGMENT_HEIGHT,
     alignItems: "center",
     justifyContent: "center",
     borderRadius: radius.sm,

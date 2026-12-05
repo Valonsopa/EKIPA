@@ -24,6 +24,7 @@ export function useToast(): ToastApi {
 
 const DURATION_MS = 4000;
 const DURATION_WITH_ACTION_MS = 6000;
+const SCREEN_READER_DURATION_MS = 12000;
 const SLIDE_DISTANCE = 16;
 
 /**
@@ -60,8 +61,20 @@ function ToastView({ toast, onHide }: { toast: ToastState; onHide: () => void })
       Animated.timing(opacity, { toValue: 1, duration: motion.duration.toastIn, easing: motion.easing.out, useNativeDriver: true }),
       Animated.timing(offset, { toValue: 0, duration: motion.duration.toastIn, easing: motion.easing.out, useNativeDriver: true }),
     ]).start();
-    const timer = setTimeout(hide, toast.action ? DURATION_WITH_ACTION_MS : DURATION_MS);
-    return () => clearTimeout(timer);
+    let timer = setTimeout(hide, toast.action ? DURATION_WITH_ACTION_MS : DURATION_MS);
+    let active = true;
+    // WCAG 2.2.1: screen reader users need longer to hear the message and reach the action.
+    AccessibilityInfo.isScreenReaderEnabled?.()
+      ?.then((enabled) => {
+        if (!active || !enabled) return;
+        clearTimeout(timer);
+        timer = setTimeout(hide, SCREEN_READER_DURATION_MS);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -76,11 +89,14 @@ function ToastView({ toast, onHide }: { toast: ToastState; onHide: () => void })
       pointerEvents="box-none"
       style={[styles.host, { top: insets.top + layout.headerHeight + space[2], opacity, transform: [{ translateY: offset }] }]}
     >
-      <Pressable accessibilityRole="alert" onPress={hide} style={styles.toast} testID="toast">
-        <Icon name="success" size={iconSize.inline} color={color.textInverse} />
-        <AppText variant="bodyStrong" color="textInverse" style={styles.message}>
-          {toast.message}
-        </AppText>
+      {/* A View, not a Pressable: an accessible parent would hide the action button from screen readers. */}
+      <View accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.toast} testID="toast">
+        <Pressable onPress={hide} style={styles.body} testID="toast-body">
+          <Icon name="success" size={iconSize.inline} color={color.textInverse} />
+          <AppText variant="bodyStrong" color="textInverse" style={styles.message}>
+            {toast.message}
+          </AppText>
+        </Pressable>
         {toast.action ? (
           <Pressable
             accessibilityRole="button"
@@ -95,7 +111,7 @@ function ToastView({ toast, onHide }: { toast: ToastState; onHide: () => void })
             </AppText>
           </Pressable>
         ) : null}
-      </Pressable>
+      </View>
     </Animated.View>
   );
 }
@@ -113,6 +129,7 @@ const styles = StyleSheet.create({
     paddingVertical: space[3],
     ...elevation[2],
   },
+  body: { flex: 1, minHeight: touch.min, flexDirection: "row", alignItems: "center", gap: space[3] },
   message: { flex: 1 },
   action: { minHeight: touch.min, justifyContent: "center", paddingHorizontal: space[2] },
   actionText: { color: color.brand[500] },

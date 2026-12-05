@@ -186,20 +186,20 @@ export function Button({
           <Icon name="info" size={iconSize.inline} color={textColor.textSecondary} />
           <AppText variant="caption" color="textSecondary" style={styles.reasonText}>
             {disabledReason}
-            {disabledReasonAction ? " " : null}
-            {disabledReasonAction ? (
-              <AppText
-                variant="caption"
-                color="textLink"
-                accessibilityRole="link"
-                onPress={disabledReasonAction.onPress}
-                style={styles.reasonLink}
-              >
-                {disabledReasonAction.label}
-              </AppText>
-            ) : null}
           </AppText>
         </View>
+      ) : null}
+      {isDisabled && disabledReason && disabledReasonAction ? (
+        <Pressable
+          accessibilityRole="link"
+          accessibilityLabel={disabledReasonAction.label}
+          onPress={disabledReasonAction.onPress}
+          style={styles.reasonLink}
+        >
+          <AppText variant="caption" color="textLink" style={styles.reasonLinkText}>
+            {disabledReasonAction.label}
+          </AppText>
+        </Pressable>
       ) : null}
     </View>
   );
@@ -226,5 +226,7 @@ const styles = StyleSheet.create({
   label: { flexShrink: 1 },
   reason: { flexDirection: "row", alignItems: "flex-start", gap: space[1], marginTop: space[2] },
   reasonText: { flex: 1 },
-  reasonLink: { textDecorationLine: "underline" },
+  /** A 44 pt target under the reason, aligned with the reason text (16 pt icon + 4 pt gap). */
+  reasonLink: { minHeight: touch.min, justifyContent: "center", alignSelf: "flex-start", paddingLeft: iconSize.inline + space[1] },
+  reasonLinkText: { textDecorationLine: "underline" },
 });

@@ -18,10 +18,25 @@ async function render(locale: Locale = "en"): Promise<ReactTestRenderer> {
 }
 
 const row = (renderer: ReactTestRenderer, group: string, position: number) =>
-  renderer.root.findByProps({ testID: `standings-row-${group}-${position}` }).findAllByType(Text).map(flatten);
+  renderer.root
+    .findByProps({ testID: `standings-row-${group}-${position}` })
+    .findAllByType(Text)
+    .filter((node) => node.props.accessibilityElementsHidden !== true) // the qualifier check icon is decorative
+    .map(flatten);
 
 describe("StandingsView", () => {
   const copy = getCopy("en");
+  const columnsFor = (position: 1) =>
+    position === 1
+      ? [
+          `${copy.standingsPlayed} 2`,
+          `${copy.standingsWon} 2`,
+          `${copy.standingsDrawn} 0`,
+          `${copy.standingsLost} 0`,
+          `${copy.standingsGoalDifference} 4`,
+          `${copy.standingsPoints} 6`,
+        ].join(", ")
+      : "";
 
   it("shows one table per group in the server's order, with the column headings", async () => {
     const renderer = await render();
@@ -55,9 +70,11 @@ describe("StandingsView", () => {
     const renderer = await render();
     const label = (group: string, position: number) =>
       renderer.root.findByProps({ testID: `standings-row-${group}-${position}` }).props.accessibilityLabel;
-    expect(label("A", 1)).toBe(copy.standingsQualifies);
-    expect(label("A", 2)).toBe(copy.standingsQualifies);
-    expect(label("A", 3)).toBeUndefined();
+    // Each row is one spoken sentence; qualifying rows end with the qualification, the others do not mention it.
+    expect(label("A", 1)).toBe(`1. Alpha, ${columnsFor(1)}, ${copy.standingsQualifies}`);
+    expect(label("A", 2)).toContain(copy.standingsQualifies);
+    expect(label("A", 3)).not.toContain(copy.standingsQualifies);
+    expect(label("A", 3)).toContain("3. Delta");
   });
 
   it("uses the viewer's language for headings", async () => {

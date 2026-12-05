@@ -1,7 +1,7 @@
 import { StyleSheet, View } from "react-native";
 import { getCopy, type Locale } from "@ekipa/i18n";
 import type { GroupStandings } from "../api";
-import { AppText, color, control, radius, space } from "../theme";
+import { AppText, Icon, color, control, iconSize, radius, space, textColor } from "../theme";
 
 type Props = {
   locale: Locale;
@@ -48,14 +48,26 @@ export function StandingsView({ locale, groups }: Props) {
               key={row.teamId}
               style={[styles.row, row.qualifies && styles.qualifies]}
               testID={`standings-row-${group.label}-${row.position}`}
-              accessibilityLabel={row.qualifies ? copy.standingsQualifies : undefined}
+              accessible
+              accessibilityLabel={[
+                `${row.position}. ${row.teamName}`,
+                ...[row.played, row.won, row.drawn, row.lost, row.goalDifference, row.points].map(
+                  (value, index) => `${columns[index]} ${value}`,
+                ),
+                row.qualifies ? copy.standingsQualifies : null,
+              ]
+                .filter(Boolean)
+                .join(", ")}
             >
               <AppText variant="labelStrong" color="textSecondary" style={styles.position}>
                 {String(row.position)}
               </AppText>
-              <AppText variant="bodyStrong" numberOfLines={1} style={styles.team}>
-                {row.teamName}
-              </AppText>
+              <View style={styles.teamCell}>
+                {row.qualifies ? <Icon name="check" size={iconSize.inline} color={textColor.success} /> : null}
+                <AppText variant="bodyStrong" numberOfLines={2} style={styles.teamName}>
+                  {row.teamName}
+                </AppText>
+              </View>
               {[row.played, row.won, row.drawn, row.lost, row.goalDifference, row.points].map((value, index) => (
                 <AppText
                   key={columns[index]}
@@ -96,5 +108,7 @@ const styles = StyleSheet.create({
   qualifies: { borderLeftColor: color.status.success.fg },
   position: { width: space[6] },
   team: { flex: 1 },
-  number: { width: space[8] },
+  teamCell: { flex: 1, flexDirection: "row", alignItems: "center", gap: space[1] },
+  teamName: { flex: 1 },
+  number: { minWidth: space[8] },
 });

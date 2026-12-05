@@ -1,4 +1,4 @@
-import { brand, color, darkColor, neutral } from "../tokens";
+import { brand, color, darkColor, neutral, textColor } from "../tokens";
 
 /**
  * Recomputes every pair of docs/design/brand-and-ui.md section 2.7 from tokens.ts (WCAG 2.x relative
@@ -74,6 +74,41 @@ const PAIRS: ReadonlyArray<readonly [string, string, string, number]> = [
   ["white on ink (toast, selected chip)", color.textInverse, color.text, TEXT],
   ["white on ink pressed (selected chip)", color.textInverse, color.inkPressed, TEXT],
   ["brand.500 action on ink toast", brand[500], color.text, TEXT],
+  // Pairs added by the accessibility audit (docs/design/accessibility-audit.md): every combination the
+  // components actually draw that the spec table did not list.
+  ["textSecondary on brand.100 (next-match ticket)", color.textSecondary, brand[100], TEXT],
+  ["text on brand.100 (next-match ticket)", color.text, brand[100], TEXT],
+  ["textLink on brand.100", color.textLink, brand[100], TEXT],
+  ["textLink on sunken (pressed row)", color.textLink, color.sunken, TEXT],
+  ["textSecondary on divider (pressed segment)", color.textSecondary, color.divider, TEXT],
+  ["text on divider", color.text, color.divider, TEXT],
+  ["textTertiary on brand.50", color.textTertiary, brand[50], TEXT],
+  ["brand.800 on surface (bracket winner)", brand[800], color.surface, TEXT],
+  ["brand.800 on bg", brand[800], color.bg, TEXT],
+  ["open fg on surface (spots left)", s.open.fg, color.surface, TEXT],
+  ["open fg on sunken", s.open.fg, color.sunken, TEXT],
+  ["almostFull fg on bg", s.almostFull.fg, color.bg, TEXT],
+  ["almostFull fg on sunken", s.almostFull.fg, color.sunken, TEXT],
+  ["full fg on bg", s.full.fg, color.bg, TEXT],
+  ["error fg on sunken", s.error.fg, color.sunken, TEXT],
+  ["warning fg on surface", s.warning.fg, color.surface, TEXT],
+  ["warning fg on bg", s.warning.fg, color.bg, TEXT],
+  ["success fg on surface (qualifies check)", s.success.fg, color.surface, TEXT],
+  ["success fg on bg", s.success.fg, color.bg, TEXT],
+  ["info fg on bg", s.info.fg, color.bg, TEXT],
+  ["info fg on sunken", s.info.fg, color.sunken, TEXT],
+  ["textInverse on ink pressed", color.textInverse, color.inkPressed, TEXT],
+  // Non-text graphics and component boundaries (1.4.11, 3:1).
+  ["brand.500 active-tab bar vs surface", brand[500], color.surface, UI],
+  ["full dot (empty slot outline) vs surface", s.full.dot, color.surface, UI],
+  ["full dot vs bg", s.full.dot, color.bg, UI],
+  ["error banner bar vs its tint", s.error.fg, s.error.tint, UI],
+  ["warning banner bar vs its tint", s.warning.fg, s.warning.tint, UI],
+  ["success banner bar vs its tint", s.success.fg, s.success.tint, UI],
+  ["info banner bar vs its tint", s.info.fg, s.info.tint, UI],
+  ["error input border vs surface", s.error.fg, color.surface, UI],
+  ["ink (checkbox, selected chip) vs surface", color.text, color.surface, UI],
+  ["secondary button outline (ink) vs surface", color.text, color.surface, UI],
   ["dark: text on bg", darkColor.text, darkColor.bg, TEXT],
   ["dark: text on surface", darkColor.text, darkColor.surface, TEXT],
   ["dark: textSecondary on surface", darkColor.textSecondary, darkColor.surface, TEXT],
@@ -96,6 +131,30 @@ describe("token contrast (WCAG 2.x)", () => {
   it("forbids white text on orange (3.47:1)", () => {
     expect(contrastRatio(neutral[0], brand[500])).toBeLessThan(TEXT);
     expect(color.onBrand).not.toBe(neutral[0]);
+  });
+
+  /**
+   * Every text colour the app can ask `AppText` for, on every surface it can sit on. Colours that are only used
+   * on a specific fill (inverse on ink/red/green, onBrand on orange) are listed with that fill instead.
+   */
+  const SURFACES: ReadonlyArray<readonly [string, string]> = [
+    ["bg", color.bg],
+    ["surface", color.surface],
+    ["sunken", color.sunken],
+  ];
+  const ON_SURFACES = (Object.keys(textColor) as Array<keyof typeof textColor>).filter(
+    (name) => name !== "textInverse" && name !== "onBrand",
+  );
+  const MATRIX = ON_SURFACES.flatMap((name) => SURFACES.map(([surface, bg]) => [name, surface, textColor[name], bg] as const));
+
+  it.each(MATRIX)("text colour %s is readable on %s", (_name, _surface, fg, bg) => {
+    expect(contrastRatio(fg, bg)).toBeGreaterThanOrEqual(TEXT);
+  });
+
+  it("documents the one graphic that is below 3:1 on purpose (the free part of the long spots bar)", () => {
+    // The bar is redundant with the "n spots" text next to it, and its filled part (ink) has a high contrast.
+    expect(contrastRatio(color.neutral300, color.surface)).toBeLessThan(UI);
+    expect(contrastRatio(color.text, color.neutral300)).toBeGreaterThanOrEqual(UI);
   });
 
   it("keeps the divider decorative (never a control boundary)", () => {
