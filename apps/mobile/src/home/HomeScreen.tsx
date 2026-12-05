@@ -306,9 +306,9 @@ function NextMatchTicket({ match, more, onOpen, onMore }: { match: Match; more: 
   return (
     <View style={styles.section}>
       <SectionHeader compact title={t.nextMatch} action={more > 0 ? { label: plural(locale, more, { one: t.moreUpcomingOne, other: t.moreUpcomingOther }), onPress: onMore } : undefined} />
-      <LinearGradient colors={gradient.brand} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.ticket} testID="home-next-match">
+      <LinearGradient colors={gradient.glass} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.ticket} testID="home-next-match">
         <View style={styles.ticketTop}>
-          <AppText variant="time" color="onBrand">{when}</AppText>
+          <AppText variant="time">{when}</AppText>
           <View style={styles.ticketActions}>
             {place ? (
               <Button variant="secondary" size="sm" fullWidth={false} icon="place" label={t.directions} onPress={() => void openDirections(locale, match)} />
@@ -317,8 +317,8 @@ function NextMatchTicket({ match, more, onOpen, onMore }: { match: Match; more: 
           </View>
         </View>
         <Pressable accessibilityRole="button" accessibilityLabel={[when, match.title, place, detail].filter(Boolean).join(", ")} onPress={onOpen} style={({ pressed }) => [styles.ticketBody, pressed ? styles.ticketPressed : null]}>
-          <AppText variant="rowTitle" color="onBrand">{match.title}</AppText>
-          <AppText variant="caption" color="onBrand">
+          <AppText variant="rowTitle">{match.title}</AppText>
+          <AppText variant="caption" color="textSecondary">
             {[place, detail].filter(Boolean).join(" · ")}
           </AppText>
         </Pressable>
@@ -331,7 +331,7 @@ const styles = StyleSheet.create({
   // Dense on purpose (spec rule 4): on a 375 x 667 phone the ticket and three games tonight fit without scrolling.
   sections: { gap: space[4] },
   section: { gap: space[2] },
-  ticket: { borderRadius: radius.md, paddingVertical: space[3], paddingHorizontal: space[3], gap: space[2], ...elevation.glow },
+  ticket: { borderRadius: radius.md, borderWidth: 1, borderColor: gradient.glassEdge, paddingVertical: space[3], paddingHorizontal: space[3], gap: space[2] },
   ticketTop: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", columnGap: space[2] },
   ticketBody: { gap: 2, borderRadius: radius.sm },
   ticketPressed: { opacity: 0.8 },

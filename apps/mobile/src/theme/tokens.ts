@@ -26,14 +26,14 @@ export const neutral = {
   900: "#17150F",
 } as const;
 
-/** Brand orange. `700`/`800` are the brand text colours on the dark base; `500` is a fill. */
+/** Brand green. `700`/`800` are the brand text colours on the dark base; `500` is a fill. */
 export const brand = {
-  50: "rgba(255,90,31,0.18)",
-  100: "rgba(255,90,31,0.30)",
-  500: "#D23F17",
-  600: "#B93412",
-  700: "#FFB08F",
-  800: "#FFCDB8",
+  50: "rgba(34,217,110,0.16)",
+  100: "rgba(34,217,110,0.28)",
+  500: "#22D96E",
+  600: "#1BB85B",
+  700: "#7DF0AA",
+  800: "#B5F7CE",
 } as const;
 
 /** Launch redesign: dark glass UI. Opaque surfaces are for inputs and dialogs; `glass` is for cards over the backdrop. */
@@ -53,7 +53,7 @@ export const color = {
   /** Every interactive boundary: inputs, chips, secondary outlines, disabled dashed border. */
   borderStrong: "#8C8CAA",
   /** Focus ring (2 px). */
-  focus: "#FFB08F",
+  focus: "#7DF0AA",
 
   text: "#F7F7FC",
   textSecondary: "#D6D6E6",
@@ -64,8 +64,8 @@ export const color = {
   textLink: brand[700],
 
   brand,
-  /** Text and icons on the brand gradient. */
-  onBrand: "#FFFFFF",
+  /** Text and icons on the green brand gradient (dark, for contrast). */
+  onBrand: "#0A0A12",
   /** Pressed fill for the near-white (selected chip) surfaces. */
   inkPressed: "#D9D9E8",
   /** Inactive slot squares and the free part of the long spots bar. */
@@ -97,15 +97,18 @@ export const color = {
 /** Strength of the sport-colour wash: at the very top (headings only), where cards start, and further down. The contrast test uses all three. */
 export const backdropAlpha = { top: 0.44, card: 0.2, low: 0.06 } as const;
 
-/** Brand gradient (buttons, active tab, highlights) and its glow. */
+/** Brand gradient (green: buttons, active tab, highlights) and its glow. */
 export const gradient = {
-  brand: ["#D23F17", "#C2185B"],
-  brandPressed: ["#B93412", "#A01250"],
-  glow: "#FF3D6E",
-  /** The green primary button (welcome screen): dark label on it. */
+  brand: ["#22D96E", "#12B886"],
+  brandPressed: ["#1BB85B", "#0E9A70"],
+  glow: "#22D96E",
+  /** Same green, kept under its old name for the welcome screen's button. */
   green: ["#22D96E", "#12B886"],
   greenPressed: ["#1BB85B", "#0E9A70"],
   greenGlow: "#22D96E",
+  /** Translucent green glass (provider buttons): top-left to bottom-right, and its edge. */
+  glass: ["rgba(34,217,110,0.40)", "rgba(18,184,134,0.12)"],
+  glassEdge: "rgba(34,217,110,0.55)",
 } as const;
 
 /** One vivid colour per sport; the live backdrop breathes through SPORT_PALETTE. */

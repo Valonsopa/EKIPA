@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { BackHandler, Pressable, StyleSheet, View } from "react-native";
 import { getCopy, type Locale } from "@ekipa/i18n";
 import { login, register, requestPasswordReset, resendVerification, resetPassword, verifyEmail } from "../api";
+import { LinearGradient } from "expo-linear-gradient";
 import { PitchRing } from "./PitchRing";
 import { WelcomeWallpaper } from "./WelcomeHero";
 import { LOCALES, LOCALE_FLAGS } from "../i18n/locale";
@@ -20,6 +21,7 @@ import {
   fill,
   iconSize,
   elevation,
+  gradient,
   radius,
   space,
   textColor,
@@ -577,7 +579,19 @@ export function AuthFlow({ locale, onChangeLocale, onSignedIn, notice = null, in
 function SocialButton({ icon, label, a11y, onPress, testID }: { icon: "apple" | "google" | "steam"; label: string; a11y: string; onPress: () => void; testID: string }) {
   return (
     <View style={styles.socialCell}>
-      <Button variant="secondary" icon={icon} label={label} accessibilityLabel={a11y} onPress={onPress} testID={testID} />
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={a11y}
+        onPress={onPress}
+        testID={testID}
+        style={({ pressed }) => [styles.social, pressed ? styles.socialPressed : null]}
+      >
+        <LinearGradient pointerEvents="none" colors={gradient.glass} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+        <Icon name={icon} size={20} color={textColor.text} />
+        <AppText variant="button" align="center">
+          {label}
+        </AppText>
+      </Pressable>
     </View>
   );
 }
@@ -619,6 +633,8 @@ const styles = StyleSheet.create({
   flagGlyph: { fontSize: 20, lineHeight: 26 },
   actions: { gap: space[3] },
   socialCell: { flex: 1 },
+  social: { minHeight: 48, borderRadius: radius.md, overflow: "hidden", borderWidth: 1, borderColor: gradient.glassEdge, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space[2] },
+  socialPressed: { opacity: 0.75 },
   socialRow: { flexDirection: "row", gap: space[2] },
   language: { gap: space[2], marginTop: space[6] },
   form: { gap: space[4], paddingTop: space[2] },
