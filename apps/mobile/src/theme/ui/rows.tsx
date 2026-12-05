@@ -1,8 +1,8 @@
-import type { ReactNode } from "react";
+import { Children, type ReactNode } from "react";
 import { Image, Pressable, StyleSheet, View } from "react-native";
 import { getCopy, type Locale } from "@ekipa/i18n";
 import { fill, pluralCategory, spotsText } from "../format";
-import { useLargeText } from "../motion";
+import { useLargeText, useScreenPadding } from "../motion";
 import { sportIconName, type SportRef } from "../sports";
 import { color, control, iconSize, layout, radius, space, textColor } from "../tokens";
 import { AppText } from "./AppText";
@@ -102,6 +102,40 @@ export function ListRow({
       )}
       {divider ? <View style={[styles.divider, { marginLeft: dividerInset }]} /> : null}
     </View>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// RowGroup: a full-width list section (spec 4.2)
+// ---------------------------------------------------------------------------------------------------------------------
+
+/**
+ * A list section: white rows that run edge to edge (it cancels the screen padding) with a hairline above.
+ * Wrap every run of rows in one, so lists read as one printed block on paper rather than floating strips.
+ */
+export function RowGroup({ children, testID }: { children: ReactNode; testID?: string }) {
+  const padding = useScreenPadding();
+  // An empty list draws nothing (not a stray hairline); the screen shows its empty state instead.
+  if (Children.toArray(children).length === 0) return null;
+  return (
+    <View style={[styles.group, { marginHorizontal: -padding }]} testID={testID}>
+      {children}
+    </View>
+  );
+}
+
+/** A 44 × 44 "more actions" button (dots) for a row's trailing slot: report and block live behind it. */
+export function OverflowButton({ accessibilityLabel, onPress, testID }: { accessibilityLabel: string; onPress: () => void; testID?: string }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      onPress={onPress}
+      style={({ pressed }) => [styles.iconButton, pressed ? styles.pressed : null]}
+      testID={testID}
+    >
+      <Icon name="more" size={iconSize.header} color={textColor.text} />
+    </Pressable>
   );
 }
 
@@ -325,15 +359,7 @@ export type PlayerRowProps = {
 export function PlayerRow({ locale, displayName, username, city, avatarUri, detail, trailing, onPress, onMore, testID }: PlayerRowProps) {
   const subtitle = joinParts([`@${username}`, city]);
   const more = onMore ? (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={getCopy(locale).ui.moreActions}
-      onPress={onMore}
-      style={({ pressed }) => [styles.iconButton, pressed ? styles.pressed : null]}
-      testID={testID ? `${testID}-more` : undefined}
-    >
-      <Icon name="more" size={iconSize.header} color={textColor.text} />
-    </Pressable>
+    <OverflowButton accessibilityLabel={getCopy(locale).ui.moreActions} onPress={onMore} testID={testID ? `${testID}-more` : undefined} />
   ) : null;
   return (
     <ListRow
@@ -368,10 +394,12 @@ export type TeamRowProps = {
   /** The user's role as a word ("Captain"), never an enum. Shown after the counts. */
   role?: string;
   onPress?: () => void;
+  /** Report lives behind this overflow button (44 × 44), never as a link under the row. */
+  onMore?: () => void;
   testID?: string;
 };
 
-export function TeamRow({ locale, name, sport, memberCount, capacity, city, status, role, onPress, testID }: TeamRowProps) {
+export function TeamRow({ locale, name, sport, memberCount, capacity, city, status, role, onPress, onMore, testID }: TeamRowProps) {
   const ui = getCopy(locale).ui;
   const members =
     memberCount === undefined
@@ -395,7 +423,14 @@ export function TeamRow({ locale, name, sport, memberCount, capacity, city, stat
           ) : null}
         </SubtitleLine>
       }
-      trailing={status ? <StatusBadge status={status} locale={locale} /> : undefined}
+      trailing={
+        status || onMore ? (
+          <View style={styles.trailingGroup}>
+            {status ? <StatusBadge status={status} locale={locale} /> : null}
+            {onMore ? <OverflowButton accessibilityLabel={ui.moreActions} onPress={onMore} testID={testID ? `${testID}-more` : undefined} /> : null}
+          </View>
+        ) : undefined
+      }
       onPress={onPress}
       accessibilityLabel={joinParts([name, sport.name, text, status ? ui[status === "verified" ? "badgeVerified" : "badgePending"] : null]).replaceAll(" · ", ", ")}
     />
@@ -416,10 +451,12 @@ export type VenueRowProps = {
   onMatchesTodayPress?: () => void;
   photoUri?: string | null;
   onPress?: () => void;
+  /** One small inline action under the text ("Create a match here"), inside the row's white block. */
+  action?: ReactNode;
   testID?: string;
 };
 
-export function VenueRow({ locale, name, area, distance, details, matchesToday, onMatchesTodayPress, photoUri, onPress, testID }: VenueRowProps) {
+export function VenueRow({ locale, name, area, distance, details, matchesToday, onMatchesTodayPress, photoUri, onPress, action, testID }: VenueRowProps) {
   const ui = getCopy(locale).ui;
   const todayText =
     matchesToday !== undefined && matchesToday > 0
@@ -434,7 +471,7 @@ export function VenueRow({ locale, name, area, distance, details, matchesToday, 
       )}
     </View>
   );
-  const meta =
+  const metaLine =
     details || todayText ? (
       <View style={styles.subtitleLine}>
         {details ? (
@@ -456,6 +493,13 @@ export function VenueRow({ locale, name, area, distance, details, matchesToday, 
           )
         ) : null}
       </View>
+    ) : null;
+  const meta =
+    metaLine || action ? (
+      <>
+        {metaLine}
+        {action ? <View style={styles.rowAction}>{action}</View> : null}
+      </>
     ) : undefined;
   return (
     <ListRow
@@ -486,6 +530,7 @@ const styles = StyleSheet.create({
   trailing: { alignItems: "flex-end" },
   trailingGroup: { flexDirection: "row", alignItems: "center", gap: space[1] },
   divider: { height: StyleSheet.hairlineWidth, backgroundColor: color.divider },
+  group: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.divider },
   subtitleLine: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space[2] },
   flexShrink: { flexShrink: 1 },
   timeColumn: { width: layout.matchTimeColumn, gap: 2 },
@@ -532,4 +577,5 @@ const styles = StyleSheet.create({
   },
   thumbImage: { width: layout.venueThumb, height: layout.venueThumb },
   linkStrong: { textDecorationLine: "underline" },
+  rowAction: { alignItems: "flex-start" },
 });

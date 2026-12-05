@@ -12,15 +12,29 @@ type Props = {
   targetType: ReportTargetType;
   targetId: string;
   onSessionExpired?: () => void;
+  /**
+   * Controlled mode for list rows: the trigger is the row's overflow button (spec 6.6: report and block never
+   * show as a link on every row), so this component only renders the report form while `open` and the
+   * confirmation after sending.
+   */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 };
 
 /**
  * "Report" on a profile, post, match or team (AC-19). The report goes to the moderators' queue; it never restricts
  * anyone by itself.
  */
-export function ReportButton({ locale, targetType, targetId, onSessionExpired }: Props) {
+export function ReportButton({ locale, targetType, targetId, onSessionExpired, open: controlledOpen, onOpenChange }: Props) {
   const copy = getCopy(locale);
-  const [open, setOpen] = useState(false);
+  const [ownOpen, setOwnOpen] = useState(false);
+  const controlled = controlledOpen !== undefined;
+  const open = controlled ? controlledOpen : ownOpen;
+  const setOpen = (next: boolean) => {
+    if (controlled) onOpenChange?.(next);
+    else setOwnOpen(next);
+    if (next) setNotice("");
+  };
   const [reason, setReason] = useState<ReportReason | null>(null);
   const [details, setDetails] = useState("");
   const [busy, setBusy] = useState(false);
@@ -45,6 +59,14 @@ export function ReportButton({ locale, targetType, targetId, onSessionExpired }:
     }
   }
 
+  if (!open && controlled) {
+    return notice ? (
+      <View style={styles.inList}>
+        <InlineMessage tone="success" message={notice} />
+      </View>
+    ) : null;
+  }
+
   if (!open) {
     return (
       <View style={styles.wrap}>
@@ -54,10 +76,7 @@ export function ReportButton({ locale, targetType, targetId, onSessionExpired }:
           fullWidth={false}
           icon="report"
           label={copy.report}
-          onPress={() => {
-            setOpen(true);
-            setNotice("");
-          }}
+          onPress={() => setOpen(true)}
         />
         {notice ? <InlineMessage tone="success" message={notice} /> : null}
       </View>
@@ -65,7 +84,7 @@ export function ReportButton({ locale, targetType, targetId, onSessionExpired }:
   }
 
   return (
-    <View style={styles.sheet}>
+    <View style={[styles.sheet, controlled ? styles.inList : null]}>
       <AppText variant="bodyStrong" accessibilityRole="header">
         {copy.reportTitle}
       </AppText>
@@ -121,5 +140,7 @@ const styles = StyleSheet.create({
     borderColor: color.borderStrong,
     backgroundColor: color.surface,
   },
+  /** Inside a full-width row group: keep the form off the screen edges. */
+  inList: { marginHorizontal: space[4], marginBottom: space[3] },
   actions: { gap: space[2] },
 });

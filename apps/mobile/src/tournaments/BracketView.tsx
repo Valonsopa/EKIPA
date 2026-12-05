@@ -1,7 +1,7 @@
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { getCopy, type Locale } from "@ekipa/i18n";
 import type { TournamentFixture } from "../api";
-import { AppText, color, control, radius, space, type TextColorName } from "../theme";
+import { AppText, color, control, layout, radius, space, type TextColorName } from "../theme";
 
 type Props = {
   locale: Locale;
@@ -140,7 +140,7 @@ function TeamLine({
 const styles = StyleSheet.create({
   wrapper: { gap: space[2] },
   rounds: { gap: space[3], paddingBottom: space[1] },
-  round: { width: 190, gap: space[2], justifyContent: "space-around" },
+  round: { width: layout.bracketRoundWidth, gap: space[2], justifyContent: "space-around" },
   fixture: {
     borderWidth: control.borderWidth,
     borderColor: color.divider,

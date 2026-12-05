@@ -268,6 +268,8 @@ export const layout = {
   /** Fixed left column of MatchRow and minimum right column. */
   matchTimeColumn: 56,
   matchSpotsColumn: 72,
+  /** Bracket round column width (tournament bracket scrolls horizontally). */
+  bracketRoundWidth: 190,
   avatar: 40,
   venueThumb: 56,
   /** Dialog: width = screen - 32, max 400. */
