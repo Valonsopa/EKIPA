@@ -1,5 +1,7 @@
 # Launch readiness verdict (launch test: Albania, Kosovo, North Macedonia)
 
+> **Update (2026-12-05, later):** Docker Desktop is running again and the full root `npm test` passed with exit code 0: type check, mobile Jest, admin Jest, Android export, 381 server tests (0 failures, 0 skipped) and all 44 PostgreSQL Testcontainers tests on real PostgreSQL. Blocker B2 (full `npm test` not run since the changes) is therefore cleared. The invitation read-only fix, the dev seed and the new match filters are now proven on PostgreSQL. The other blockers and the NOT TESTED flows below are unchanged.
+
 > **Update after the verdict was written (2026-12-05):** a placeholder app icon, Android adaptive icon and splash now exist in `apps/mobile/assets/brand/` and are wired into `app.json` (B1 is partly done: the files exist, but a designed logo and trademark check are still human tasks). `docs/IMPLEMENTATION_STATUS.md` now has a "Launch polish" section (M4 done). The full root `npm test` was re-run: typecheck, mobile Jest (386), admin Jest, Android export and server tests (381 run, 0 failures) all passed, exit code 0, but the 44 PostgreSQL tests were still skipped because Docker Desktop is down. Home on a small phone was re-checked on the emulator after fixing the filter row (`launch-evidence/final/`).
 
 Date: 2026-12-05. Branch: `launch-polish`. Reviewer role: Reality Checker (default status is NEEDS WORK; every claim
