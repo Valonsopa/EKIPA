@@ -26,6 +26,7 @@ export const NEUTRAL_KEYS: ReadonlyArray<readonly [RegExp, string]> = [
   [/(^|\.)nav\.languageEndonyms\.\w+$|(^|\.)shell\.localeNames\.\w+$/, "A language is always named in its own language."],
   [/(^|\.)faceitElo$/, "Elo is the name of the FACEIT rating."],
   [/(^|\.)esportsUi\.steamTitle$|(^|\.)steamTitle$/, "Steam is a product name."],
+  [/(^|\.)auth\.provider(Apple|Google|Steam)$/, "Apple, Google and Steam are product names."],
   [/(^|\.)idLabel$/, "ID is the same abbreviation in every language."],
   [/(^|\.)activityNames\.(padel|counter-strike-2)$/, "Sport and game names that are used as they are."],
   [/(^|\.)shell\.product$/, "\"Admin\" is the same word in all three languages."],

@@ -442,6 +442,9 @@ const copy = {
     },
     auth: {
       welcomeBody: "Ndeshje, ekipe dhe turne në Tiranë, Prishtinë dhe Shkup.",
+      providerApple: "Apple",
+      providerGoogle: "Google",
+      providerSteam: "Steam",
       continueApple: "Vazhdo me Apple",
       continueGoogle: "Vazhdo me Google",
       continueSteam: "Vazhdo me Steam",
@@ -1359,6 +1362,9 @@ const copy = {
     },
     auth: {
       welcomeBody: "Натпревари, тимови и турнири во Тирана, Приштина и Скопје.",
+      providerApple: "Apple",
+      providerGoogle: "Google",
+      providerSteam: "Steam",
       continueApple: "Продолжи со Apple",
       continueGoogle: "Продолжи со Google",
       continueSteam: "Продолжи со Steam",
@@ -2276,6 +2282,9 @@ const copy = {
     },
     auth: {
       welcomeBody: "Matches, teams and tournaments in Tirana, Prishtina and Skopje.",
+      providerApple: "Apple",
+      providerGoogle: "Google",
+      providerSteam: "Steam",
       continueApple: "Continue with Apple",
       continueGoogle: "Continue with Google",
       continueSteam: "Continue with Steam",

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { BackHandler, Pressable, StyleSheet, View } from "react-native";
 import { getCopy, type Locale } from "@ekipa/i18n";
 import { login, register, requestPasswordReset, resendVerification, resetPassword, verifyEmail } from "../api";
+import { WelcomeHero } from "./WelcomeHero";
 import { LOCALES } from "../i18n/locale";
 import { describeError, isEmailNotVerified } from "../i18n/errorMessages";
 import {
@@ -308,38 +309,26 @@ export function AuthFlow({ locale, onChangeLocale, onSignedIn, notice = null, in
 
   if (step === "welcome") {
     return (
-      <Screen bottom="safeArea" testID="auth-welcome">
-        <View style={styles.welcome}>
+      <Screen bottom="safeArea" scroll={false} contentStyle={styles.welcomeFrame} testID="auth-welcome">
+        <View style={styles.welcomeTop}>
           {noticeBanner}
-          <AppText variant="wordmark" accessibilityRole="header">
+          <AppText variant="wordmark" style={styles.center} accessibilityRole="header">
             EKIPA
           </AppText>
-          <AppText variant="title" accessibilityRole="header">
+          <AppText variant="bodyLarge" color="textSecondary" style={styles.center}>
             {t.welcomeHook}
           </AppText>
-          <AppText variant="bodyLarge" color="textSecondary">
-            {t.welcomeBody}
-          </AppText>
         </View>
+        <WelcomeHero />
         <View style={styles.actions}>
           {info ? <Banner tone="warning" locale={locale} message={info} testID="auth-social-soon" /> : null}
-          <Button variant="secondary" icon="apple" label={t.continueApple} onPress={() => setInfo(fill(t.socialSoon, { provider: "Apple" }))} testID="welcome-apple" />
-          <Button variant="secondary" icon="google" label={t.continueGoogle} onPress={() => setInfo(fill(t.socialSoon, { provider: "Google" }))} testID="welcome-google" />
-          <Button variant="secondary" icon="steam" label={t.continueSteam} onPress={() => setInfo(fill(t.socialSoon, { provider: "Steam" }))} testID="welcome-steam" />
-          <View style={styles.divider}>
-            <View style={styles.dividerLine} />
-            <AppText variant="label" color="textSecondary">
-              {t.orDivider}
-            </AppText>
-            <View style={styles.dividerLine} />
+          <View style={styles.socialRow}>
+            <SocialButton icon="apple" label={t.providerApple} a11y={t.continueApple} onPress={() => setInfo(fill(t.socialSoon, { provider: t.providerApple }))} testID="welcome-apple" />
+            <SocialButton icon="google" label={t.providerGoogle} a11y={t.continueGoogle} onPress={() => setInfo(fill(t.socialSoon, { provider: t.providerGoogle }))} testID="welcome-google" />
+            <SocialButton icon="steam" label={t.providerSteam} a11y={t.continueSteam} onPress={() => setInfo(fill(t.socialSoon, { provider: t.providerSteam }))} testID="welcome-steam" />
           </View>
           <Button icon="email" label={t.createAccount} onPress={() => go("signUp")} testID="welcome-sign-up" />
           <Button variant="tertiary" label={t.signIn} onPress={() => go("signIn")} testID="welcome-sign-in" />
-        </View>
-        <View style={styles.language}>
-          <AppText variant="label" color="textSecondary">
-            {copy.nav.languageTitle}
-          </AppText>
           {languageSwitch}
         </View>
       </Screen>
@@ -569,6 +558,14 @@ export function AuthFlow({ locale, onChangeLocale, onSignedIn, notice = null, in
 }
 
 /** A 44 pt checkbox row with its label (age confirmation). */
+function SocialButton({ icon, label, a11y, onPress, testID }: { icon: "apple" | "google" | "steam"; label: string; a11y: string; onPress: () => void; testID: string }) {
+  return (
+    <View style={styles.socialCell}>
+      <Button variant="secondary" icon={icon} label={label} accessibilityLabel={a11y} onPress={onPress} testID={testID} />
+    </View>
+  );
+}
+
 export function Checkbox({ label, checked, onToggle, error }: { label: string; checked: boolean; onToggle: () => void; error?: string }) {
   return (
     <View style={styles.checkboxWrap}>
@@ -594,10 +591,12 @@ export function Checkbox({ label, checked, onToggle, error }: { label: string; c
 const BOX_SIZE = iconSize.header;
 
 const styles = StyleSheet.create({
-  welcome: { gap: space[3], paddingTop: space[10] },
-  actions: { gap: space[3], marginTop: space[6] },
-  divider: { flexDirection: "row", alignItems: "center", gap: space[3] },
-  dividerLine: { flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: color.glassBorder },
+  welcomeFrame: { paddingHorizontal: space[5], paddingTop: space[4], paddingBottom: space[8], gap: space[4] },
+  welcomeTop: { gap: space[2], alignItems: "stretch" },
+  center: { textAlign: "center" },
+  actions: { gap: space[3] },
+  socialCell: { flex: 1 },
+  socialRow: { flexDirection: "row", gap: space[2] },
   language: { gap: space[2], marginTop: space[6] },
   form: { gap: space[4], paddingTop: space[2] },
   verifyIntro: { gap: space[1] },

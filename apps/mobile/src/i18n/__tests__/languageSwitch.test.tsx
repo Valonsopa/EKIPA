@@ -72,7 +72,7 @@ describe("language switching", () => {
     );
     const renderer = await renderApp();
     const sq = getCopy("sq");
-    expect(renderedText(renderer)).toEqual(expect.arrayContaining([sq.auth.welcomeBody, sq.auth.createAccount, sq.auth.signIn]));
+    expect(renderedText(renderer)).toEqual(expect.arrayContaining([sq.auth.welcomeHook, sq.auth.createAccount, sq.auth.signIn]));
 
     for (const locale of ["mk", "en", "sq"] as Locale[]) {
       const copy = getCopy(locale);
@@ -81,10 +81,10 @@ describe("language switching", () => {
       });
       const text = renderedText(renderer);
       expect(text).toEqual(
-        expect.arrayContaining([copy.auth.welcomeBody, copy.auth.createAccount, copy.auth.signIn]),
+        expect.arrayContaining([copy.auth.welcomeHook, copy.auth.createAccount, copy.auth.signIn]),
       );
       for (const other of (["sq", "mk", "en"] as Locale[]).filter((item) => item !== locale)) {
-        expect(text).not.toContain(getCopy(other).auth.welcomeBody);
+        expect(text).not.toContain(getCopy(other).auth.welcomeHook);
       }
       expect(secureStore.setItemAsync).toHaveBeenLastCalledWith(LOCALE_STORAGE_KEY, locale);
       // The API is asked in the same language as the screen.
@@ -103,7 +103,7 @@ describe("language switching", () => {
       key === LOCALE_STORAGE_KEY ? "mk" : null,
     );
     const renderer = await renderApp();
-    expect(renderedText(renderer)).toContain(getCopy("mk").auth.welcomeBody);
+    expect(renderedText(renderer)).toContain(getCopy("mk").auth.welcomeHook);
     await act(async () => {
       renderer.unmount();
     });
