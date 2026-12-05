@@ -40,7 +40,9 @@ public abstract class DevSeedTests {
     @Test
     void seedsVerifiedPlayersPostsAndOpenMatchesWithPlaces() {
         assertThat(count("SELECT COUNT(*) FROM users WHERE email LIKE '%@dev.ekipa.test' AND email_verified = TRUE"))
-                .isEqualTo(9);
+                .isEqualTo(10); // nine players plus the development super admin
+        assertThat(count("SELECT COUNT(*) FROM user_roles WHERE role_code = 'SUPER_ADMIN' AND user_id IN "
+                + "(SELECT id FROM users WHERE email = 'admin_dev@dev.ekipa.test')")).isEqualTo(1);
         assertThat(count("SELECT COUNT(DISTINCT city) FROM player_profiles WHERE user_id IN "
                 + "(SELECT id FROM users WHERE email LIKE '%@dev.ekipa.test')")).isEqualTo(3);
         assertThat(count("SELECT COUNT(DISTINCT locale) FROM player_profiles "
