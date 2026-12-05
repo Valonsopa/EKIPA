@@ -551,6 +551,12 @@ function FixturePanel({
           <StatusBadge status="disputed" locale={locale} label={disputeText} />
         </View>
       ) : null}
+      {result ? (
+        <AppText testID="fixture-submitted-score">{fill(t.submittedScore, { home: result.homeScore, away: result.awayScore })}</AppText>
+      ) : null}
+      {dispute ? (
+        <AppText color="textSecondary" testID="fixture-dispute-reason">{fill(t.disputeReasonLine, { reason: dispute.reason })}</AppText>
+      ) : null}
       <AppText variant="caption" color="textSecondary">
         {fixture.refereeUsername ? fill(copy.teamMatchReferee, { name: fixture.refereeUsername }) : copy.teamMatchNoReferee}
       </AppText>

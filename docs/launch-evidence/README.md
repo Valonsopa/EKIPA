@@ -101,3 +101,33 @@ Severity: High blocks a launch flow; Medium is visible to many users or breaks a
 ## What I would re-test after fixes
 
 Bugs 1, 2, 3, 4, 5, 6 on the Android emulator and on a real iOS device, plus the NOT TESTED rows once a seeded super admin, creator licence, teams and a tournament exist.
+
+## Second pass: flows that were "not tested" (5 December 2026, Android emulator, API on H2, admin on a local dev server)
+
+Set-up: the dev seed now has one development super admin (`admin_dev@dev.ekipa.test`, same password as the other seed accounts, see `docs/runbooks/dev-seed-accounts.md`). Teams, rosters, matches and tournaments were created through the app screens where a screen exists and through the API for the multi-account steps (the emulator has one signed-in user at a time).
+
+| Flow | Result |
+|---|---|
+| Admin: sign in as super admin, grant a team-creator licence (Klea, football) | Worked after fixing bug A below. Licence row shows "Aktive", "Pa afat" (no end date). |
+| Phone: Klea opens Teams, "Create an official team" | Form shows only football (the one sport she may create for), labelled fields with helper text. Team created ("FC Karposh Test", status Pending, she is Owner). Screenshot: [10](final/10-official-team-created-en.png). |
+| Team rosters: invite and accept (API) | Four invitations sent and accepted without error. |
+| Phone: Team matches, challenge accepted by the other captain | "Confirmed - rosters locked", venue, message, locked roster with check-in state. Screenshot: [11](final/11-team-match-confirmed-en.png). |
+| QR check-in: player shows code | QR with countdown ("Expires in 109 s") and "New code". Screenshot: [12](final/12-qr-check-in-en.png). |
+| QR check-in: captain scans (API, the emulator has no camera) | First scan 200; the same code again 409 `CHECK_IN_TOKEN_USED`; a player from the other team 403 `NOT_MATCH_PARTICIPANT`. The app has messages for all of these codes. |
+| Tournament: create, register two teams, start, submit 3-1 on the phone | Bracket and "Score 3-1 waits for confirmation" shown. An organiser who also plays cannot confirm: the app says so in plain words ("You play for one of the teams..."). With a neutral referee the result was confirmed: champion shown, ratings 1016 / 984. Screenshot: [13](final/13-tournament-completed-en.png). |
+| Tournament dispute: submit 2-0, other captain disputes (API), organiser reviews and resolves on the phone | Worked after fixing bug C (the organiser could not see what was disputed). Resolved 1-2: champion changed, ratings 999 / 1001. Screenshots: [14](final/14-dispute-review-en.png), [15](final/15-dispute-resolved-en.png). |
+| Admin pages: dashboard, users, tournaments (open detail), moderation (open a report) | All load and work. Dashboard counts matched what was created (1 active tournament, 1 open dispute). No console errors except the expected 401 on the sign-in page and the 400 from bug A. |
+
+Bugs found in this pass (all fixed on `launch-polish`, each with a test where code logic was involved):
+
+- **A. High: a team-creator licence with no end date could never be granted.** The admin form sends `expiresAt: null`; the admin route rejected `null` with "Enter a valid user ID, activity, and reason". Fixed in `apps/admin/src/app/api/admin/licenses/route.ts`, test added.
+- **B. Medium: sport names on team screens were always Albanian** ("Futboll" on an English screen). The screens used the name stored with the team instead of the localized sport list. Fixed, test added.
+- **C. Medium: the organiser deciding a score dispute could not see the disputed score or the reason.** Both are now shown ("Submitted score: 2-0", "Reason for the dispute: ..."), in sq, mk and en.
+- **D. Low/Medium: admin table action buttons collapsed to one letter per line** ("Hap" shown as H / a / p) in the tournaments, users and licences tables on narrow windows, and words broke mid-word ("Ngacmi/m"). Fixed in `globals.css`.
+
+Still open after this pass (not fixed):
+
+- The "Confirm result" button is shown to an organiser who plays for one of the two teams; pressing it gives a clear message but the button could be hidden or disabled with the reason.
+- The server returns the sport name in Albanian whatever `Accept-Language` says on team endpoints (the app no longer depends on it).
+- Group-stage tournaments, tournaments with more than two teams, referee assignment from a phone other than the organiser's, and a real camera scan were not exercised on a device. Server tests cover the group and bracket logic.
+- The admin sign-in page logs two expected 401 responses to the console while it checks for an existing session.

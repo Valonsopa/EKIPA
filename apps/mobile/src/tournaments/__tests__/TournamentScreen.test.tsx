@@ -181,6 +181,47 @@ describe("TournamentScreen", () => {
     expect(texts(renderer)).toContain(copy.errorResultAlreadyVerified);
   });
 
+  it("shows the disputed score and the reason to whoever has to decide it", async () => {
+    getTournament.mockResolvedValue(tournament({
+      fixtures: [
+        fixture({
+          id: "gB1",
+          stage: "GROUP",
+          groupLabel: "B",
+          status: "READY",
+          homeTeamId: "bravo",
+          homeTeamName: "Bravo",
+          awayTeamId: "echo",
+          awayTeamName: "Echo",
+          viewerRoles: ["HOME_MANAGER"],
+          result: {
+            id: "res",
+            status: "DISPUTED",
+            homeScore: 2,
+            awayScore: 0,
+            submittedByUserId: "bravo-owner",
+            verifiedByUserId: null,
+            verifiedAt: null,
+            dispute: {
+              id: "d1",
+              status: "OPEN",
+              reason: "The second goal was offside",
+              openedByUserId: "echo-owner",
+              reviewerUserId: null,
+              resolutionNote: null,
+              openedAt: "2026-12-05T15:00:00Z",
+              closedAt: null,
+            },
+          },
+        }),
+      ],
+    }));
+    const renderer = await openCup();
+    await press(tappable(renderer, "group-fixture-gB1"));
+    expect(texts(renderer)).toContain(copy.tournamentUi.submittedScore.replace("{home}", "2").replace("{away}", "0"));
+    expect(texts(renderer)).toContain(copy.tournamentUi.disputeReasonLine.replace("{reason}", "The second goal was offside"));
+  });
+
   it("gives the referee the confirm button for a submitted knockout score", async () => {
     const withReferee = tournament({
       fixtures: [
