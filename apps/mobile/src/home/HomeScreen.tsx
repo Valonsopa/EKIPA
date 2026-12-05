@@ -206,6 +206,7 @@ export function HomeScreen({ onChooseCity, now: fixedNow }: { onChooseCity: () =
                 onToggle={(value) => setQuick(value === quick ? "all" : value)}
                 accessibilityLabel={t.quickFilters}
                 locale={locale}
+                mode="scroll"
                 testID="home-quick-filters"
               />
               {filteredDay.length === 0 ? (
