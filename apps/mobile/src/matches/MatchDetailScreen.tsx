@@ -12,6 +12,7 @@ import {
   leaveMatch,
   listFriends,
   listMatchParticipants,
+  ApiError,
   SessionExpiredError,
   submitCasualMatchResult,
   waitlistForMatch,
@@ -54,7 +55,7 @@ type Busy = "join" | "waitlist" | "leave" | "cancel" | "offer" | "result" | `inv
 
 /** One match: when, where, who; join (with a small confirmation), waitlist, leave, cancel, share, invite, check-in, result. */
 export function MatchDetailScreen({ matchId, now: fixedNow }: { matchId: string; now?: Date }) {
-  const { locale, activities, me, back, onSessionExpired } = useApp();
+  const { locale, activities, me, back, push, onSessionExpired } = useApp();
   const copy = getCopy(locale);
   const t = copy.matchUi;
   const toast = useToast();
@@ -67,6 +68,8 @@ export function MatchDetailScreen({ matchId, now: fixedNow }: { matchId: string;
   const [invited, setInvited] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState<Busy>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  // The join was refused because the sport is not on my profile: the banner then offers "Add this sport".
+  const [needsSport, setNeedsSport] = useState(false);
   const [confirm, setConfirm] = useState<"leave" | "cancel" | null>(null);
   const [result, setResult] = useState("");
   const [resultError, setResultError] = useState<string | undefined>();
@@ -108,11 +111,15 @@ export function MatchDetailScreen({ matchId, now: fixedNow }: { matchId: string;
   async function act(kind: Exclude<Busy, null>, action: () => Promise<void>) {
     setBusy(kind);
     setActionError(null);
+    setNeedsSport(false);
     try {
       await action();
     } catch (reason) {
       const message = handle(reason, t.actionFailed);
-      if (message) setActionError(message);
+      if (message) {
+        setActionError(message);
+        setNeedsSport(reason instanceof ApiError && reason.code === "ACTIVITY_NOT_ON_PROFILE");
+      }
     } finally {
       setBusy(null);
     }
@@ -146,6 +153,11 @@ export function MatchDetailScreen({ matchId, now: fixedNow }: { matchId: string;
   const time = formatTime(locale, match.startAt);
   const owner = match.viewerStatus === "OWNER";
   const joined = isJoined(match);
+  // The roster comes from the server; if it is slow or failed, still show my own row once I am in the match.
+  const roster: MatchParticipant[] =
+    joined && me && !participants.some((person) => person.userId === me.id)
+      ? [...participants, { userId: me.id, username: me.username, displayName: me.displayName, joinedAt: match.createdAt, checkedInAt: null }]
+      : participants;
 
   const join = () =>
     act("join", async () => {
@@ -298,7 +310,19 @@ export function MatchDetailScreen({ matchId, now: fixedNow }: { matchId: string;
           ) : null}
         </View>
 
-        {actionError ? <Banner tone="error" locale={locale} message={actionError} onDismiss={() => setActionError(null)} testID="match-action-error" /> : null}
+        {actionError ? (
+          <Banner
+            tone="error"
+            locale={locale}
+            message={actionError}
+            action={needsSport ? { label: t.addSportAction, onPress: () => push({ name: "profileSports" }) } : undefined}
+            onDismiss={() => {
+              setActionError(null);
+              setNeedsSport(false);
+            }}
+            testID="match-action-error"
+          />
+        ) : null}
 
         {primaryAction}
         {owner && !started ? <InlineMessage tone="info" message={t.youOwn} /> : null}
@@ -319,11 +343,11 @@ export function MatchDetailScreen({ matchId, now: fixedNow }: { matchId: string;
 
         <View style={styles.stack}>
           <SectionHeader title={fill(t.playersCount, { taken: match.participantCount, capacity: match.maxPlayers })} />
-          {participants.length === 0 ? (
+          {roster.length === 0 ? (
             <AppText color="textSecondary">{t.noPlayers}</AppText>
           ) : (
             <RowGroup>
-              {participants.map((person) => (
+              {roster.map((person) => (
                 <PlayerRow
                   key={person.userId}
                   locale={locale}
@@ -370,7 +394,7 @@ export function MatchDetailScreen({ matchId, now: fixedNow }: { matchId: string;
                       subtitle={`@${friend.username}`}
                       trailing={
                         invited.has(friend.id) ? (
-                          <StatusBadge status="pending" locale={locale} label={t.invited} />
+                          <StatusBadge status="pending" locale={locale} label={t.invitedBadge} />
                         ) : (
                           <Button
                             variant="secondary"

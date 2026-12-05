@@ -62,11 +62,13 @@ export function ListRow({
   testID,
 }: ListRowProps) {
   const [pressed, setPressed] = useState(false);
+  const largeText = useLargeText();
   const main = (
     <>
       {leading ? <View style={styles.leading}>{leading}</View> : null}
       <View style={styles.body}>
-        <AppText variant="rowTitle" numberOfLines={2}>
+        {/* At large text the whole title shows (a clipped invitation hides which match it is about). */}
+        <AppText variant="rowTitle" numberOfLines={largeText ? undefined : 2}>
           {title}
         </AppText>
         {typeof subtitle === "string" ? (
