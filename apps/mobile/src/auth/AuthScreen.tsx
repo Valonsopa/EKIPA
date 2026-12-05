@@ -475,10 +475,9 @@ export function AuthFlow({ locale, onChangeLocale, onSignedIn, notice = null, in
             value={dateOfBirth}
             onChange={setDateOfBirth}
             locale={locale}
-            placeholder={t.dobPlaceholder}
             helper={t.dobHelper}
             error={errors.age}
-            dialog={{ title: t.dobPickerTitle, close: t.dobClose, month: t.dobMonth, day: t.dobDay, year: t.dobYear }}
+            dialog={{ close: t.dobClose, month: t.dobMonth, day: t.dobDay, year: t.dobYear }}
             maxDate={latestBirthday()}
             testID="sign-up-dob"
           />

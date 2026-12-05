@@ -137,32 +137,42 @@ describe("AuthFlow", () => {
     expect(isAtLeast18("not a date", now)).toBe(false);
   });
 
-  it("asks for the date of birth on sign-up and picks it in the calendar", async () => {
+  it("asks for the date of birth on sign-up with three lists that only offer valid dates", async () => {
     const renderer = await render("signUp");
     await act(async () => {
       press(renderer, "sign-up-submit").props.onPress();
     });
     expect(texts(renderer)).toContain(t.dobRequired);
+    const choose = async (list: string, value: string) => {
+      await act(async () => {
+        press(renderer, `sign-up-dob-${list}`).props.onPress();
+      });
+      await act(async () => {
+        press(renderer, `sign-up-dob-${list}-list-${value}`).props.onPress();
+      });
+    };
+    await choose("month", "1"); // February (months count from 0)
     await act(async () => {
-      press(renderer, "sign-up-dob").props.onPress();
-    });
-    await act(async () => {
-      press(renderer, "sign-up-dob-month-2").props.onPress();
+      press(renderer, "sign-up-dob-day").props.onPress();
     });
     // February offers 29 days at most; there is no 30th.
-    expect(press(renderer, "sign-up-dob-day-29")).toBeDefined();
-    expect(press(renderer, "sign-up-dob-day-30")).toBeUndefined();
+    expect(press(renderer, "sign-up-dob-day-list-28")).toBeDefined();
+    expect(press(renderer, "sign-up-dob-day-list-29")).toBeDefined();
+    expect(press(renderer, "sign-up-dob-day-list-30")).toBeUndefined();
     await act(async () => {
-      press(renderer, "sign-up-dob-day-29").props.onPress();
+      press(renderer, "sign-up-dob-day-list-29").props.onPress();
     });
     // 29 February is only offered in leap years: 2000 yes, 2001 no, and nobody under 18.
-    expect(press(renderer, "sign-up-dob-year-2000")).toBeDefined();
-    expect(press(renderer, "sign-up-dob-year-2001")).toBeUndefined();
-    expect(press(renderer, `sign-up-dob-year-${new Date().getFullYear() - 1}`)).toBeUndefined();
     await act(async () => {
-      press(renderer, "sign-up-dob-year-2000").props.onPress();
+      press(renderer, "sign-up-dob-year").props.onPress();
+    });
+    expect(press(renderer, "sign-up-dob-year-list-2000")).toBeDefined();
+    expect(press(renderer, "sign-up-dob-year-list-2001")).toBeUndefined();
+    expect(press(renderer, `sign-up-dob-year-list-${new Date().getFullYear() - 1}`)).toBeUndefined();
+    await act(async () => {
+      press(renderer, "sign-up-dob-year-list-2000").props.onPress();
     });
     expect(texts(renderer)).not.toContain(t.dobRequired);
-    expect(texts(renderer).some((line) => line.includes("29") && line.includes("2000"))).toBe(true);
+    expect(texts(renderer)).toEqual(expect.arrayContaining(["February", "29", "2000"]));
   });
 });
