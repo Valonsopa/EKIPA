@@ -196,7 +196,7 @@ export function OfficialTeamScreen() {
                 key={team.id}
                 locale={locale}
                 name={team.name}
-                sport={{ slug: team.activitySlug, name: team.activityName }}
+                sport={{ slug: team.activitySlug, name: activityName(activities, team.activitySlug, team.activityName) }}
                 memberCount={team.memberCount}
                 status={team.status === "ACTIVE" ? "verified" : "pending"}
                 role={roleLabel(team.viewerStatus, t)}
@@ -277,14 +277,14 @@ export function OfficialTeamScreen() {
 
 /** A team in the browse list; report sits behind its overflow button. */
 function BrowseTeamRow({ team }: { team: OfficialTeam }) {
-  const { locale, onSessionExpired } = useApp();
+  const { locale, activities, onSessionExpired } = useApp();
   const [reporting, setReporting] = useState(false);
   return (
     <View>
       <TeamRow
         locale={locale}
         name={team.name}
-        sport={{ slug: team.activitySlug, name: team.activityName }}
+        sport={{ slug: team.activitySlug, name: activityName(activities, team.activitySlug, team.activityName) }}
         memberCount={team.memberCount}
         status={team.status === "ACTIVE" ? "verified" : "pending"}
         onMore={() => setReporting((current) => !current)}
@@ -449,7 +449,7 @@ function TeamDetail({
   onClose: () => void;
   onChanged: () => Promise<void>;
 }) {
-  const { locale, me, onSessionExpired } = useApp();
+  const { locale, activities, me, onSessionExpired } = useApp();
   const copy = getCopy(locale);
   const t = copy.teamsUi;
   const toast = useToast();
@@ -529,7 +529,7 @@ function TeamDetail({
           <TeamRow
             locale={locale}
             name={team.name}
-            sport={{ slug: team.activitySlug, name: team.activityName }}
+            sport={{ slug: team.activitySlug, name: activityName(activities, team.activitySlug, team.activityName) }}
             memberCount={team.memberCount}
             status={team.status === "ACTIVE" ? "verified" : "pending"}
             role={roleLabel(team.viewerStatus, t)}

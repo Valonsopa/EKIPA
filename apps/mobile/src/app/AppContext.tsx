@@ -67,6 +67,6 @@ export function useApp(): AppContextValue {
   return useContext(AppContext);
 }
 
-export function activityName(activities: readonly Activity[], slug: string): string {
-  return activities.find((activity) => activity.slug === slug)?.name ?? slug;
+export function activityName(activities: readonly Activity[], slug: string, fallback?: string): string {
+  return activities.find((activity) => activity.slug === slug)?.name ?? fallback ?? slug;
 }

@@ -12,6 +12,7 @@ import {
 } from "../api";
 import { CITY_IDS, CITY_SERVER_NAMES, cityName, displayCity, type CityId } from "../lib/cities";
 import { formatDateTime } from "../lib/time";
+import { activityName, useApp } from "../app/AppContext";
 import { AppText, Button, ChipRow, EmptyState, InlineMessage, ListRow, LoadingState, SectionHeader, TextField, fill, plural, space } from "../theme";
 
 /** How long a new team availability stays visible. PROPOSED value; the server allows 15 minutes to 7 days. */
@@ -27,6 +28,7 @@ type Props = {
 };
 
 export function TeamAvailabilityPanel({ locale, activitySlug, managedTeams, onSessionExpired }: Props) {
+  const { activities } = useApp();
   const copy = getCopy(locale);
   const [items, setItems] = useState<TeamAvailability[] | null>(null);
   const [mode, setMode] = useState<TeamAvailabilityMode>("TEAM_LFO");
@@ -158,7 +160,7 @@ export function TeamAvailabilityPanel({ locale, activitySlug, managedTeams, onSe
             subtitle={
               <View style={styles.lines}>
                 <AppText variant="caption" color="textSecondary">
-                  {`${item.activityName} · ${modeLabel(item.mode)}`}
+                  {`${activityName(activities, item.activitySlug, item.activityName)} · ${modeLabel(item.mode)}`}
                 </AppText>
                 <AppText variant="caption" color="textSecondary">
                   {`@${item.ownerUsername} · ${plural(locale, item.memberCount, { one: copy.teamAvailabilityMembersOne, other: copy.teamAvailabilityMembersOther }, {}, "count")}`}
