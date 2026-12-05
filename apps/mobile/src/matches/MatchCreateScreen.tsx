@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { getCopy, type Locale } from "@ekipa/i18n";
 import { ApiError, createMatch, SessionExpiredError } from "../api";
@@ -145,6 +145,21 @@ export function MatchCreateScreen({ venue, now: fixedNow }: { venue?: { id: stri
   const today = dayKey(now);
   const tomorrow = addDays(today, 1);
   const dayChoice = form.day === today ? "today" : form.day === tomorrow ? "tomorrow" : "other";
+
+  // An error clears as soon as its field is corrected (not at the next submit); fields that are still wrong keep theirs.
+  useEffect(() => {
+    setFormError(null);
+    setErrors((current) => {
+      const shown = Object.keys(current) as MatchFormField[];
+      if (shown.length === 0) return current;
+      const still = validateMatchForm(form, locale, fixedNow ?? new Date());
+      const next: MatchFormErrors = {};
+      for (const field of shown) if (still[field]) next[field] = current[field];
+      return shown.every((field) => next[field] === current[field]) && Object.keys(next).length === shown.length ? current : next;
+    });
+    // Only a change to the form re-checks; a new error from the server stays until the form changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [form]);
 
   function update<K extends keyof MatchForm>(key: K, value: MatchForm[K]) {
     setForm((current) => ({ ...current, [key]: value }));

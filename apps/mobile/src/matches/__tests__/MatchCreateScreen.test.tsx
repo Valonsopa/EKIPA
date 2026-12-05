@@ -111,4 +111,22 @@ describe("MatchCreateScreen", () => {
     );
     expect(push).toHaveBeenCalledWith({ name: "matchDetail", matchId: "new-match" });
   });
+
+  it("clears the title error as soon as the title is long enough, without another submit", async () => {
+    const { renderer } = await render();
+    await act(async () => {
+      byTestId(renderer, "match-create-submit").props.onPress();
+    });
+    expect(texts(renderer)).toContain(copy.matchUi.titleShort);
+    const title = renderer.root.findAll((node) => node.props.testID === "match-title-input")[0];
+    await act(async () => {
+      title.props.onChangeText("Friday football");
+    });
+    expect(texts(renderer)).not.toContain(copy.matchUi.titleShort);
+    await act(async () => {
+      title.props.onChangeText("ab");
+    });
+    // Only an already-shown error is re-checked: a field that has not been submitted yet stays quiet.
+    expect(texts(renderer)).not.toContain(copy.matchUi.titleShort);
+  });
 });

@@ -338,6 +338,20 @@ function CreateTeam({ eligibility, onCreated }: { eligibility: Eligibility; onCr
   const [formError, setFormError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
+  // A shown error clears as soon as its field is corrected (not at the next submit).
+  useEffect(() => {
+    setFormError(null);
+    setErrors((current) => {
+      if (!current.sport && !current.name && !current.description) return current;
+      const next: typeof current = {};
+      if (current.sport && !(sport ?? sports[0])) next.sport = current.sport;
+      if (current.name && name.trim().length < TEAM_NAME_MIN) next.name = current.name;
+      if (current.description && description.trim().length > TEAM_DESCRIPTION_MAX) next.description = current.description;
+      return next.sport === current.sport && next.name === current.name && next.description === current.description ? current : next;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sport, name, description]);
+
   if (eligibility.status === "loading") return <AppText color="textSecondary">{t.checkingEligibility}</AppText>;
   if (eligibility.status === "ready" && !eligibility.value.eligible) return <EligibilityExplanation eligibility={eligibility.value} />;
 
