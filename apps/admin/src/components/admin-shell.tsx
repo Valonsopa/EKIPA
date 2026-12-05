@@ -252,6 +252,18 @@ export function AdminFrame({
         return;
       }
       setPassword("");
+      // A player account can sign in but has no staff role: refuse here, before any admin screen is shown.
+      // The dashboard is open to MODERATOR and SUPER_ADMIN only, so a 403 from it means "not staff".
+      const staffCheck = await fetch("/api/admin/dashboard", { cache: "no-store" });
+      if (staffCheck.status === 403) {
+        try {
+          await fetch("/api/auth/logout", { method: "POST" });
+        } catch {
+          // The refusal below stands even if the session could not be cleared.
+        }
+        setError(text.accessDenied);
+        return;
+      }
       onSignedIn();
     } catch {
       setError(text.apiError);

@@ -91,4 +91,27 @@ describe("dashboard page", () => {
     expect(page.text()).toContain(sq.accessDenied);
     expect(page.text()).not.toContain("1204");
   });
+
+  it("refuses a signed-in player who is not staff at the sign-in form and clears the session", async () => {
+    let signedIn = false;
+    page.routes.unshift(
+      on("GET", "/api/admin/dashboard", () => (signedIn ? { status: 403, body: {} } : { status: 401, body: {} })),
+      on("POST", "/api/auth/login", () => {
+        signedIn = true;
+        return { status: 200, body: { authenticated: true } };
+      }),
+      on("POST", "/api/auth/logout", { status: 200, body: {} }),
+    );
+    await page.render(<DashboardPage />);
+    await page.click(page.button("English"));
+    await page.type(en.email, "player@example.test");
+    await page.type(en.password, "a-password");
+    await page.submit(en.signIn);
+
+    expect(page.alerts()).toContain(en.accessDenied);
+    expect(page.text()).toContain(en.signInTitle);
+    expect(page.hasButton(en.signOut)).toBe(false);
+    expect(page.lastCall("POST", "/api/auth/logout")).toBeDefined();
+    expect(page.text()).not.toContain(en.dashboard.counts.openReports);
+  });
 });
