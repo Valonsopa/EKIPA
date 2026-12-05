@@ -138,15 +138,20 @@ export function HomeScreen({ onChooseCity, now: fixedNow }: { onChooseCity: () =
           .slice(0, WEEK_LIMIT)
       : [];
 
-  const cityLabel = city ? cityName(locale, city) : t.noCityTitle;
-  const sectionTitle = fill(day === "tonight" ? t.tonightIn : t.tomorrowIn, { city: cityLabel });
+  // No city yet: the heading is the neutral tab name and the section just says "Tonight", never "Tonight in Choose city".
+  const cityLabel = city ? cityName(locale, city) : "";
+  const headerTitle = city ? cityLabel : copy.ui.tabHome;
+  const sectionTitle = city ? fill(day === "tonight" ? t.tonightIn : t.tomorrowIn, { city: cityLabel }) : day === "tonight" ? t.tonight : t.tomorrow;
+  // Both lists failing for the same reason (API unreachable) is one problem: show one error with one retry.
+  const bothFailed = data.day.status === "error" && data.week.status === "error";
+  const filterActive = quick !== "all";
   const openMatch = (match: Match) => push({ name: "matchDetail", matchId: match.id });
 
   return (
     <Screen
       header={{
-        title: cityLabel,
-        onTitlePress: { onPress: onChooseCity, accessibilityLabel: fill(copy.cities.switchLabel, { city: cityLabel }) },
+        title: headerTitle,
+        onTitlePress: { onPress: onChooseCity, accessibilityLabel: city ? fill(copy.cities.switchLabel, { city: cityLabel }) : copy.cities.chooseTitle },
         rightAction: { kind: "text", label: t.create, onPress: () => push({ name: "matchCreate" }) },
       }}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={color.text} />}
@@ -166,10 +171,11 @@ export function HomeScreen({ onChooseCity, now: fixedNow }: { onChooseCity: () =
 
         <View style={styles.section}>
           <SectionHeader
+            compact
             title={sectionTitle}
             action={
-              city && data.day.status === "ready" && dayItems.length > 0
-                ? { label: fill(t.allCount, { n: dayItems.length }), onPress: () => goTab("matches") }
+              city && data.day.status === "ready" && filteredDay.length > 0
+                ? { label: fill(t.allCount, { n: filteredDay.length }), onPress: () => goTab("matches") }
                 : undefined
             }
             testID="home-day-header"
@@ -202,16 +208,25 @@ export function HomeScreen({ onChooseCity, now: fixedNow }: { onChooseCity: () =
                 locale={locale}
                 testID="home-quick-filters"
               />
-              <RowGroup>
-                {filteredDay.slice(0, TONIGHT_LIMIT).map((match) => (
-                  <MatchRow
-                    key={match.id}
-                    {...matchRowProps(locale, activities, match, now)}
-                    onPress={() => openMatch(match)}
-                    testID={`home-match-${match.id}`}
-                  />
-                ))}
-              </RowGroup>
+              {filteredDay.length === 0 ? (
+                <EmptyState
+                  title={t.filterEmptyTitle}
+                  body={t.filterEmptyBody}
+                  action={{ label: t.clearFilter, onPress: () => setQuick("all") }}
+                  testID="home-filter-empty"
+                />
+              ) : (
+                <RowGroup>
+                  {filteredDay.slice(0, TONIGHT_LIMIT).map((match) => (
+                    <MatchRow
+                      key={match.id}
+                      {...matchRowProps(locale, activities, match, now)}
+                      onPress={() => openMatch(match)}
+                      testID={`home-match-${match.id}`}
+                    />
+                  ))}
+                </RowGroup>
+              )}
               {day === "tomorrow" ? (
                 <Button variant="tertiary" fullWidth={false} label={t.seeTonight} onPress={() => setDay("tonight")} />
               ) : null}
@@ -219,9 +234,9 @@ export function HomeScreen({ onChooseCity, now: fixedNow }: { onChooseCity: () =
           )}
         </View>
 
-        {city ? (
+        {city && !bothFailed ? (
           <View style={styles.section}>
-            <SectionHeader title={t.thisWeek} action={{ label: t.seeAll, onPress: () => goTab("matches") }} />
+            <SectionHeader compact title={t.thisWeek} action={{ label: t.seeAll, onPress: () => goTab("matches") }} />
             {data.week.status === "loading" ? (
               <LoadingState locale={locale} variant="match" rows={2} />
             ) : data.week.status === "error" ? (
@@ -244,7 +259,7 @@ export function HomeScreen({ onChooseCity, now: fixedNow }: { onChooseCity: () =
         ) : null}
 
         <View style={styles.section}>
-          <SectionHeader title={t.shortcuts} />
+          <SectionHeader compact title={t.shortcuts} />
           <RowGroup>
             <Shortcut icon="create" label={t.createMatch} onPress={() => push({ name: "matchCreate" })} />
             <Shortcut icon="venue" label={city ? fill(t.venuesIn, { city: cityLabel }) : t.venues} onPress={() => push({ name: "venues" })} />
@@ -286,32 +301,35 @@ function NextMatchTicket({ match, more, onOpen, onMore }: { match: Match; more: 
   const when = `${dayLabel(locale, match.startAt)} ${formatTime(locale, match.startAt)}`;
   return (
     <View style={styles.section}>
-      <SectionHeader title={t.nextMatch} action={more > 0 ? { label: plural(locale, more, { one: t.moreUpcomingOne, other: t.moreUpcomingOther }), onPress: onMore } : undefined} />
+      <SectionHeader compact title={t.nextMatch} action={more > 0 ? { label: plural(locale, more, { one: t.moreUpcomingOne, other: t.moreUpcomingOther }), onPress: onMore } : undefined} />
       <View style={styles.ticket} testID="home-next-match">
-        <Pressable accessibilityRole="button" accessibilityLabel={[when, match.title, place, detail].filter(Boolean).join(", ")} onPress={onOpen} style={({ pressed }) => [styles.ticketBody, pressed ? styles.ticketPressed : null]}>
+        <View style={styles.ticketTop}>
           <AppText variant="time">{when}</AppText>
+          <View style={styles.ticketActions}>
+            {place ? (
+              <Button variant="secondary" size="sm" fullWidth={false} icon="place" label={t.directions} onPress={() => void openDirections(locale, match)} />
+            ) : null}
+            <Button variant="tertiary" size="sm" fullWidth={false} icon="share" label={t.share} onPress={() => void shareMatch(locale, activities, match)} />
+          </View>
+        </View>
+        <Pressable accessibilityRole="button" accessibilityLabel={[when, match.title, place, detail].filter(Boolean).join(", ")} onPress={onOpen} style={({ pressed }) => [styles.ticketBody, pressed ? styles.ticketPressed : null]}>
           <AppText variant="rowTitle">{match.title}</AppText>
-          {place ? <AppText color="textSecondary">{place}</AppText> : null}
           <AppText variant="caption" color="textSecondary">
-            {detail}
+            {[place, detail].filter(Boolean).join(" · ")}
           </AppText>
         </Pressable>
-        <View style={styles.ticketActions}>
-          {place ? (
-            <Button variant="secondary" size="sm" fullWidth={false} icon="place" label={t.directions} onPress={() => void openDirections(locale, match)} />
-          ) : null}
-          <Button variant="tertiary" size="sm" fullWidth={false} icon="share" label={t.share} onPress={() => void shareMatch(locale, activities, match)} />
-        </View>
       </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  sections: { gap: space[6], paddingTop: space[2] },
-  section: { gap: space[3] },
-  ticket: { backgroundColor: color.brand[100], borderRadius: radius.md, padding: space[4], gap: space[3] },
-  ticketBody: { gap: space[1], borderRadius: radius.sm },
+  // Dense on purpose (spec rule 4): on a 375 x 667 phone the ticket and three games tonight fit without scrolling.
+  sections: { gap: space[4] },
+  section: { gap: space[2] },
+  ticket: { backgroundColor: color.brand[100], borderRadius: radius.md, paddingVertical: space[2], paddingLeft: space[3], paddingRight: space[2], gap: space[1] },
+  ticketTop: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", columnGap: space[2] },
+  ticketBody: { gap: 2, borderRadius: radius.sm },
   ticketPressed: { backgroundColor: color.brand[50] },
-  ticketActions: { flexDirection: "row", flexWrap: "wrap", gap: space[2] },
+  ticketActions: { flexDirection: "row", flexWrap: "wrap", alignItems: "center" },
 });

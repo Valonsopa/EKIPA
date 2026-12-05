@@ -65,7 +65,7 @@ export function StatusBadge({ status, locale, label, testID }: StatusBadgeProps)
     <View style={[styles.badge, { backgroundColor: look.background }]} testID={testID} accessibilityRole="text">
       {look.liveDot ? <LiveDot /> : null}
       {look.icon ? <Icon name={look.icon} size={iconSize.badge} color={textColor[look.text]} /> : null}
-      <AppText variant="badge" color={look.text}>
+      <AppText variant="badge" color={look.text} style={styles.label}>
         {text}
       </AppText>
     </View>
@@ -80,12 +80,18 @@ function LiveDot() {
 const styles = StyleSheet.create({
   badge: {
     alignSelf: "flex-start",
+    // A long word ("JE BRENDA", "ВНАТРЕ СИ") must never be cut to a stub: the badge keeps a readable minimum
+    // width and lets the label wrap onto a second line instead of clipping it.
+    maxWidth: "100%",
+    minWidth: control.badgeHeight * 2,
     minHeight: control.badgeHeight,
+    paddingVertical: 2,
     flexDirection: "row",
     alignItems: "center",
     gap: space[1],
     borderRadius: radius.sm,
     paddingHorizontal: 6,
   },
+  label: { flexShrink: 1 },
   dot: { width: 6, height: 6, borderRadius: radius.full, backgroundColor: color.status.live.on },
 });

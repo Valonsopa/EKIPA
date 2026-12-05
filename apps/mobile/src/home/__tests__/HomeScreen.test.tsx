@@ -3,7 +3,7 @@ import { getCopy } from "@ekipa/i18n";
 import * as api from "../../api";
 import type { Match } from "../../api";
 import { fakeApp, withApp } from "../../app/testing/fakeApp";
-import { texts } from "../../moderation/testing/renderHelpers";
+import { pressable, texts } from "../../moderation/testing/renderHelpers";
 import { HomeScreen } from "../HomeScreen";
 
 jest.mock("expo-secure-store", () => ({
@@ -94,5 +94,69 @@ describe("HomeScreen", () => {
     expect(empty).toBeDefined();
     expect(texts(renderer)).toContain(copy.home.emptyTitle.replace("{city}", copy.cities.skopje));
     expect(texts(renderer)).not.toContain(copy.auth.welcomeBody);
+  });
+
+  function tonightOnly(items: Match[]) {
+    listMatches.mockImplementation(async (filters = {}) =>
+      filters.city && filters.openOnly && filters.from && Date.parse(filters.from) <= NOW.getTime() + 60_000 ? items : [],
+    );
+  }
+
+  it("shows the empty message with a clear-filter action when the chosen filter has no game tonight", async () => {
+    tonightOnly([match({ id: "one", title: "Only five-a-side", activitySlug: "basketball", format: "3v3" })]);
+    const renderer = await render();
+    expect(texts(renderer)).toContain(copy.home.allCount.replace("{n}", "1"));
+
+    await act(async () => {
+      pressable(renderer, "Football", "radio").props.onPress();
+    });
+    expect(renderer.root.findAll((node) => node.props.testID === "home-filter-empty").length).toBeGreaterThan(0);
+    expect(texts(renderer)).toContain(copy.home.filterEmptyTitle);
+    expect(texts(renderer)).not.toContain(copy.home.allCount.replace("{n}", "1"));
+
+    await act(async () => {
+      pressable(renderer, copy.home.clearFilter).props.onPress();
+    });
+    expect(renderer.root.findAll((node) => node.props.testID === "home-filter-empty")).toHaveLength(0);
+    expect(texts(renderer)).toContain("Only five-a-side");
+    expect(texts(renderer)).toContain(copy.home.allCount.replace("{n}", "1"));
+  });
+
+  it("uses a neutral heading, not a city name, when no city is chosen", async () => {
+    listMatches.mockResolvedValue([]);
+    let renderer: ReactTestRenderer | undefined;
+    await act(async () => {
+      renderer = create(withApp(<HomeScreen onChooseCity={jest.fn()} now={NOW} />, fakeApp({ city: null })));
+    });
+    const shown = texts(renderer as ReactTestRenderer);
+    expect(shown).toContain(copy.ui.tabHome);
+    expect(shown.some((line) => line.includes(copy.cities.chooseTitle) && line.includes(copy.home.tonightIn.replace(" {city}", "")))).toBe(false);
+    expect(shown).toContain(copy.home.tonight);
+  });
+
+  it("shows one error with one retry when nothing loads, not one block per section", async () => {
+    listMatches.mockRejectedValue(new api.NetworkError());
+    const renderer = await render();
+    expect(texts(renderer).filter((line) => line === copy.errors.offline)).toHaveLength(1);
+    expect(texts(renderer).filter((line) => line === copy.ui.tryAgain)).toHaveLength(1);
+  });
+
+  it("puts the next match and three games tonight in the first screen: compact headers and a two-line ticket", async () => {
+    const games = ["a", "b", "c", "d"].map((id, index) =>
+      match({ id, title: `Game ${id}`, startAt: `2026-12-05T${18 + index}:00:00Z`, endAt: `2026-12-05T${19 + index}:30:00Z` }),
+    );
+    listMatches.mockImplementation(async (filters = {}) => {
+      if (filters.openOnly) return filters.from && Date.parse(filters.from) <= NOW.getTime() + 60_000 ? games : [];
+      return [match({ id: "mine", title: "My game", viewerStatus: "PARTICIPANT", startAt: "2026-12-05T17:00:00Z", endAt: "2026-12-05T18:00:00Z" })];
+    });
+    const renderer = await render();
+    const ticket = renderer.root.findAll((node) => node.props.testID === "home-next-match")[0];
+    expect(ticket).toBeDefined();
+    // Place and detail share one line, so the ticket has no separate place row.
+    expect(texts(renderer).filter((line) => line.includes("Football 5v5 · 7/10") && line.includes("City park"))).toHaveLength(1);
+    const headers = renderer.root.findAll((node) => node.props.compact === true && typeof node.props.title === "string");
+    expect(headers.length).toBeGreaterThanOrEqual(3);
+    const rows = renderer.root.findAll((node) => typeof node.props.testID === "string" && node.props.testID.startsWith("home-match-") && node.props.title);
+    expect(rows.length).toBeGreaterThanOrEqual(3);
   });
 });

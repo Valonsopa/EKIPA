@@ -565,7 +565,8 @@ const styles = StyleSheet.create({
   subtitleLine: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space[2] },
   flexShrink: { flexShrink: 1 },
   timeColumn: { minWidth: layout.matchTimeColumn, maxWidth: layout.matchTimeColumn + space[6], gap: 2 },
-  spotsColumn: { minWidth: layout.matchSpotsColumn, alignItems: "flex-end" },
+  // flexShrink 0: the title column gives way, never the badge or the spots text (sq "JE BRENDA" was cut to "JE").
+  spotsColumn: { minWidth: layout.matchSpotsColumn, flexShrink: 0, alignItems: "flex-end" },
   stack: { flex: 1, gap: space[1] },
   stackTime: { flexDirection: "row", alignItems: "center", gap: space[2] },
   avatar: {

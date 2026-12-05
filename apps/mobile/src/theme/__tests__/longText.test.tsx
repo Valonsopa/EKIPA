@@ -3,7 +3,7 @@ import type { ReactElement } from "react";
 import { StyleSheet, Text } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { copy, type Locale } from "@ekipa/i18n";
-import { ChipRow, MatchRow, SectionHeader, SegmentedControl, SportTag, TabBar, mainTabs } from "..";
+import { ChipRow, MatchRow, SectionHeader, SegmentedControl, SportTag, StatusBadge, TabBar, mainTabs } from "..";
 
 /**
  * Long-text and pseudo-localization checks. React Native's test renderer has no layout engine, so these tests
@@ -112,6 +112,34 @@ describe("TabBar with the longest tab names", () => {
   it("the longest real tab name is at most 11 characters, so five tabs fit a 360 dp phone at 1.3x", () => {
     const longest = Math.max(...LOCALES.flatMap((locale) => tabLabels(locale).map((label) => label.length)));
     expect(longest).toBeLessThanOrEqual(11);
+  });
+});
+
+describe("StatusBadge and the joined badge in a MatchRow", () => {
+  it("never clips a long word: no line limit, the label shrinks or wraps, and the badge keeps a minimum width (sq \"JE BRENDA\" was cut to \"JE\")", () => {
+    for (const locale of LOCALES) {
+      const word = copy[locale].ui.badgeConfirmed;
+      const renderer = render(<StatusBadge status="confirmed" locale={locale} />);
+      const label = textNodeWith(renderer, word);
+      expect(label.props.numberOfLines).toBeUndefined();
+      expect(styleOf(label).flexShrink).toBe(1);
+      const badge = renderer.root.findAll((node) => typeof node.type === "string" && node.props.accessibilityRole === "text")[0];
+      const style = styleOf(badge);
+      expect(style.minWidth).toBeGreaterThan(0);
+      expect(style.maxWidth).toBe("100%");
+      expect(style.height).toBeUndefined();
+    }
+  });
+
+  it("keeps the right-hand column of a joined MatchRow from shrinking, so the title column gives way instead", () => {
+    const renderer = withWindow(NORMAL_PHONE, () =>
+      render(<MatchRow locale="sq" time="19:00" dayLabel="Sot" title="Futboll pas pune" sport={{ slug: "football", name: "Futboll" }} taken={3} capacity={10} joined />),
+    );
+    const badge = renderer.root.findAll((node) => typeof node.type === "string" && node.props.accessibilityRole === "text")[0];
+    const column = badge.parent?.parent;
+    const wrapper = renderer.root.findAll((node) => typeof node.type === "string" && styleOf(node).flexShrink === 0 && styleOf(node).minWidth === 72);
+    expect(column).toBeDefined();
+    expect(wrapper.length).toBeGreaterThan(0);
   });
 });
 

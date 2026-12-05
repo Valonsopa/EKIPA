@@ -22,7 +22,7 @@ export function useToast(): ToastApi {
   return useContext(ToastContext);
 }
 
-const DURATION_MS = 4000;
+const DURATION_MS = 3000;
 const DURATION_WITH_ACTION_MS = 6000;
 const SCREEN_READER_DURATION_MS = 12000;
 const SLIDE_DISTANCE = 16;
@@ -91,7 +91,7 @@ function ToastView({ toast, onHide }: { toast: ToastState; onHide: () => void })
     >
       {/* A View, not a Pressable: an accessible parent would hide the action button from screen readers. */}
       <View accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.toast} testID="toast">
-        <Pressable onPress={hide} style={styles.body} testID="toast-body">
+        <Pressable onPress={hide} hitSlop={space[1]} style={styles.body} testID="toast-body">
           <Icon name="success" size={iconSize.inline} color={color.textInverse} />
           <AppText variant="bodyStrong" color="textInverse" style={styles.message}>
             {toast.message}
@@ -126,10 +126,11 @@ const styles = StyleSheet.create({
     backgroundColor: color.text,
     borderRadius: radius.sm,
     paddingHorizontal: space[4],
-    paddingVertical: space[3],
+    paddingVertical: space[2],
     ...elevation[2],
   },
-  body: { flex: 1, minHeight: touch.min, flexDirection: "row", alignItems: "center", gap: space[3] },
+  // One line is about 40 pt tall, so the toast covers as little of the screen under the header as possible.
+  body: { flex: 1, minHeight: touch.min - space[2], flexDirection: "row", alignItems: "center", gap: space[3] },
   message: { flex: 1 },
   action: { minHeight: touch.min, justifyContent: "center", paddingHorizontal: space[2] },
   actionText: { color: color.brand[500] },
