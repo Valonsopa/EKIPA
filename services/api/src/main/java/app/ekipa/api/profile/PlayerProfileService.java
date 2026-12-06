@@ -1,7 +1,10 @@
 package app.ekipa.api.profile;
 
+import app.ekipa.api.catalog.CityResponse;
+import app.ekipa.api.catalog.GeoCatalogService;
 import app.ekipa.api.error.ApiException;
 import app.ekipa.api.error.ErrorCode;
+import app.ekipa.api.error.FieldErrorCode;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.util.HashSet;
@@ -16,17 +19,19 @@ import org.springframework.transaction.annotation.Transactional;
 public class PlayerProfileService {
     private final JdbcTemplate jdbcTemplate;
     private final Clock clock;
+    private final GeoCatalogService catalog;
 
-    public PlayerProfileService(JdbcTemplate jdbcTemplate, Clock clock) {
+    public PlayerProfileService(JdbcTemplate jdbcTemplate, Clock clock, GeoCatalogService catalog) {
         this.jdbcTemplate = jdbcTemplate;
         this.clock = clock;
+        this.catalog = catalog;
     }
 
     @Transactional(readOnly = true)
     public ProfileResponse get(UUID userId) {
         List<ProfileRecord> profiles = jdbcTemplate.query("""
-                SELECT p.user_id, p.username, p.display_name, p.city, p.bio, p.locale,
-                       p.visibility, u.email_verified
+                SELECT p.user_id, p.username, p.display_name, p.city, p.country_code, p.city_id, p.show_flag, p.bio,
+                       p.locale, p.visibility, u.email_verified
                 FROM player_profiles p JOIN users u ON u.id = p.user_id
                 WHERE p.user_id = ?
                 """,
@@ -35,6 +40,9 @@ public class PlayerProfileService {
                         resultSet.getString("username"),
                         resultSet.getString("display_name"),
                         resultSet.getString("city"),
+                        resultSet.getString("country_code"),
+                        resultSet.getString("city_id"),
+                        resultSet.getBoolean("show_flag"),
                         resultSet.getString("bio"),
                         resultSet.getString("locale"),
                         resultSet.getString("visibility"),
@@ -47,6 +55,9 @@ public class PlayerProfileService {
                 profile.username(),
                 profile.displayName(),
                 profile.city(),
+                profile.countryCode(),
+                profile.cityId(),
+                profile.showFlag(),
                 profile.bio(),
                 profile.locale(),
                 profile.visibility(),
@@ -63,12 +74,7 @@ public class PlayerProfileService {
                     WHERE user_id = ?
                     """, request.displayName().trim(), Timestamp.from(clock.instant()), userId);
         }
-        if (request.city() != null) {
-            jdbcTemplate.update("""
-                    UPDATE player_profiles SET city = ?, updated_at = ?
-                    WHERE user_id = ?
-                    """, nullableTrim(request.city()), Timestamp.from(clock.instant()), userId);
-        }
+        updateLocation(userId, request);
         if (request.bio() != null) {
             jdbcTemplate.update("""
                     UPDATE player_profiles SET bio = ?, updated_at = ?
@@ -88,6 +94,65 @@ public class PlayerProfileService {
                     """, request.visibility(), Timestamp.from(clock.instant()), userId);
         }
         return get(userId);
+    }
+
+    /**
+     * City and country. A catalog {@code cityId} wins and fixes the country and the canonical English city text;
+     * free-text {@code city} is kept as typed and gets the catalog ids when it is recognised, otherwise it is a custom locality;
+     * {@code countryCode} alone moves the residence country and drops a city that belongs to another country.
+     */
+    private void updateLocation(UUID userId, ProfileUpdateRequest request) {
+        Timestamp now = Timestamp.from(clock.instant());
+        if (request.cityId() != null) {
+            if (request.cityId().isBlank()) {
+                jdbcTemplate.update("UPDATE player_profiles SET city_id = NULL, updated_at = ? WHERE user_id = ?", now, userId);
+            } else {
+                CityResponse city = catalog.city(request.cityId().trim(), "en")
+                        .orElseThrow(() -> ApiException.invalidField("cityId", FieldErrorCode.INVALID));
+                if (request.countryCode() != null && !request.countryCode().isBlank()
+                        && !request.countryCode().equalsIgnoreCase(city.countryCode())) {
+                    throw ApiException.invalidField("cityId", FieldErrorCode.INVALID);
+                }
+                setCity(userId, city, now);
+            }
+        } else if (request.city() != null) {
+            String text = nullableTrim(request.city());
+            var match = catalog.resolve(text);
+            if (match.isPresent()) {
+                // Recognised: add the ids, keep the text exactly as the player typed it.
+                jdbcTemplate.update("""
+                        UPDATE player_profiles SET city = ?, city_id = ?, country_code = ?, updated_at = ?
+                        WHERE user_id = ?
+                        """, text, match.get().id(), match.get().countryCode(), now, userId);
+            } else {
+                jdbcTemplate.update("UPDATE player_profiles SET city = ?, city_id = NULL, updated_at = ? WHERE user_id = ?", text, now, userId);
+            }
+        }
+        if (request.countryCode() != null && request.cityId() == null) {
+            if (request.countryCode().isBlank()) {
+                jdbcTemplate.update("UPDATE player_profiles SET country_code = NULL, updated_at = ? WHERE user_id = ?", now, userId);
+            } else {
+                String code = request.countryCode().toUpperCase(java.util.Locale.ROOT);
+                if (!catalog.countryExists(code)) {
+                    throw ApiException.invalidField("countryCode", FieldErrorCode.INVALID);
+                }
+                jdbcTemplate.update("""
+                        UPDATE player_profiles SET country_code = ?, updated_at = ?,
+                               city_id = CASE WHEN city_id IN (SELECT id FROM cities WHERE country_code = ?) THEN city_id ELSE NULL END
+                        WHERE user_id = ?
+                        """, code, now, code, userId);
+            }
+        }
+        if (request.showFlag() != null) {
+            jdbcTemplate.update("UPDATE player_profiles SET show_flag = ?, updated_at = ? WHERE user_id = ?", request.showFlag(), now, userId);
+        }
+    }
+
+    private void setCity(UUID userId, CityResponse city, Timestamp now) {
+        jdbcTemplate.update("""
+                UPDATE player_profiles SET city_id = ?, country_code = ?, city = ?, updated_at = ?
+                WHERE user_id = ?
+                """, city.id(), city.countryCode(), city.nameEn(), now, userId);
     }
 
     @Transactional
@@ -145,6 +210,9 @@ public class PlayerProfileService {
             String username,
             String displayName,
             String city,
+            String countryCode,
+            String cityId,
+            boolean showFlag,
             String bio,
             String locale,
             String visibility,

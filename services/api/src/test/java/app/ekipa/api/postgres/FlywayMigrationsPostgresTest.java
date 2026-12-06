@@ -52,4 +52,17 @@ class FlywayMigrationsPostgresTest {
                 "SELECT COUNT(*) FROM flyway_schema_history WHERE NOT success", Integer.class);
         assertThat(failed).isZero();
     }
+
+    @Test
+    void geographicCatalogIsSeededAndProfilesCanReferenceIt() {
+        Integer launch = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM countries WHERE launch", Integer.class);
+        assertThat(launch).isEqualTo(3);
+        Integer pilotCities = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM cities WHERE id IN ('tirana', 'prishtina', 'skopje')", Integer.class);
+        assertThat(pilotCities).isEqualTo(3);
+        Integer legacyUnmatched = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM player_profiles WHERE city IS NOT NULL AND city_id IS NULL "
+                        + "AND LOWER(TRIM(city)) IN ('tirana', 'prishtina', 'skopje')", Integer.class);
+        assertThat(legacyUnmatched).isZero();
+    }
 }

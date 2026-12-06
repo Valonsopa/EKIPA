@@ -68,7 +68,7 @@ public class SecurityConfiguration {
                         // Prometheus need a staff account or the scraper token (see MetricsAccess).
                         .requestMatchers(EndpointRequest.to(HealthEndpoint.class, InfoEndpoint.class)).permitAll()
                         .requestMatchers(EndpointRequest.toAnyEndpoint()).access(metricsAccess)
-                        .requestMatchers(HttpMethod.GET, "/v1/activities/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/v1/activities/**", "/v1/countries/**", "/v1/cities/**").permitAll()
                         // Steam sends the browser back here; the single-use state identifies the user.
                         .requestMatchers(HttpMethod.GET, "/v1/steam/openid/return").permitAll()
                         .requestMatchers(HttpMethod.POST,

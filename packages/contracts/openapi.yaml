@@ -27,6 +27,90 @@ paths:
                   $ref: "#/components/schemas/Activity"
         "400":
           description: Unsupported locale
+  /v1/countries:
+    get:
+      summary: List countries (launch countries first), named in the requested language
+      parameters:
+        - in: query
+          name: locale
+          schema:
+            type: string
+            enum: [sq, mk, en]
+            default: en
+      responses:
+        "200":
+          description: Geographic catalog countries
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Country"
+        "400":
+          description: Unsupported locale
+  /v1/countries/{code}/cities:
+    get:
+      summary: Cities of a country; the query matches any of the three names or an alias
+      parameters:
+        - in: path
+          name: code
+          required: true
+          schema:
+            type: string
+            pattern: "^[A-Za-z]{2}$"
+        - in: query
+          name: query
+          schema:
+            type: string
+            maxLength: 80
+        - in: query
+          name: locale
+          schema:
+            type: string
+            enum: [sq, mk, en]
+            default: en
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+      responses:
+        "200":
+          description: Cities
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/City"
+        "404":
+          description: Unknown country
+  /v1/cities/{id}:
+    get:
+      summary: One city of the catalog
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+        - in: query
+          name: locale
+          schema:
+            type: string
+            enum: [sq, mk, en]
+            default: en
+      responses:
+        "200":
+          description: City
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/City"
+        "404":
+          description: Unknown city
   /v1/activities/{slug}:
     get:
       summary: Get one activity and its formats
@@ -471,6 +555,17 @@ paths:
                 visibility:
                   type: string
                   enum: [PUBLIC, FRIENDS, PRIVATE]
+                countryCode:
+                  type: string
+                  description: Country of residence (ISO 3166-1 alpha-2, from /v1/countries); an empty string clears it. A city of another country is dropped.
+                  pattern: "^([A-Za-z]{2})?$"
+                cityId:
+                  type: string
+                  maxLength: 40
+                  description: A catalog city (from /v1/countries/{code}/cities); sets the country and the canonical English city name. An empty string clears the id. Free-text `city` stays supported and is recognised when it matches a catalog city.
+                showFlag:
+                  type: boolean
+                  description: Show the country flag beside the name. A choice, not proof of residence or nationality.
       responses:
         "200":
           description: Updated profile
@@ -5349,7 +5444,7 @@ components:
           format: date-time
     Profile:
       type: object
-      required: [id, username, displayName, locale, visibility, emailVerified, activitySlugs, activityRanks]
+      required: [id, username, displayName, showFlag, locale, visibility, emailVerified, activitySlugs, activityRanks]
       properties:
         id:
           type: string
@@ -5360,6 +5455,13 @@ components:
           type: string
         city:
           type: [string, "null"]
+        countryCode:
+          type: [string, "null"]
+        cityId:
+          type: [string, "null"]
+          description: Catalog city id; null for a custom locality.
+        showFlag:
+          type: boolean
         bio:
           type: [string, "null"]
         locale:
@@ -5378,6 +5480,30 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ActivityRank"
+    Country:
+      type: object
+      required: [code, name, launch]
+      properties:
+        code:
+          type: string
+        name:
+          type: string
+        launch:
+          type: boolean
+    City:
+      type: object
+      required: [id, countryCode, name, nameEn]
+      properties:
+        id:
+          type: string
+        countryCode:
+          type: string
+        name:
+          type: string
+          description: Name in the requested language.
+        nameEn:
+          type: string
+          description: Canonical English name; what matches, venues and availability store as their city.
     ActivityRank:
       type: object
       required: [activitySlug, rankCode]
