@@ -25,16 +25,43 @@ public class AvailabilityController {
     private final AvailabilityMatchingService matchingService;
     private final AvailabilityInvitationService invitationService;
     private final UserRateLimitService rateLimitService;
+    private final ReadyToPlayService readyService;
 
     public AvailabilityController(
             AvailabilityService availabilityService,
             AvailabilityMatchingService matchingService,
             AvailabilityInvitationService invitationService,
-            UserRateLimitService rateLimitService) {
+            UserRateLimitService rateLimitService,
+            ReadyToPlayService readyService) {
+        this.readyService = readyService;
         this.availabilityService = availabilityService;
         this.matchingService = matchingService;
         this.invitationService = invitationService;
         this.rateLimitService = rateLimitService;
+    }
+
+    @GetMapping("/ready")
+    public ReadyToPlayResponse readyStatus(@AuthenticationPrincipal AuthPrincipal principal) {
+        return readyService.status(principal.userId());
+    }
+
+    @org.springframework.web.bind.annotation.PutMapping("/ready")
+    public ReadyToPlayResponse readyStart(
+            @AuthenticationPrincipal AuthPrincipal principal,
+            @Valid @RequestBody(required = false) ReadyToPlayRequest request) {
+        rateLimitService.consume(principal.userId(), "ready-toggle", 20, Duration.ofMinutes(1));
+        return readyService.start(principal.userId(), request);
+    }
+
+    @org.springframework.web.bind.annotation.DeleteMapping("/ready")
+    public ReadyToPlayResponse readyStop(@AuthenticationPrincipal AuthPrincipal principal) {
+        rateLimitService.consume(principal.userId(), "ready-toggle", 20, Duration.ofMinutes(1));
+        return readyService.stop(principal.userId());
+    }
+
+    @GetMapping("/ready/friends")
+    public List<FriendReadyResponse> friendsReady(@AuthenticationPrincipal AuthPrincipal principal) {
+        return readyService.friendsReady(principal.userId());
     }
 
     @PostMapping

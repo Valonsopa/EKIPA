@@ -6,6 +6,7 @@ import { listMatches, SessionExpiredError, type Match } from "../api";
 import { activityName, useApp } from "../app/AppContext";
 import { describeError } from "../i18n/errorMessages";
 import { cityName, CITY_SERVER_NAMES } from "../lib/cities";
+import { ReadyToPlayToggle } from "./ReadyToPlayToggle";
 import { dayLabel, formatTime, tonightRange } from "../lib/time";
 import { isJoined, matchPlace, matchRowProps, openDirections, shareMatch } from "../matches/matchFormat";
 import {
@@ -163,6 +164,8 @@ export function HomeScreen({ onChooseCity, now: fixedNow }: { onChooseCity: () =
     >
       <View style={styles.sections}>
         {me && !me.emailVerified ? <Banner tone="warning" locale={locale} message={t.verifyEmail} /> : null}
+
+        {me ? <ReadyToPlayToggle /> : null}
 
         {next ? (
           <NextMatchTicket

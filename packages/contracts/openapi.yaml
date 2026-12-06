@@ -2462,6 +2462,49 @@ paths:
           description: Authentication required
         "422":
           description: Activity is not selected, expiry is outside the allowed range, or availability window is invalid
+  /v1/availability/ready:
+    get:
+      summary: Is the player "Ready to Play" right now (server-held, expires by itself)
+      responses:
+        "200": { description: State, content: { application/json: { schema: { $ref: "#/components/schemas/ReadyToPlay" } } } }
+    put:
+      summary: Switch Ready to Play on. Idempotent; never creates a second session. Visible to friends only.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                durationMinutes: { type: integer, enum: [60, 120, 240, 480], description: "Default 120 (proposed decision D1)." }
+                activitySlug: { type: string, description: "Defaults to the first sport on the profile." }
+      responses:
+        "200": { description: State, content: { application/json: { schema: { $ref: "#/components/schemas/ReadyToPlay" } } } }
+        "400": { description: Duration not allowed }
+        "422": { description: No sport on the profile }
+    delete:
+      summary: Switch Ready to Play off (idempotent)
+      responses:
+        "200": { description: State, content: { application/json: { schema: { $ref: "#/components/schemas/ReadyToPlay" } } } }
+  /v1/availability/ready/friends:
+    get:
+      summary: Friends who are Ready to Play now (blocked players never appear)
+      responses:
+        "200":
+          description: Friends ready
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [userId, username, displayName, activitySlug, expiresAt]
+                  properties:
+                    userId: { type: string, format: uuid }
+                    username: { type: string }
+                    displayName: { type: string }
+                    activitySlug: { type: string }
+                    expiresAt: { type: string, format: date-time }
   /v1/availability/matches:
     get:
       summary: Recommend compatible active individual availability posts
@@ -5572,6 +5615,16 @@ components:
                 type: array
                 maxItems: 5
                 items: { type: string, maxLength: 30 }
+    ReadyToPlay:
+      type: object
+      required: [active, allowedDurationMinutes, defaultDurationMinutes]
+      properties:
+        active: { type: boolean }
+        availabilityId: { type: [string, "null"], format: uuid }
+        activitySlug: { type: [string, "null"] }
+        expiresAt: { type: [string, "null"], format: date-time }
+        allowedDurationMinutes: { type: array, items: { type: integer } }
+        defaultDurationMinutes: { type: integer }
     PublicProfile:
       type: object
       required: [id, username, displayName, relationship, activitySlugs, activityRanks, details]

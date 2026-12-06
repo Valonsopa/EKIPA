@@ -1232,6 +1232,32 @@ export async function fetchPlayerProfile(playerId: string): Promise<PublicProfil
   return authorizedRequest(`/v1/players/${encodeURIComponent(playerId)}`);
 }
 
+export type ReadyToPlay = {
+  active: boolean;
+  availabilityId: string | null;
+  activitySlug: string | null;
+  expiresAt: string | null;
+  allowedDurationMinutes: number[];
+  defaultDurationMinutes: number;
+};
+export type FriendReady = { userId: string; username: string; displayName: string; activitySlug: string; expiresAt: string };
+
+export async function fetchReadyToPlay(): Promise<ReadyToPlay> {
+  return authorizedRequest("/v1/availability/ready");
+}
+
+export async function startReadyToPlay(durationMinutes?: number): Promise<ReadyToPlay> {
+  return authorizedRequest("/v1/availability/ready", { method: "PUT", body: JSON.stringify(durationMinutes ? { durationMinutes } : {}) });
+}
+
+export async function stopReadyToPlay(): Promise<ReadyToPlay> {
+  return authorizedRequest("/v1/availability/ready", { method: "DELETE" });
+}
+
+export async function fetchFriendsReady(): Promise<FriendReady[]> {
+  return authorizedRequest("/v1/availability/ready/friends");
+}
+
 export async function updateMyActivities(activitySlugs: string[]): Promise<Profile> {
   return authorizedRequest("/v1/me/activities", {
     method: "PUT",
