@@ -24,6 +24,8 @@ import {
   respondToAvailabilityInvitation,
   SessionExpiredError,
   unblockUser,
+  fetchSocialSettings,
+  saveSocialSettings,
   updateMyActivities,
   updateMyProfile,
   type AvailabilityInvitation,
@@ -775,10 +777,34 @@ export function FriendsScreen() {
 /* ------------------------------------------------------------------ Settings */
 
 export function SettingsScreen() {
-  const { locale, setLocale, me, refreshMe } = useApp();
+  const { locale, setLocale, me, refreshMe, push } = useApp();
   const copy = getCopy(locale);
   const t = copy.profileUi;
+  const h = t.settingsHub;
   const toast = useToast();
+  const [requestsOpen, setRequestsOpen] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    fetchSocialSettings()
+      .then((value) => live && setRequestsOpen(value.friendRequestsOpen))
+      .catch(() => live && setRequestsOpen(null));
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  async function changeRequests(next: boolean) {
+    const previous = requestsOpen;
+    setRequestsOpen(next);
+    try {
+      await saveSocialSettings({ friendRequestsOpen: next });
+      toast.show(t.saved);
+    } catch (reason) {
+      setRequestsOpen(previous);
+      fail(reason, copy.profileError, setError);
+    }
+  }
   const fail = useFailure();
   const [visibility, setVisibility] = useState<Visibility>(me?.visibility ?? "PUBLIC");
   const [error, setError] = useState<string | null>(null);
@@ -816,6 +842,14 @@ export function SettingsScreen() {
       <View style={styles.sections}>
         {error ? <Banner tone="error" locale={locale} message={error} onDismiss={() => setError(null)} /> : null}
         <View style={styles.stack}>
+          <SectionHeader title={h.accountSection} />
+          <RowGroup>
+            <ListRow title={h.editProfile} onPress={() => push({ name: "profileEdit" })} testID="settings-edit-profile" />
+            <ListRow title={copy.nav.notifications} subtitle={h.notificationsRow} onPress={() => push({ name: "notifications" })} testID="settings-notifications" />
+            <ListRow title={copy.nav.safety} subtitle={copy.profileUi.safetySubtitle} onPress={() => push({ name: "safety" })} testID="settings-safety" />
+          </RowGroup>
+        </View>
+        <View style={styles.stack}>
           <SectionHeader title={copy.nav.languageTitle} />
           <SegmentedControl
             segments={LOCALES.map((value) => ({ value, label: copy.nav.languageEndonyms[value] }))}
@@ -841,6 +875,28 @@ export function SettingsScreen() {
             {t.visibilityHelper}
           </AppText>
         </View>
+        {requestsOpen !== null ? (
+          <View style={styles.stack}>
+            <SectionHeader title={h.friendRequests} />
+            <ChipRow
+              options={[
+                { value: "open", label: h.friendRequestsOn },
+                { value: "closed", label: h.friendRequestsOff },
+              ]}
+              selected={requestsOpen ? "open" : "closed"}
+              onToggle={(value) => {
+                const next = value === "open";
+                if (next !== requestsOpen) void changeRequests(next);
+              }}
+              accessibilityLabel={h.friendRequests}
+              locale={locale}
+              testID="settings-friend-requests"
+            />
+            <AppText variant="caption" color="textSecondary">
+              {h.friendRequestsHelper}
+            </AppText>
+          </View>
+        ) : null}
       </View>
     </Screen>
   );

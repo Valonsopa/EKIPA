@@ -149,6 +149,7 @@ public enum ErrorCode {
     STEAM_REDIRECT_NOT_ALLOWED,
     /** Identity verification is switched off until the legal review is done (AC-23). */
     IDENTITY_VERIFICATION_UNAVAILABLE,
+    FRIEND_REQUESTS_CLOSED,
     /** The account is suspended: it can read, appeal, manage its sessions and its deletion, but not act (AC-19). */
     ACCOUNT_SUSPENDED,
     /** The account is muted: it cannot publish posts, matches, teams, squads, invitations or profile text (AC-19). */

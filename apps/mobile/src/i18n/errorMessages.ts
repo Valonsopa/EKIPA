@@ -82,6 +82,7 @@ export type ApiErrorCode =
   | "STEAM_VERIFICATION_FAILED"
   | "STEAM_REDIRECT_NOT_ALLOWED"
   | "IDENTITY_VERIFICATION_UNAVAILABLE"
+  | "FRIEND_REQUESTS_CLOSED"
   | "ACCOUNT_SUSPENDED"
   | "ACCOUNT_MUTED"
   | "REPORT_SELF_NOT_ALLOWED"
@@ -170,6 +171,7 @@ export const ERROR_MESSAGES: Record<ApiErrorCode, (c: Copy) => string> = {
   STEAM_VERIFICATION_FAILED: (c) => c.errorSteamVerificationFailed,
   STEAM_REDIRECT_NOT_ALLOWED: (c) => c.errorSteamRedirectNotAllowed,
   IDENTITY_VERIFICATION_UNAVAILABLE: (c) => c.errorIdentityVerificationUnavailable,
+  FRIEND_REQUESTS_CLOSED: (c) => c.errorFriendRequestsClosed,
   ACCOUNT_SUSPENDED: (c) => c.errorAccountSuspended,
   ACCOUNT_MUTED: (c) => c.errorAccountMuted,
   REPORT_SELF_NOT_ALLOWED: (c) => c.errorReportSelf,

@@ -1723,3 +1723,10 @@ export async function requestAccountDeletion(password: string): Promise<AccountD
 export async function cancelAccountDeletion(): Promise<AccountDeletion> {
   return authorizedRequest("/v1/me/account-deletion", { method: "DELETE" });
 }
+
+export async function fetchSocialSettings(): Promise<{ friendRequestsOpen: boolean }> {
+  return authorizedRequest("/v1/me/social-settings");
+}
+export async function saveSocialSettings(input: { friendRequestsOpen: boolean }): Promise<{ friendRequestsOpen: boolean }> {
+  return authorizedRequest("/v1/me/social-settings", { method: "PUT", body: JSON.stringify(input) });
+}

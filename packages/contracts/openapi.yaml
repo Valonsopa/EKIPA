@@ -620,6 +620,33 @@ paths:
       responses:
         "204":
           description: Removed (also when there was none)
+  /v1/me/social-settings:
+    get:
+      tags: [Profile]
+      summary: Privacy switches outside the profile text
+      responses:
+        "200":
+          description: Current values
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SocialSettings"}
+    put:
+      tags: [Profile]
+      summary: Change the privacy switches
+      description: With `friendRequestsOpen=false`, new friend requests to this player answer 403 `FRIEND_REQUESTS_CLOSED`; answering a request the player already received still works.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/SocialSettings"}
+      responses:
+        "200":
+          description: Saved
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SocialSettings"}
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
   /v1/me/profile:
     get:
       summary: Get the authenticated user's profile
@@ -5105,6 +5132,7 @@ components:
             - STEAM_VERIFICATION_FAILED
             - STEAM_REDIRECT_NOT_ALLOWED
             - IDENTITY_VERIFICATION_UNAVAILABLE
+            - FRIEND_REQUESTS_CLOSED
             - ACCOUNT_SUSPENDED
             - ACCOUNT_MUTED
             - REPORT_SELF_NOT_ALLOWED
@@ -5344,6 +5372,12 @@ components:
         createdAt:
           type: string
           format: date-time
+    SocialSettings:
+      type: object
+      required: [friendRequestsOpen]
+      properties:
+        friendRequestsOpen:
+          type: boolean
     OfficialTeamCreate:
       type: object
       required: [activitySlug, name]

@@ -39,6 +39,15 @@ public class SocialGraphService {
             throw new ApiException(HttpStatus.CONFLICT, ErrorCode.CONFLICT, "Already friends");
         }
 
+        Boolean open = jdbcTemplate.queryForObject(
+                "SELECT friend_requests_open FROM player_profiles WHERE user_id = ?", Boolean.class, recipientId);
+        Integer theirRequest = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM friend_requests WHERE low_user_id = ? AND high_user_id = ? AND status = 'PENDING' AND requester_user_id = ?",
+                Integer.class, pair.low(), pair.high(), recipientId);
+        if (open != null && !open && (theirRequest == null || theirRequest == 0)) {
+            throw new ApiException(HttpStatus.FORBIDDEN, ErrorCode.FRIEND_REQUESTS_CLOSED);
+        }
+
         List<RequestRecord> rows = jdbcTemplate.query("""
                 SELECT id, requester_user_id, recipient_user_id, status, updated_at
                 FROM friend_requests WHERE low_user_id = ? AND high_user_id = ?
