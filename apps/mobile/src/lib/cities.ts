@@ -43,3 +43,9 @@ export function displayCity(locale: Locale, value: string | null | undefined): s
   const id = cityIdOf(value);
   return id ? cityName(locale, id) : (value ?? "").trim();
 }
+
+/** Country of each bundled pilot city. The full catalog comes from the server; these work offline. */
+export const PILOT_CITY_COUNTRY: Record<CityId, string> = { tirana: "AL", prishtina: "XK", skopje: "MK" };
+
+/** The launch countries, usable before (or without) the catalog request. */
+export const PILOT_COUNTRY_CODES: readonly string[] = ["AL", "XK", "MK"];

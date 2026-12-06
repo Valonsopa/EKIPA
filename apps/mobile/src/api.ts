@@ -16,6 +16,9 @@ export type Profile = {
   username: string;
   displayName: string;
   city: string | null;
+  countryCode?: string | null;
+  cityId?: string | null;
+  showFlag?: boolean;
   bio: string | null;
   locale: "sq" | "mk" | "en";
   visibility: "PUBLIC" | "FRIENDS" | "PRIVATE";
@@ -545,6 +548,19 @@ async function authorizedRequest<T>(
   if (!response.ok) throw await errorFrom(response);
   if (response.status === 204) return undefined as T;
   return readJson<T>(response);
+}
+
+export type Country = { code: string; name: string; launch: boolean };
+export type CatalogCity = { id: string; countryCode: string; name: string; nameEn: string };
+
+export async function fetchCountries(locale: string): Promise<Country[]> {
+  return publicRequest(`/v1/countries?locale=${encodeURIComponent(locale)}`);
+}
+
+export async function fetchCities(countryCode: string, locale: string, query = "", limit = 50): Promise<CatalogCity[]> {
+  const params = new URLSearchParams({ locale, limit: String(limit) });
+  if (query.trim()) params.set("query", query.trim());
+  return publicRequest(`/v1/countries/${encodeURIComponent(countryCode)}/cities?${params.toString()}`);
 }
 
 export async function fetchActivities(locale: string): Promise<Activity[]> {
@@ -1166,7 +1182,7 @@ export async function getMyProfile(): Promise<Profile> {
 }
 
 export async function updateMyProfile(
-  input: Partial<Pick<Profile, "displayName" | "city" | "bio" | "locale" | "visibility">>,
+  input: Partial<Pick<Profile, "displayName" | "city" | "bio" | "locale" | "visibility" | "countryCode" | "cityId" | "showFlag">>,
 ): Promise<Profile> {
   return authorizedRequest("/v1/me/profile", {
     method: "PATCH",

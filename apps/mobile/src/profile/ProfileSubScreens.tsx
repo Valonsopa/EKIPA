@@ -37,7 +37,8 @@ import { activityName, useApp } from "../app/AppContext";
 import { useBack } from "../app/navigation";
 import { EsportsPanel } from "../esports/EsportsPanel";
 import { describeError } from "../i18n/errorMessages";
-import { CITY_IDS, CITY_SERVER_NAMES, cityIdOf, cityName, type CityId } from "../lib/cities";
+import { PILOT_CITY_COUNTRY, cityIdOf, cityName, type CityId } from "../lib/cities";
+import { LocationFields, type LocationValue } from "./LocationFields";
 import { formatDateTime, formatTime } from "../lib/time";
 import { AccountSafetyPanel } from "../moderation/AccountSafetyPanel";
 import { ReportButton } from "../moderation/ReportButton";
@@ -66,7 +67,8 @@ import {
 } from "../theme";
 
 export const DISPLAY_NAME_MAX = 80;
-export const BIO_MAX = 500;
+/** Same limit as the server column and API (decision D6, proposed). */
+export const BIO_MAX = 280;
 const MESSAGE_MAX = 280;
 const PLATFORM_MAX = 80;
 const WINDOW_HOURS = 2;
@@ -103,6 +105,12 @@ export function ProfileEditScreen() {
   const [displayName, setDisplayName] = useState(me?.displayName ?? "");
   // The profile city, else the city chosen on Home (the same place the person plays in).
   const [city, setCity] = useState<CityId | null>(cityIdOf(me?.city) ?? homeCity);
+  const [place, setPlace] = useState<LocationValue>({
+    countryCode: me?.countryCode ?? (me?.city ? null : homeCity ? PILOT_CITY_COUNTRY[homeCity] : null),
+    cityId: me?.cityId ?? (me?.city ? null : homeCity),
+    cityText: me?.city ?? (homeCity ? cityName(locale, homeCity) : ""),
+    showFlag: me?.showFlag ?? false,
+  });
   const [bio, setBio] = useState(me?.bio ?? "");
   const [nameError, setNameError] = useState<string | undefined>(undefined);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -119,8 +127,16 @@ export function ProfileEditScreen() {
     setFieldErrors({});
     setBusy(true);
     try {
-      await updateMyProfile({ displayName: displayName.trim(), city: city ? CITY_SERVER_NAMES[city] : (me?.city ?? null), bio: bio.trim() });
-      if (city) setHomeCity(city);
+      const catalogCity = place.cityId ? { cityId: place.cityId } : place.cityText.trim() ? { city: place.cityText.trim() } : {};
+      await updateMyProfile({
+        displayName: displayName.trim(),
+        ...(place.countryCode ? { countryCode: place.countryCode } : {}),
+        ...catalogCity,
+        showFlag: place.showFlag,
+        bio: bio.trim(),
+      });
+      const homeId = cityIdOf(place.cityId) ?? cityIdOf(place.cityText) ?? city;
+      if (homeId) setHomeCity(homeId);
       await refreshMe();
       toast.show(t.saved);
       back();
@@ -155,18 +171,7 @@ export function ProfileEditScreen() {
           maxLength={DISPLAY_NAME_MAX}
           testID="profile-display-name"
         />
-        <AppText variant="label">{copy.cities.label}</AppText>
-        <ChipRow
-          options={CITY_IDS.map((id) => ({ value: id, label: cityName(locale, id) }))}
-          selected={city}
-          onToggle={(value) => setCity(value)}
-          accessibilityLabel={copy.cities.label}
-          locale={locale}
-          testID="profile-city"
-        />
-        <AppText variant="caption" color="textSecondary">
-          {t.cityHelper}
-        </AppText>
+        <LocationFields locale={locale} value={place} onChange={setPlace} />
         <TextField
           label={copy.bio}
           locale={locale}
