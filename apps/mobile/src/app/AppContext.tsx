@@ -21,6 +21,8 @@ export type Route =
   | { name: "profileSports" }
   | { name: "profileDetails" }
   | { name: "leaderboard" }
+  | { name: "inbox" }
+  | { name: "conversation"; conversationId: string; title?: string }
   | { name: "playerProfile"; playerId: string }
   | { name: "profileCompletion" }
   | { name: "lookingToPlay" }

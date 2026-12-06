@@ -19,6 +19,7 @@ import {
   type Match,
   type MatchParticipant,
   type SocialUser,
+  openConversation,
 } from "../api";
 import { activityName, useApp } from "../app/AppContext";
 import { useBack } from "../app/navigation";
@@ -329,6 +330,23 @@ export function MatchDetailScreen({ matchId, now: fixedNow }: { matchId: string;
 
         {primaryAction}
         {owner && !started ? <InlineMessage tone="info" message={t.youOwn} /> : null}
+
+        {joined && match.status !== "CANCELLED" ? (
+          <View style={styles.actions}>
+            <Button
+              variant="secondary"
+              size="sm"
+              fullWidth={false}
+              label={copy.profileUi.chat.matchChat}
+              onPress={() =>
+                void openConversation({ kind: "MATCH", matchId: match.id })
+                  .then((conversation) => push({ name: "conversation", conversationId: conversation.id, title: conversation.title }))
+                  .catch(() => undefined)
+              }
+              testID="match-chat"
+            />
+          </View>
+        ) : null}
 
         {/* Share lives in the header; directions is the one inline secondary action. */}
         {place ? (

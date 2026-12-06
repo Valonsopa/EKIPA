@@ -1267,6 +1267,90 @@ export async function fetchXpLeaderboard(scope: string, window: string, activity
   return authorizedRequest(`/v1/xp/leaderboard?${params.toString()}`);
 }
 
+export type ChatMessage = { id: string; conversationId: string; senderId: string; senderName: string; body: string; clientId: string; createdAt: string };
+export type Conversation = {
+  id: string; kind: "DIRECT" | "MATCH" | "TEAM"; title: string; matchId: string | null; teamId: string | null;
+  otherUserId: string | null; muted: boolean; unread: number; last: ChatMessage | null;
+};
+
+export async function listConversations(kind?: string): Promise<Conversation[]> {
+  return authorizedRequest(`/v1/conversations${kind ? `?kind=${encodeURIComponent(kind)}` : ""}`);
+}
+export async function openConversation(input: { kind: "DIRECT" | "MATCH" | "TEAM"; userId?: string; matchId?: string; teamId?: string }): Promise<Conversation> {
+  return authorizedRequest("/v1/conversations", { method: "POST", body: JSON.stringify(input) });
+}
+export async function listMessages(conversationId: string, before?: string): Promise<ChatMessage[]> {
+  return authorizedRequest(`/v1/conversations/${conversationId}/messages${before ? `?before=${encodeURIComponent(before)}` : ""}`);
+}
+export async function sendChatMessage(conversationId: string, body: string, clientId: string): Promise<ChatMessage> {
+  return authorizedRequest(`/v1/conversations/${conversationId}/messages`, { method: "POST", body: JSON.stringify({ body, clientId }) });
+}
+export async function markConversationRead(conversationId: string): Promise<void> {
+  await authorizedRequest<void>(`/v1/conversations/${conversationId}/read`, { method: "POST" });
+}
+export async function muteConversation(conversationId: string, muted: boolean): Promise<void> {
+  await authorizedRequest<void>(`/v1/conversations/${conversationId}/mute`, { method: "PUT", body: JSON.stringify({ muted }) });
+}
+
+export type MessageSocket = { subscribe: (conversationId: string) => void; close: () => void };
+
+/**
+ * Live messages. Authenticates with the stored access token as the first frame, re-subscribes after a reconnect
+ * (backing off 1 s to 15 s) and reports the connection state so the screen can say when it is offline. History always
+ * comes from REST, so a missed frame is repaired by the next load.
+ */
+export function openMessageSocket(handlers: { onMessage: (message: ChatMessage) => void; onState: (online: boolean) => void }): MessageSocket {
+  const subscribed = new Set<string>();
+  let socket: WebSocket | null = null;
+  let closed = false;
+  let delay = 1000;
+  let ready = false;
+
+  const connect = async () => {
+    if (closed) return;
+    const session = await readSession();
+    if (!session) return;
+    const ws = new WebSocket(`${API_URL.replace(/^http/, "ws")}/v1/ws`);
+    socket = ws;
+    ws.onopen = () => ws.send(JSON.stringify({ type: "auth", token: session.accessToken }));
+    ws.onmessage = (event) => {
+      try {
+        const frame = JSON.parse(String(event.data)) as { type: string; message?: ChatMessage };
+        if (frame.type === "ready") {
+          ready = true;
+          delay = 1000;
+          handlers.onState(true);
+          subscribed.forEach((id) => ws.send(JSON.stringify({ type: "subscribe", conversationId: id })));
+        } else if (frame.type === "message" && frame.message) {
+          handlers.onMessage(frame.message);
+        }
+      } catch {
+        // Ignore a malformed frame; REST repairs any gap.
+      }
+    };
+    ws.onclose = () => {
+      ready = false;
+      handlers.onState(false);
+      if (!closed) {
+        setTimeout(() => void connect(), delay);
+        delay = Math.min(delay * 2, 15000);
+      }
+    };
+    ws.onerror = () => ws.close();
+  };
+  void connect();
+  return {
+    subscribe(id) {
+      subscribed.add(id);
+      if (ready && socket) socket.send(JSON.stringify({ type: "subscribe", conversationId: id }));
+    },
+    close() {
+      closed = true;
+      socket?.close();
+    },
+  };
+}
+
 export async function updateMyActivities(activitySlugs: string[]): Promise<Profile> {
   return authorizedRequest("/v1/me/activities", {
     method: "PUT",

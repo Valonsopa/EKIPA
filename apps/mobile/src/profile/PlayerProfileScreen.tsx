@@ -6,6 +6,7 @@ import {
   acceptFriendRequest,
   blockUser,
   fetchPlayerProfile,
+  openConversation,
   removeFriend,
   sendFriendRequest,
   type PublicProfile,
@@ -23,7 +24,7 @@ import { space } from "../theme/tokens";
  * actions follow the friendship state. Message and Invite to match arrive with messaging (T18/T19) and are not shown yet.
  */
 export function PlayerProfileScreen({ playerId }: { playerId: string }) {
-  const { locale, activities, onSessionExpired, back } = useApp();
+  const { locale, activities, onSessionExpired, back, push } = useApp();
   const copy = getCopy(locale);
   const t = copy.profileUi.player;
   const c = copy.profileUi.completion;
@@ -120,6 +121,23 @@ export function PlayerProfileScreen({ playerId }: { playerId: string }) {
           </AppText>
         ) : null}
         {action}
+        {profile.relationship === "FRIENDS" ? (
+          <Button
+            variant="secondary"
+            label={copy.profileUi.chat.message}
+            loading={busy}
+            onPress={() =>
+              void act(
+                async () => {
+                  const conversation = await openConversation({ kind: "DIRECT", userId: profile.id });
+                  push({ name: "conversation", conversationId: conversation.id, title: conversation.title });
+                },
+                () => undefined,
+              )
+            }
+            testID="player-message"
+          />
+        ) : null}
         {profile.relationship !== "SELF" ? (
           <View style={styles.more}>
             <ReportButton locale={locale} targetType="USER" targetId={profile.id} onSessionExpired={onSessionExpired} />
