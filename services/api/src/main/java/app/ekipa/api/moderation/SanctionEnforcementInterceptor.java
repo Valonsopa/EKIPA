@@ -56,7 +56,8 @@ public class SanctionEnforcementInterceptor implements HandlerInterceptor {
             new String[] {"POST", "/v1/team-matches"},
             new String[] {"POST", "/v1/tournaments"},
             new String[] {"PATCH", "/v1/me/profile"},
-            new String[] {"POST", "/v1/friends/requests"});
+            new String[] {"POST", "/v1/friends/requests"},
+            new String[] {"POST", "/v1/stories"});
 
     private final SanctionService sanctionService;
 

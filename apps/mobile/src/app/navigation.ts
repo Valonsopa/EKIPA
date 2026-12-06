@@ -16,6 +16,11 @@ export function routeTitle(locale: Locale, route: Route): string {
       return copy.ui.tabTeams;
     case "search":
       return copy.ui.tabSearch;
+    case "chats":
+      return copy.ui.tabChats;
+    case "storyViewer":
+    case "storyCreate":
+      return copy.stories.title;
     case "profile":
       return copy.ui.tabProfile;
     default:

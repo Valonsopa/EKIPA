@@ -163,6 +163,19 @@ export function HomeScreen({ onChooseCity, now: fixedNow }: { onChooseCity: () =
       testID="home-screen"
     >
       <View style={styles.sections}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t.searchLabel}
+          accessibilityHint={t.searchHint}
+          onPress={() => push({ name: "search", autoFocus: true })}
+          style={({ pressed }) => [styles.searchPill, pressed ? styles.searchPillPressed : null]}
+          testID="home-search"
+        >
+          <Icon name="search" size={iconSize.button} color={textColor.textSecondary} />
+          <AppText variant="bodyLarge" color="textTertiary" numberOfLines={1} style={styles.searchText}>
+            {t.searchPlaceholder}
+          </AppText>
+        </Pressable>
         {me && !me.emailVerified ? <Banner tone="warning" locale={locale} message={t.verifyEmail} /> : null}
 
         {me ? <ReadyToPlayToggle /> : null}
@@ -333,6 +346,19 @@ function NextMatchTicket({ match, more, onOpen, onMore }: { match: Match; more: 
 }
 
 const styles = StyleSheet.create({
+  searchPill: {
+    minHeight: 52,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: space[2],
+    paddingHorizontal: space[4],
+    borderRadius: radius.full,
+    borderWidth: 1,
+    borderColor: color.borderStrong,
+    backgroundColor: color.surface,
+  },
+  searchPillPressed: { opacity: 0.8 },
+  searchText: { flex: 1 },
   // Dense on purpose (spec rule 4): on a 375 x 667 phone the ticket and three games tonight fit without scrolling.
   sections: { gap: space[4] },
   section: { gap: space[2] },

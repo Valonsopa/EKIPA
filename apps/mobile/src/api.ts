@@ -1643,7 +1643,7 @@ export async function getFaceitStats(): Promise<FaceitStatsState> {
 
 // ---- Reports, moderation decisions and appeals (AC-19) ----
 
-export type ReportTargetType = "USER" | "POST" | "MATCH" | "TEAM" | "MESSAGE";
+export type ReportTargetType = "USER" | "POST" | "MATCH" | "TEAM" | "MESSAGE" | "STORY";
 export type ReportReason = "SPAM" | "HARASSMENT" | "HATE" | "CHEATING" | "INAPPROPRIATE" | "IMPERSONATION" | "OTHER";
 export type ReportStatus = "OPEN" | "UNDER_REVIEW" | "ACTIONED" | "DISMISSED";
 export type AppealStatus = "OPEN" | "UPHELD" | "OVERTURNED";
@@ -1769,12 +1769,71 @@ function blobToDataUri(blob: Blob): Promise<string> {
  */
 export async function fetchPortraitDataUri(playerId: string): Promise<string | null> {
   try {
+    // no-store: iOS otherwise answers from its URL cache and "Change photo" kept showing the old picture.
     const response = await authorizedResponse(`/v1/players/${encodeURIComponent(playerId)}/portrait`, {
-      headers: { Accept: "image/png" },
+      headers: { Accept: "image/png", "Cache-Control": "no-cache" },
+      cache: "no-store",
     });
     return await blobToDataUri(await response.blob());
   } catch (error) {
     if (error instanceof ApiError && error.status === 404) return null;
     throw error;
   }
+}
+
+// ---- Photo posts after a match ("stories"), seen by friends for 24 hours ----
+
+export type StoryItem = {
+  id: string;
+  caption: string | null;
+  matchId: string | null;
+  matchTitle: string | null;
+  width: number;
+  height: number;
+  createdAt: string;
+  expiresAt: string;
+  seen: boolean;
+};
+export type StoryGroup = { userId: string; username: string; displayName: string; you: boolean; allSeen: boolean; stories: StoryItem[] };
+
+export async function listStories(): Promise<StoryGroup[]> {
+  return authorizedRequest<StoryGroup[]>("/v1/stories");
+}
+
+export async function postStory(
+  uri: string,
+  mimeType: "image/png" | "image/jpeg",
+  options: { caption?: string; matchId?: string } = {},
+): Promise<StoryItem> {
+  let body: Blob;
+  try {
+    body = await (await fetch(uri)).blob();
+  } catch (error) {
+    throw new NetworkError(error instanceof Error ? error.message : undefined);
+  }
+  const query = new URLSearchParams();
+  const caption = options.caption?.trim();
+  if (caption) query.set("caption", caption);
+  if (options.matchId) query.set("matchId", options.matchId);
+  const suffix = query.toString();
+  return authorizedRequest<StoryItem>(`/v1/stories${suffix ? `?${suffix}` : ""}`, { method: "POST", headers: { "Content-Type": mimeType }, body });
+}
+
+/** The post's picture as a data URI for <Image>; null when it expired or is no longer visible (404). */
+export async function fetchStoryImageDataUri(storyId: string): Promise<string | null> {
+  try {
+    const response = await authorizedResponse(`/v1/stories/${encodeURIComponent(storyId)}/image`, { headers: { Accept: "image/jpeg" } });
+    return await blobToDataUri(await response.blob());
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return null;
+    throw error;
+  }
+}
+
+export async function markStorySeen(storyId: string): Promise<void> {
+  await authorizedRequest<void>(`/v1/stories/${encodeURIComponent(storyId)}/seen`, { method: "POST" });
+}
+
+export async function deleteStory(storyId: string): Promise<void> {
+  await authorizedRequest<void>(`/v1/stories/${encodeURIComponent(storyId)}`, { method: "DELETE" });
 }

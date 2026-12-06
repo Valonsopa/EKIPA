@@ -6,6 +6,7 @@
  * - `eye-outline` / `eye-off-outline`: show/hide password button (spec 6.3).
  * - filled tab variants `home`, `calendar-blank`, `shield`, `account-circle` (spec 6.11: filled when selected).
  * - `trophy-outline`: fallback for a sport without its own glyph.
+ * - `chat-outline` / `chat`: the Chats tab; `send`: sending a message.
  */
 export const ICONS = {
   // Tabs
@@ -16,6 +17,9 @@ export const ICONS = {
   teams: "shield-outline",
   teamsSelected: "shield",
   search: "magnify",
+  chats: "chat-outline",
+  chatsSelected: "chat",
+  send: "send",
   profile: "account-circle-outline",
   profileSelected: "account-circle",
   calendar: "calendar-month-outline",

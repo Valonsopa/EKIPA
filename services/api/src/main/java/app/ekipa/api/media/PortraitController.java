@@ -6,7 +6,6 @@ import app.ekipa.api.media.PortraitService.Portrait;
 import app.ekipa.api.profile.PublicProfileService;
 import java.util.UUID;
 import app.ekipa.api.security.AuthPrincipal;
-import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -46,15 +45,14 @@ public class PortraitController {
 
     /**
      * Another player's portrait, under exactly the rules of their public profile: hidden, blocked, unverified or
-     * deleted players answer 404, like a player with no portrait. Cached privately for a short time only.
+     * deleted players answer 404, like a player with no portrait. Not cacheable (the default no-store headers): a
+     * phone that cached it showed the old picture after "Change photo".
      */
     @GetMapping("/v1/players/{playerId}/portrait")
     public ResponseEntity<byte[]> readPlayer(@AuthenticationPrincipal AuthPrincipal p, @PathVariable UUID playerId) {
         profiles.get(p.userId(), playerId); // throws 404 when this viewer may not see the profile
         return portraits.read(playerId)
-                .map(bytes -> ResponseEntity.ok().contentType(MediaType.IMAGE_PNG)
-                        .cacheControl(CacheControl.maxAge(java.time.Duration.ofMinutes(5)).cachePrivate())
-                        .body(bytes))
+                .map(bytes -> ResponseEntity.ok().contentType(MediaType.IMAGE_PNG).body(bytes))
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, ErrorCode.NOT_FOUND));
     }
 

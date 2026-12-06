@@ -86,6 +86,19 @@ describe("HomeScreen", () => {
     expect(push).toHaveBeenCalledWith({ name: "matchDetail", matchId: "early" });
   });
 
+  it("opens Search (matches, friends, places) from the search bar at the top", async () => {
+    listMatches.mockResolvedValue([]);
+    const push = jest.fn();
+    const renderer = await render(push);
+    const bar = renderer.root.findAll((node) => node.props.testID === "home-search" && node.props.onPress)[0];
+    expect(bar.props.accessibilityLabel).toBe(copy.home.searchLabel);
+    expect(texts(renderer)).toContain(copy.home.searchPlaceholder);
+    await act(async () => {
+      bar.props.onPress();
+    });
+    expect(push).toHaveBeenCalledWith({ name: "search", autoFocus: true });
+  });
+
   it("shows the empty state with a create-match action when nothing is on tonight", async () => {
     listMatches.mockResolvedValue([]);
     const push = jest.fn();

@@ -20,6 +20,8 @@ type Props = {
   /** How many filters (besides the text) are on. */
   activeCount: number;
   onOpenFilters: () => void;
+  /** Opens the keyboard at once (Search opened from the Home search bar). */
+  autoFocus?: boolean;
 };
 
 /**
@@ -40,6 +42,7 @@ export function SearchBar({
   testID = "search-query",
   activeCount,
   onOpenFilters,
+  autoFocus,
 }: Props) {
   const fontsReady = useFontsReady();
   const [focused, setFocused] = useState(false);
@@ -60,6 +63,7 @@ export function SearchBar({
           autoCapitalize="none"
           autoCorrect={false}
           returnKeyType="search"
+          autoFocus={autoFocus}
           maxLength={50}
           onFocus={() => setFocused(true)}
           onSubmitEditing={onSubmitEditing}

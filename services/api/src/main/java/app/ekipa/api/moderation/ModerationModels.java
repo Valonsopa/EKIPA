@@ -15,7 +15,7 @@ public final class ModerationModels {
     }
 
     /** What a report is about. The person responsible is the user, the post author, the organiser or the owner. */
-    public enum ReportTargetType { USER, POST, MATCH, TEAM, MESSAGE }
+    public enum ReportTargetType { USER, POST, MATCH, TEAM, MESSAGE, STORY }
 
     public enum ReportReason { SPAM, HARASSMENT, HATE, CHEATING, INAPPROPRIATE, IMPERSONATION, OTHER }
 

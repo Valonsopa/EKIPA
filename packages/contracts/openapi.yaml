@@ -642,6 +642,104 @@ paths:
           description: "`UNAUTHENTICATED`: no or expired token"
         "404":
           description: No portrait, or this player is not visible to you
+  /v1/stories:
+    get:
+      tags: [Stories]
+      summary: Live photo posts of me and my friends (24 hours), grouped by person
+      description: >-
+        My own group first, then friends with something I have not seen, then the rest (newest first). Friends who
+        blocked me, or whom I blocked, are left out. Posts older than 24 hours are removed with their files.
+      responses:
+        "200":
+          description: Groups, each with its posts oldest first
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: "#/components/schemas/StoryGroup"}
+        "401":
+          description: "`UNAUTHENTICATED`: no or expired token"
+    post:
+      tags: [Stories]
+      summary: Post a photo (PNG or JPEG body) for friends to see for 24 hours
+      description: >-
+        The picture is re-encoded as JPEG at most 1080 px on its longer side, which drops EXIF such as location. Body
+        at most 10 MB, sides 128 to 8192 px. A muted account may not post.
+      parameters:
+        - in: query
+          name: caption
+          schema: {type: string, maxLength: 200}
+        - in: query
+          name: matchId
+          description: A match the poster owns or played in
+          schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          image/png: {schema: {type: string, format: binary}}
+          image/jpeg: {schema: {type: string, format: binary}}
+      responses:
+        "201":
+          description: Posted
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/StoryItem"}
+        "400":
+          description: "`VALIDATION_FAILED`: image missing, not PNG/JPEG, too small or large; caption too long; matchId not yours"
+        "401":
+          description: "`UNAUTHENTICATED`: no or expired token"
+        "503":
+          description: "`SERVICE_UNAVAILABLE`: photo storage is not switched on"
+  /v1/stories/{storyId}/image:
+    get:
+      tags: [Stories]
+      summary: The picture of a live post (JPEG), for the poster and their friends
+      parameters:
+        - in: path
+          name: storyId
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        "200":
+          description: The picture
+          content:
+            image/jpeg: {schema: {type: string, format: binary}}
+        "401":
+          description: "`UNAUTHENTICATED`: no or expired token"
+        "404":
+          description: Unknown, expired, or not visible to you
+  /v1/stories/{storyId}/seen:
+    post:
+      tags: [Stories]
+      summary: Mark a post as seen (idempotent)
+      parameters:
+        - in: path
+          name: storyId
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        "204":
+          description: Marked
+        "401":
+          description: "`UNAUTHENTICATED`: no or expired token"
+        "404":
+          description: Unknown, expired, or not visible to you
+  /v1/stories/{storyId}:
+    delete:
+      tags: [Stories]
+      summary: Delete my own post and its file
+      parameters:
+        - in: path
+          name: storyId
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        "204":
+          description: Deleted
+        "401":
+          description: "`UNAUTHENTICATED`: no or expired token"
+        "404":
+          description: Not found or not yours
   /v1/me/social-settings:
     get:
       tags: [Profile]
@@ -6829,12 +6927,37 @@ components:
         fetchedAt:
           type: [string, "null"]
           format: date-time
+    StoryItem:
+      type: object
+      required: [id, width, height, createdAt, expiresAt, seen]
+      properties:
+        id: {type: string, format: uuid}
+        caption: {type: [string, "null"]}
+        matchId: {type: [string, "null"], format: uuid}
+        matchTitle: {type: [string, "null"]}
+        width: {type: integer}
+        height: {type: integer}
+        createdAt: {type: string, format: date-time}
+        expiresAt: {type: string, format: date-time}
+        seen: {type: boolean, description: Whether I have seen it (always true for my own)}
+    StoryGroup:
+      type: object
+      required: [userId, username, displayName, you, allSeen, stories]
+      properties:
+        userId: {type: string, format: uuid}
+        username: {type: string}
+        displayName: {type: string}
+        you: {type: boolean}
+        allSeen: {type: boolean}
+        stories:
+          type: array
+          items: {$ref: "#/components/schemas/StoryItem"}
     ReportTargetType:
       type: string
       description: >-
         MESSAGE reports one chat message. Only someone who could read it (a member of its conversation, or the other
         person of a direct conversation) can report it; otherwise 404. The moderator sees a copy of the text (evidence).
-      enum: [USER, POST, MATCH, TEAM, MESSAGE]
+      enum: [USER, POST, MATCH, TEAM, MESSAGE, STORY]
     ReportReason:
       type: string
       enum: [SPAM, HARASSMENT, HATE, CHEATING, INAPPROPRIATE, IMPERSONATION, OTHER]

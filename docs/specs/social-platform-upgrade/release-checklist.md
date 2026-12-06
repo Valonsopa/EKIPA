@@ -31,6 +31,8 @@ All of D1 to D12 are still marked not approved; the defaults used are named in e
 - Match creation offers "Other city" from the geographic catalog next to the three pilot cities.
 
 ## Known gaps (not hidden)
+
+- Photo posts: no scheduled cleanup; expired posts are removed when anyone loads the story row. No camera capture (library only). No replies or reactions to a post. Two-device check of posts and the Chats tab is a HUMAN step.
 - Home, the Matches tab, search filters and venues still filter by the three pilot cities; matches in other catalog cities appear under "All cities" in Search, in "My matches" and through invitations.
 - Portraits show on your own profile and on player profiles, not yet in every list row (rows would fetch one picture each; a batched or URL-based delivery should come with the real object store).
 - Phone push-token registration is not built (needs `expo-notifications` and a push provider).

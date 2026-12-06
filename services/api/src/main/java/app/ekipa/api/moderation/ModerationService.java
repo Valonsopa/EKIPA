@@ -145,6 +145,7 @@ public class ModerationService {
             case MATCH -> "SELECT owner_id FROM matches WHERE id = ?";
             case TEAM -> "SELECT owner_user_id FROM official_teams WHERE id = ?";
             case MESSAGE -> "SELECT sender_id FROM messages WHERE id = ?";
+            case STORY -> "SELECT user_id FROM stories WHERE id = ?";
         };
         return jdbcTemplate.queryForList(sql, UUID.class, targetId).stream().findFirst()
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, ErrorCode.NOT_FOUND, "Report target not found"));

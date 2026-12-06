@@ -236,7 +236,7 @@ describe("touch targets, names and roles", () => {
   it("tab bar: each tab is a labelled 'tab' with its selected state, in a tablist", async () => {
     const renderer = await render(<TabBar tabs={mainTabs("en")} activeKey="matches" onSelect={noop} />);
     const tabs = pressables(renderer.root);
-    expect(tabs.map((tab) => tab.props.accessibilityLabel)).toEqual([en.ui.tabHome, en.ui.tabMatches, en.ui.tabTeams, en.ui.tabSearch, en.ui.tabProfile]);
+    expect(tabs.map((tab) => tab.props.accessibilityLabel)).toEqual([en.ui.tabHome, en.ui.tabMatches, en.ui.tabTeams, en.ui.tabChats, en.ui.tabProfile]);
     expect(tabs.map((tab) => tab.props.accessibilityState.selected)).toEqual([false, true, false, false, false]);
     expect(renderer.root.findAll((n) => n.props.accessibilityRole === "tablist").length).toBeGreaterThan(0);
   });

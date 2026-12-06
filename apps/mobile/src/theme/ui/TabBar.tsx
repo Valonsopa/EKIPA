@@ -25,7 +25,7 @@ export type TabBarProps<K extends string> = {
   testID?: string;
 };
 
-export type MainTab = "home" | "matches" | "teams" | "search" | "profile";
+export type MainTab = "home" | "matches" | "teams" | "chats" | "profile";
 
 /** The five main tabs with the spec 6.11 names and icons, in order. */
 export function mainTabs(locale: Locale): ReadonlyArray<TabItem<MainTab>> {
@@ -34,7 +34,7 @@ export function mainTabs(locale: Locale): ReadonlyArray<TabItem<MainTab>> {
     { key: "home", label: ui.tabHome, icon: "home", iconSelected: "homeSelected" },
     { key: "matches", label: ui.tabMatches, icon: "matches", iconSelected: "matchesSelected" },
     { key: "teams", label: ui.tabTeams, icon: "teams", iconSelected: "teamsSelected" },
-    { key: "search", label: ui.tabSearch, icon: "search", iconSelected: "search" },
+    { key: "chats", label: ui.tabChats, icon: "chats", iconSelected: "chatsSelected" },
     { key: "profile", label: ui.tabProfile, icon: "profile", iconSelected: "profileSelected" },
   ];
 }

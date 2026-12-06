@@ -1,10 +1,9 @@
 import { useEffect, useState } from "react";
-import { StyleSheet, View } from "react-native";
 import * as ImagePicker from "expo-image-picker";
 import { getCopy, type Locale } from "@ekipa/i18n";
 import { ApiError, SessionExpiredError, deletePortrait, fetchPortraitDataUri, uploadPortrait } from "../api";
 import { describeError } from "../i18n/errorMessages";
-import { Banner, Button, space, useToast } from "../theme";
+import { Banner, PickerDialog, useToast } from "../theme";
 
 /**
  * Portraits on the phone (T13). Pictures are fetched once per player and session and kept in memory as data URIs;
@@ -71,29 +70,41 @@ export async function pickPortrait(): Promise<Picked | null> {
   return { uri: asset.uri, mimeType: asset.mimeType === "image/png" ? "image/png" : "image/jpeg" };
 }
 
-/** "Add photo" / "Change photo" and "Remove photo" under the person's own avatar. */
-export function PortraitEditor({
+type PhotoAction = "change" | "remove";
+
+/**
+ * What tapping your own avatar opens (Profile tab): "Add photo" or "Change photo", and "Remove photo" when there is
+ * one. The dialog closes before the photo library opens (iOS cannot show both).
+ */
+export function PortraitMenu({
   locale,
   userId,
+  open,
+  onClose,
   onSessionExpired,
+  onBusyChange,
   pick = pickPortrait,
+  pickerDelayMs = 400,
 }: {
   locale: Locale;
   userId: string;
+  open: boolean;
+  onClose: () => void;
   onSessionExpired: () => void;
+  onBusyChange?: (busy: boolean) => void;
   /** Injected in tests; the photo library otherwise. */
   pick?: () => Promise<Picked | null>;
+  pickerDelayMs?: number;
 }) {
   const copy = getCopy(locale);
   const t = copy.profileUi.photo;
   const toast = useToast();
   const current = usePortrait(userId);
-  const [busy, setBusy] = useState<"upload" | "remove" | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  async function run(kind: "upload" | "remove", action: () => Promise<void>) {
-    setBusy(kind);
+  async function run(action: () => Promise<void>) {
     setError(null);
+    onBusyChange?.(true);
     try {
       await action();
     } catch (reason) {
@@ -101,58 +112,45 @@ export function PortraitEditor({
       else if (reason instanceof ApiError && reason.code === "SERVICE_UNAVAILABLE") setError(t.unavailable);
       else setError(describeError(reason, copy, t.failed).message);
     } finally {
-      setBusy(null);
+      onBusyChange?.(false);
     }
   }
 
-  const change = () =>
-    void run("upload", async () => {
+  function choose(action: PhotoAction) {
+    onClose();
+    if (action === "remove") {
+      void run(async () => {
+        await deletePortrait();
+        setCachedPortrait(userId, null);
+        toast.show(t.removed);
+      });
+      return;
+    }
+    void run(async () => {
+      if (pickerDelayMs > 0) await new Promise((resolve) => setTimeout(resolve, pickerDelayMs));
       const picked = await pick();
       if (!picked) return;
       await uploadPortrait(picked.uri, picked.mimeType);
       setCachedPortrait(userId, await fetchPortraitDataUri(userId));
       toast.show(t.saved);
     });
+  }
 
-  const remove = () =>
-    void run("remove", async () => {
-      await deletePortrait();
-      setCachedPortrait(userId, null);
-      toast.show(t.removed);
-    });
+  const options: { value: PhotoAction; label: string }[] = [{ value: "change", label: current ? t.change : t.add }];
+  if (current) options.push({ value: "remove", label: t.remove });
 
   return (
-    <View style={styles.stack}>
+    <>
       {error ? <Banner tone="error" locale={locale} message={error} onDismiss={() => setError(null)} /> : null}
-      <View style={styles.row}>
-        <Button
-          variant="secondary"
-          size="sm"
-          fullWidth={false}
-          label={current ? t.change : t.add}
-          loading={busy === "upload"}
-          disabled={busy !== null}
-          onPress={change}
-          testID="portrait-change"
-        />
-        {current ? (
-          <Button
-            variant="destructiveSecondary"
-            size="sm"
-            fullWidth={false}
-            label={t.remove}
-            loading={busy === "remove"}
-            disabled={busy !== null}
-            onPress={remove}
-            testID="portrait-remove"
-          />
-        ) : null}
-      </View>
-    </View>
+      <PickerDialog
+        visible={open}
+        title={t.menuTitle}
+        options={options}
+        onSelect={choose}
+        onClose={onClose}
+        closeLabel={t.cancel}
+        testID="portrait-menu"
+      />
+    </>
   );
 }
-
-const styles = StyleSheet.create({
-  stack: { gap: space[2] },
-  row: { flexDirection: "row", flexWrap: "wrap", gap: space[2] },
-});

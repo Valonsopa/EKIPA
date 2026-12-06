@@ -7,10 +7,13 @@ import type { Locale } from "@ekipa/i18n";
 import type { Activity, Profile } from "../api";
 import type { CityId } from "../lib/cities";
 
-export type TabRoute = "home" | "matches" | "teams" | "search" | "profile";
+export type TabRoute = "home" | "matches" | "teams" | "chats" | "profile";
 
 export type Route =
   | { name: TabRoute }
+  | { name: "search"; autoFocus?: boolean }
+  | { name: "storyViewer"; userId: string }
+  | { name: "storyCreate" }
   | { name: "matchDetail"; matchId: string }
   | { name: "matchCreate"; venue?: { id: string; name: string; city: string } }
   | { name: "venues" }

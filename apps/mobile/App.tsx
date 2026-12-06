@@ -17,6 +17,8 @@ import { MatchDetailScreen } from "./src/matches/MatchDetailScreen";
 import { MatchesScreen } from "./src/matches/MatchesScreen";
 import { NotificationsScreen } from "./src/notifications/NotificationsScreen";
 import { ConversationScreen, InboxScreen } from "./src/messages/MessageScreens";
+import { ChatsScreen } from "./src/chats/ChatsScreen";
+import { StoryCreateScreen, StoryViewerScreen } from "./src/stories/StoryScreens";
 import { LeaderboardScreen } from "./src/profile/LeaderboardScreen";
 import { PlayerProfileScreen } from "./src/profile/PlayerProfileScreen";
 import { ProfileCompletionScreen, ProfileDetailsScreen } from "./src/profile/ProfileDetailsScreens";
@@ -27,7 +29,7 @@ import { OfficialTeamScreen } from "./src/teams/OfficialTeamScreen";
 import { AppText, FontsReadyProvider, TabBar, ToastProvider, color, mainTabs, useAppFonts } from "./src/theme";
 
 const CITY_STORAGE_KEY = "ekipa.city";
-const TAB_ROUTES: readonly TabRoute[] = ["home", "matches", "teams", "search", "profile"];
+const TAB_ROUTES: readonly TabRoute[] = ["home", "matches", "teams", "chats", "profile"];
 
 export default function App() {
   return (
@@ -236,7 +238,7 @@ function SignedInApp({
 
   const route = stack[stack.length - 1] ?? { name: "home" };
   const rootTab: TabRoute = TAB_ROUTES.includes(stack[0]?.name as TabRoute) ? (stack[0].name as TabRoute) : "home";
-  // A tab screen opened from a sub-screen (Friends > Find players opens Search) keeps the tab bar, shows that tab
+  // A tab screen opened from a sub-screen keeps the tab bar, shows that tab
   // as active and gets a back arrow (SearchScreen reads the stack), so it is never a dead end.
   const routeIsTab = TAB_ROUTES.includes(route.name as TabRoute);
   const activeTab: TabRoute = routeIsTab ? (route.name as TabRoute) : rootTab;
@@ -276,7 +278,13 @@ function renderRoute(route: Route, openCityPicker: () => void): ReactNode {
     case "teams":
       return <OfficialTeamScreen />;
     case "search":
-      return <SearchScreen />;
+      return <SearchScreen autoFocus={route.autoFocus} />;
+    case "chats":
+      return <ChatsScreen />;
+    case "storyViewer":
+      return <StoryViewerScreen key={route.userId} userId={route.userId} />;
+    case "storyCreate":
+      return <StoryCreateScreen />;
     case "profile":
       return <ProfileScreen />;
     case "venues":

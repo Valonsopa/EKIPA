@@ -199,13 +199,13 @@ export function withoutFilter(filters: SearchFilters, key: FilterKey): SearchFil
 type Suggestion = { key: FilterKey; count: number };
 
 /** Search: filters start at "All", the play-mode filter only appears for "Looking to play", filters alone search. */
-export function SearchScreen() {
+export function SearchScreen({ autoFocus }: { autoFocus?: boolean } = {}) {
   const { locale, activities, push, stack, onSessionExpired } = useApp();
   const copy = getCopy(locale);
   const t = copy.search;
   const toast = useToast();
   const backAction = useBack();
-  // Opened from another screen (Friends > Find players) it has a parent to go back to; as the Search tab it is a root.
+  // Opened from Home or Friends > Find players it has a parent to go back to.
   const back = stack.length > 1 ? backAction : undefined;
   const [filters, setFilters] = useState<SearchFilters>(EMPTY_FILTERS);
   const [items, setItems] = useState<SearchItem[] | null>(null);
@@ -320,6 +320,7 @@ export function SearchScreen() {
       <View style={styles.sections}>
         <View style={styles.stack}>
           <SearchBar
+            autoFocus={autoFocus}
             value={filters.query}
             placeholder={t.queryPlaceholder}
             label={t.queryLabel}

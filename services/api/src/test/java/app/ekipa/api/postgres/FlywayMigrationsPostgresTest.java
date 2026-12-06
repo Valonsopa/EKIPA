@@ -60,8 +60,12 @@ class FlywayMigrationsPostgresTest {
         Integer check = jdbcTemplate.queryForObject("""
                 SELECT COUNT(*) FROM pg_constraint
                 WHERE conname = 'moderation_reports_target_type_check' AND pg_get_constraintdef(oid) LIKE '%MESSAGE%'
+                  AND pg_get_constraintdef(oid) LIKE '%STORY%'
                 """, Integer.class);
         assertThat(check).isEqualTo(1);
+        Integer stories = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM information_schema.tables WHERE table_name IN ('stories', 'story_views')", Integer.class);
+        assertThat(stories).isEqualTo(2);
         Integer column = jdbcTemplate.queryForObject("""
                 SELECT COUNT(*) FROM information_schema.columns
                 WHERE table_name = 'moderation_reports' AND column_name = 'evidence'

@@ -103,7 +103,8 @@ public class PortraitService {
         jdbc.update("DELETE FROM media_assets WHERE owner_user_id = ?", userId);
     }
 
-    private static BufferedImage decode(byte[] data) {
+    /** Reads a PNG or JPEG (checked by its first bytes); anything else is an invalid "image" field. */
+    public static BufferedImage decode(byte[] data) {
         boolean png = data.length > 8 && (data[0] & 0xFF) == 0x89 && data[1] == 'P' && data[2] == 'N' && data[3] == 'G';
         boolean jpeg = data.length > 3 && (data[0] & 0xFF) == 0xFF && (data[1] & 0xFF) == 0xD8 && (data[2] & 0xFF) == 0xFF;
         if (!png && !jpeg) {
@@ -124,7 +125,7 @@ public class PortraitService {
     }
 
     /** Scales the picture down (never up) so its longer side is at most {@code side}, keeping the proportions. */
-    static BufferedImage fit(BufferedImage image, int side) {
+    public static BufferedImage fit(BufferedImage image, int side) {
         int longer = Math.max(image.getWidth(), image.getHeight());
         if (longer <= side) {
             return image;

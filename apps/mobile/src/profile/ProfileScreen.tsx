@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { getCopy } from "@ekipa/i18n";
 import { activityName, useApp, type Route } from "../app/AppContext";
 import { displayCity } from "../lib/cities";
-import { PortraitEditor, usePortrait } from "./portrait";
+import { flagEmoji } from "./LocationFields";
+import { PortraitMenu, usePortrait } from "./portrait";
 import {
   AppText,
   Avatar,
@@ -29,6 +30,8 @@ export function ProfileScreen() {
   const [signingOut, setSigningOut] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const portrait = usePortrait(me?.id);
+  const [photoMenu, setPhotoMenu] = useState(false);
+  const [photoBusy, setPhotoBusy] = useState(false);
 
   async function doSignOut() {
     setSigningOut(true);
@@ -72,10 +75,24 @@ export function ProfileScreen() {
         {error ? <Banner tone="error" locale={locale} message={error} onDismiss={() => setError(null)} /> : null}
 
         <View style={styles.identity}>
-          <Avatar name={me.displayName} imageUri={portrait ?? undefined} size={space[16]} />
+          <Pressable
+            onPress={() => setPhotoMenu(true)}
+            disabled={photoBusy}
+            accessibilityRole="button"
+            accessibilityLabel={t.photo.menuTitle}
+            accessibilityState={{ busy: photoBusy }}
+            testID="profile-avatar"
+            style={photoBusy ? styles.avatarBusy : undefined}
+          >
+            <Avatar name={me.displayName} imageUri={portrait ?? undefined} size={space[16]} />
+          </Pressable>
           <View style={styles.identityText}>
             <AppText variant="headline">{me.displayName}</AppText>
-            <AppText color="textSecondary">{[`@${me.username}`, me.city ? displayCity(locale, me.city) : null].filter(Boolean).join(" · ")}</AppText>
+            <AppText color="textSecondary" testID="profile-place">
+              {[`@${me.username}`, [me.showFlag ? flagEmoji(me.countryCode) : "", me.city ? displayCity(locale, me.city) : ""].filter(Boolean).join(" ")]
+                .filter(Boolean)
+                .join(" · ")}
+            </AppText>
             <View style={styles.badges}>
               {me.emailVerified ? (
                 <StatusBadge status="verified" locale={locale} label={copy.emailVerified} />
@@ -86,7 +103,15 @@ export function ProfileScreen() {
           </View>
         </View>
 
-        <PortraitEditor locale={locale} userId={me.id} onSessionExpired={onSessionExpired} />
+        {photoBusy ? <AppText variant="caption" color="textSecondary">{t.photo.saving}</AppText> : null}
+        <PortraitMenu
+          locale={locale}
+          userId={me.id}
+          open={photoMenu}
+          onClose={() => setPhotoMenu(false)}
+          onSessionExpired={onSessionExpired}
+          onBusyChange={setPhotoBusy}
+        />
 
         {me.activitySlugs.length > 0 ? (
           <View style={styles.tags}>
@@ -177,6 +202,7 @@ export function ProfileScreen() {
 const styles = StyleSheet.create({
   sections: { gap: space[6], paddingTop: space[2] },
   identity: { flexDirection: "row", alignItems: "center", gap: space[4] },
+  avatarBusy: { opacity: 0.5 },
   identityText: { flex: 1, gap: space[1] },
   badges: { flexDirection: "row" },
   tags: { flexDirection: "row", flexWrap: "wrap", gap: space[3] },

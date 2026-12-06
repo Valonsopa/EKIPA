@@ -126,7 +126,7 @@ describe("language switching", () => {
         navigation.update(tabBar(locale));
       });
       const ui = getCopy(locale).ui;
-      expect(renderedText(navigation)).toEqual(expect.arrayContaining([ui.tabHome, ui.tabMatches, ui.tabTeams, ui.tabSearch, ui.tabProfile]));
+      expect(renderedText(navigation)).toEqual(expect.arrayContaining([ui.tabHome, ui.tabMatches, ui.tabTeams, ui.tabChats, ui.tabProfile]));
     }
   });
 
