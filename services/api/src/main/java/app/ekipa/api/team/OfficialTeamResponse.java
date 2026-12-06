@@ -14,5 +14,7 @@ public record OfficialTeamResponse(
         OfficialTeamStatus status,
         int memberCount,
         OfficialTeamViewerStatus viewerStatus,
+        String cityId,
+        boolean recruiting,
         Instant createdAt) {
 }

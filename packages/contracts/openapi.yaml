@@ -5307,6 +5307,13 @@ components:
         description:
           type: string
           maxLength: 500
+        cityId:
+          type: string
+          maxLength: 40
+          description: Catalog city id (see /v1/countries/{code}/cities). Unknown ids answer 400.
+        recruiting:
+          type: boolean
+          description: Whether the team shows as looking for players. Defaults to false.
     OfficialTeam:
       type: object
       required: [id, ownerId, ownerUsername, activitySlug, activityName, name, status, memberCount, viewerStatus, createdAt]
@@ -5327,6 +5334,10 @@ components:
           type: string
         description:
           type: [string, "null"]
+        cityId:
+          type: [string, "null"]
+        recruiting:
+          type: boolean
         status:
           type: string
           enum: [PENDING, ACTIVE, ARCHIVED]

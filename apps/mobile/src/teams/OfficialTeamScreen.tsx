@@ -19,9 +19,11 @@ import {
   type OfficialTeamInvitation,
   type OfficialTeamMember,
   type TeamCreatorEligibility,
+  openConversation,
 } from "../api";
 import { activityName, useApp } from "../app/AppContext";
 import { useHardwareBack } from "../app/navigation";
+import { LocationFields, type LocationValue } from "../profile/LocationFields";
 import { PlayerPicker } from "../components/PlayerPicker";
 import { describeError } from "../i18n/errorMessages";
 import { ReportButton } from "../moderation/ReportButton";
@@ -337,6 +339,9 @@ function CreateTeam({ eligibility, onCreated }: { eligibility: Eligibility; onCr
   const [errors, setErrors] = useState<{ sport?: string; name?: string; description?: string }>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [step, setStep] = useState(0);
+  const [place, setPlace] = useState<LocationValue>({ countryCode: null, cityId: null, cityText: "", showFlag: false });
+  const [recruiting, setRecruiting] = useState(false);
 
   // A shown error clears as soon as its field is corrected (not at the next submit).
   useEffect(() => {
@@ -357,6 +362,19 @@ function CreateTeam({ eligibility, onCreated }: { eligibility: Eligibility; onCr
 
   const chosen = sport ?? sports[0] ?? null;
 
+  const w = t.wizard;
+
+  function goNext() {
+    const next: typeof errors = {};
+    if (step === 0 && !chosen) next.sport = copy.matchUi.sportRequired;
+    if (step === 1) {
+      if (name.trim().length < TEAM_NAME_MIN) next.name = t.nameShort;
+      if (description.trim().length > TEAM_DESCRIPTION_MAX) next.description = copy.errors.fieldTooLong;
+    }
+    setErrors(next);
+    if (Object.keys(next).length === 0) setStep((current) => Math.min(3, current + 1));
+  }
+
   async function submit() {
     const next: typeof errors = {};
     if (!chosen) next.sport = copy.matchUi.sportRequired;
@@ -367,9 +385,17 @@ function CreateTeam({ eligibility, onCreated }: { eligibility: Eligibility; onCr
     if (Object.keys(next).length > 0 || !chosen) return;
     setBusy(true);
     try {
-      const team = await createOfficialTeam({ activitySlug: chosen, name: name.trim(), description: description.trim() });
+      const team = await createOfficialTeam({
+        activitySlug: chosen,
+        name: name.trim(),
+        description: description.trim(),
+        ...(place.cityId ? { cityId: place.cityId } : {}),
+        recruiting,
+      });
       setName("");
       setDescription("");
+      setStep(0);
+      setRecruiting(false);
       onCreated(team);
     } catch (reason) {
       if (reason instanceof SessionExpiredError) {
@@ -394,6 +420,11 @@ function CreateTeam({ eligibility, onCreated }: { eligibility: Eligibility; onCr
         <EligibilityExplanation eligibility={{ eligible: false, reasons: ["NO_ACTIVITY_ON_PROFILE"], activitySlugs: [] }} />
       ) : (
         <>
+          <AppText variant="caption" color="textSecondary" testID="team-wizard-step">
+            {w.step.replace("{n}", String(step + 1))} · {w.steps[step]}
+          </AppText>
+          {step === 0 ? (
+            <>
           <View style={styles.field}>
             <AppText variant="label">{t.sportLabel}</AppText>
             <ChipRow
@@ -407,6 +438,10 @@ function CreateTeam({ eligibility, onCreated }: { eligibility: Eligibility; onCr
               {errors.sport ?? t.sportHelper}
             </AppText>
           </View>
+            </>
+          ) : null}
+          {step === 1 ? (
+            <>
           <TextField
             label={t.nameLabel}
             locale={locale}
@@ -431,7 +466,48 @@ function CreateTeam({ eligibility, onCreated }: { eligibility: Eligibility; onCr
             error={errors.description}
             testID="team-description"
           />
-          <Button label={t.create} onPress={submit} loading={busy} loadingLabel={t.creating} testID="team-create-submit" />
+            </>
+          ) : null}
+          {step === 2 ? (
+            <>
+              <View style={styles.field}>
+                <AppText variant="label">{w.cityLabel}</AppText>
+                <LocationFields locale={locale} value={place} onChange={setPlace} />
+              </View>
+              <View style={styles.field}>
+                <AppText variant="label">{w.recruitingLabel}</AppText>
+                <ChipRow
+                  options={[
+                    { value: "yes", label: w.recruitingOn },
+                    { value: "no", label: w.recruitingOff },
+                  ]}
+                  selected={recruiting ? "yes" : "no"}
+                  onToggle={(value) => setRecruiting(value === "yes")}
+                  accessibilityLabel={w.recruitingLabel}
+                  locale={locale}
+                />
+                <AppText variant="caption" color="textSecondary">{w.recruitingHelper}</AppText>
+              </View>
+            </>
+          ) : null}
+          {step === 3 ? (
+            <View style={styles.field} testID="team-wizard-review">
+              <AppText variant="label">{w.reviewTitle}</AppText>
+              <AppText>{name.trim()}</AppText>
+              <AppText color="textSecondary">{chosen ? activityName(activities, chosen) : ""}</AppText>
+              {description.trim() ? <AppText color="textSecondary">{description.trim()}</AppText> : null}
+              <AppText color="textSecondary">{place.cityText || w.noCity}</AppText>
+              <AppText color="textSecondary">{recruiting ? w.recruitingOn : w.recruitingOff}</AppText>
+            </View>
+          ) : null}
+          {step < 3 ? (
+            <Button label={w.next} onPress={goNext} testID="team-wizard-next" />
+          ) : (
+            <Button label={t.create} onPress={submit} loading={busy} loadingLabel={t.creating} testID="team-create-submit" />
+          )}
+          {step > 0 ? (
+            <Button variant="secondary" label={w.back} onPress={() => setStep(step - 1)} testID="team-wizard-back" />
+          ) : null}
         </>
       )}
     </View>
@@ -449,7 +525,7 @@ function TeamDetail({
   onClose: () => void;
   onChanged: () => Promise<void>;
 }) {
-  const { locale, activities, me, onSessionExpired } = useApp();
+  const { locale, activities, me, push, onSessionExpired } = useApp();
   const copy = getCopy(locale);
   const t = copy.teamsUi;
   const toast = useToast();
@@ -536,6 +612,20 @@ function TeamDetail({
           />
         </RowGroup>
         {team.description ? <AppText>{team.description}</AppText> : null}
+        {team.recruiting ? <AppText variant="caption" color="textSecondary" testID="team-recruiting">{t.wizard.recruitingBadge}</AppText> : null}
+        {team.viewerStatus !== "NONE" ? (
+          <Button
+            variant="secondary"
+            fullWidth={false}
+            label={t.wizard.teamChat}
+            onPress={() =>
+              void openConversation({ kind: "TEAM", teamId: team.id })
+                .then((conversation) => push({ name: "conversation", conversationId: conversation.id, title: conversation.title }))
+                .catch(() => undefined)
+            }
+            testID="team-chat"
+          />
+        ) : null}
         {actionError ? <Banner tone="error" locale={locale} message={actionError} onDismiss={() => setActionError(null)} /> : null}
 
         <View style={styles.stack}>

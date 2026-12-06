@@ -23,7 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class OfficialTeamService {
     private static final String COLUMNS = """
             t.id, t.owner_user_id, p.username AS owner_username, t.activity_slug,
-            a.name AS activity_name, t.name, t.description, t.status,
+            a.name AS activity_name, t.name, t.description, t.status, t.city_id, t.recruiting,
             (SELECT COUNT(*) FROM official_team_memberships m WHERE m.team_id = t.id) AS member_count,
             CASE WHEN t.owner_user_id = ? THEN 'OWNER'
                  WHEN EXISTS (SELECT 1 FROM official_team_memberships vm
@@ -74,18 +74,26 @@ public class OfficialTeamService {
             throw new ApiException(HttpStatus.CONFLICT, ErrorCode.TEAM_MEMBERSHIP_EXISTS);
         }
 
+        String cityId = request.cityId() == null || request.cityId().isBlank() ? null : request.cityId().trim();
+        if (cityId != null) {
+            Integer known = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM cities WHERE id = ?", Integer.class, cityId);
+            if (known == null || known == 0) {
+                throw ApiException.invalidField("cityId", FieldErrorCode.INVALID_FORMAT);
+            }
+        }
         UUID teamId = UUID.randomUUID();
         Timestamp now = Timestamp.from(clock.instant());
         try {
             jdbcTemplate.update("""
                     INSERT INTO official_teams
                         (id, owner_user_id, activity_slug, name, name_normalized, description,
-                         status, created_at, updated_at)
-                    VALUES (?, ?, ?, ?, ?, ?, 'PENDING', ?, ?)
+                         city_id, recruiting, status, created_at, updated_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'PENDING', ?, ?)
                     """,
                     teamId, ownerId, activity, name, name.toLowerCase(Locale.ROOT),
                     request.description() == null || request.description().isBlank()
                             ? null : request.description().trim(),
+                    cityId, Boolean.TRUE.equals(request.recruiting()),
                     now, now);
             jdbcTemplate.update("""
                     INSERT INTO official_team_memberships
@@ -360,6 +368,8 @@ public class OfficialTeamService {
                 OfficialTeamStatus.valueOf(resultSet.getString("status")),
                 resultSet.getInt("member_count"),
                 OfficialTeamViewerStatus.valueOf(resultSet.getString("viewer_status")),
+                resultSet.getString("city_id"),
+                resultSet.getBoolean("recruiting"),
                 resultSet.getTimestamp("created_at").toInstant());
     }
 }

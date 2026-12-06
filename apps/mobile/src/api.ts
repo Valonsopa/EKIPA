@@ -222,6 +222,8 @@ export type OfficialTeam = {
   activityName: string;
   name: string;
   description: string | null;
+  cityId?: string | null;
+  recruiting?: boolean;
   status: "PENDING" | "ACTIVE" | "ARCHIVED";
   memberCount: number;
   viewerStatus: "OWNER" | "CAPTAIN" | "MEMBER" | "NONE";
@@ -907,6 +909,8 @@ export async function createOfficialTeam(input: {
   activitySlug: string;
   name: string;
   description: string;
+  cityId?: string;
+  recruiting?: boolean;
 }): Promise<OfficialTeam> {
   return authorizedRequest<OfficialTeam>("/v1/teams", {
     method: "POST",
