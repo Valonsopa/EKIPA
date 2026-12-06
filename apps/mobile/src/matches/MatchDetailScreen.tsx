@@ -40,12 +40,14 @@ import {
   Screen,
   SectionHeader,
   SpotsLeft,
+  SportPhoto,
   SportTag,
   StatusBadge,
   TextField,
   color,
   fill,
   motion,
+  radius,
   space,
   useReducedMotion,
   useToast,
@@ -276,7 +278,8 @@ export function MatchDetailScreen({ matchId, now: fixedNow }: { matchId: string;
       testID="match-detail"
     >
       <View style={styles.sections}>
-        <View style={styles.stack}>
+        <View style={[styles.stack, styles.hero]}>
+          <SportPhoto slug={match.activitySlug} testID="match-detail-photo" />
           <View style={styles.titleRow}>
             <SportTag sport={sport} />
             {match.format ? (
@@ -485,6 +488,7 @@ export function MatchDetailScreen({ matchId, now: fixedNow }: { matchId: string;
 const styles = StyleSheet.create({
   sections: { gap: space[6], paddingTop: space[2] },
   stack: { gap: space[2] },
+  hero: { overflow: "hidden", borderRadius: radius.md, padding: space[3] },
   titleRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space[2] },
   spotsRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space[3] },
   actions: { flexDirection: "row", flexWrap: "wrap", gap: space[2] },

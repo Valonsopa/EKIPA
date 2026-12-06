@@ -25,6 +25,10 @@
 | D11 | Match photographs | Owner-supplied licensed photos, or originals | Registry and fallback built first; assets approved by the owner before release | T10 | _pending_ |
 | D12 | T16 delivery | One pass, or two passes (settings now, messaging and notification controls after T18/T20) | Two passes | T16 | _pending_ |
 
+## Owner direction (2026-12-06)
+
+The owner told the agent in chat: "do the task I gave you, do everything what says here" (the full T09 to T22 plan). The agent reads this as permission to build all tasks, **not** as an approval of each recommended default. Every default above stays marked "proposed"; each task names the defaults it used in its report, and values live in configuration so the owner can change them.
+
 ## Rules while decisions are open
 
 1. A value taken from this table is a configuration default, named in code and docs as "proposed".

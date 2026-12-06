@@ -43,6 +43,7 @@ export {
 } from "./states";
 export { ConfirmDialog, type ConfirmDialogProps } from "./ConfirmDialog";
 export { TabBar, mainTabs, type MainTab, type TabBarProps, type TabItem } from "./TabBar";
+export { SportPhoto } from "./SportPhoto";
 export { SportTag, type SportTagProps } from "./SportTag";
 export { ToastProvider, useToast, type ToastOptions } from "./Toast";
 export { DateField, toIso, type DateFieldProps } from "./DateField";

@@ -8,6 +8,7 @@ import { color, control, iconSize, layout, radius, space, textColor, touch } fro
 import { AppText } from "./AppText";
 import { Icon } from "./Icon";
 import { SpotsLeft } from "./SpotsLeft";
+import { SportPhoto } from "./SportPhoto";
 import { SportTag } from "./SportTag";
 import { StatusBadge } from "./StatusBadge";
 
@@ -297,10 +298,12 @@ export function MatchRow({
           onPress={onPress}
           style={({ pressed }) => [styles.row, styles.matchRow, pressed ? styles.pressed : null]}
         >
+          <SportPhoto slug={sport.slug} testID={testID ? `${testID}-photo` : undefined} />
           {content}
         </Pressable>
       ) : (
         <View accessible accessibilityLabel={a11y} style={[styles.row, styles.matchRow]}>
+          <SportPhoto slug={sport.slug} testID={testID ? `${testID}-photo` : undefined} />
           {content}
         </View>
       )}
@@ -556,7 +559,7 @@ const styles = StyleSheet.create({
   },
   mainEnd: { paddingRight: space[4] },
   below: { backgroundColor: color.transparent, paddingBottom: space[3], paddingRight: space[4], alignItems: "flex-start" },
-  matchRow: { minHeight: layout.rowMinHeight, alignItems: "flex-start" },
+  matchRow: { minHeight: layout.rowMinHeight, alignItems: "flex-start", overflow: "hidden" },
   pressed: { backgroundColor: color.sunken },
   leading: { alignSelf: "flex-start" },
   body: { flex: 1, gap: space[1] },

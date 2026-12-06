@@ -22,6 +22,7 @@ import {
   RowGroup,
   Screen,
   SectionHeader,
+  SportPhoto,
   color,
   elevation,
   gradient,
@@ -307,6 +308,7 @@ function NextMatchTicket({ match, more, onOpen, onMore }: { match: Match; more: 
     <View style={styles.section}>
       <SectionHeader compact title={t.nextMatch} action={more > 0 ? { label: plural(locale, more, { one: t.moreUpcomingOne, other: t.moreUpcomingOther }), onPress: onMore } : undefined} />
       <LinearGradient colors={gradient.glass} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.ticket} testID="home-next-match">
+        <SportPhoto slug={match.activitySlug} testID="home-next-match-photo" />
         <View style={styles.ticketTop}>
           <AppText variant="time">{when}</AppText>
           <View style={styles.ticketActions}>
@@ -331,7 +333,7 @@ const styles = StyleSheet.create({
   // Dense on purpose (spec rule 4): on a 375 x 667 phone the ticket and three games tonight fit without scrolling.
   sections: { gap: space[4] },
   section: { gap: space[2] },
-  ticket: { borderRadius: radius.md, borderWidth: 1, borderColor: gradient.glassEdge, paddingVertical: space[3], paddingHorizontal: space[3], gap: space[2] },
+  ticket: { overflow: "hidden", borderRadius: radius.md, borderWidth: 1, borderColor: gradient.glassEdge, paddingVertical: space[3], paddingHorizontal: space[3], gap: space[2] },
   ticketTop: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", columnGap: space[2] },
   ticketBody: { gap: 2, borderRadius: radius.sm },
   ticketPressed: { opacity: 0.8 },
