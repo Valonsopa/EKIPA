@@ -97,6 +97,10 @@ Verified status of the pre-launch UX, design, accessibility, i18n and security w
 - Placeholder app icon, adaptive icon and splash generated in `apps/mobile/assets/brand/` (pitch-marking mark in brand colours). A designed logo is still a human task.
 - Not verified: iPhone devices, PostgreSQL concurrency tests since these changes (Docker was unavailable), official-team creation, team matches/QR check-in, tournament detail/bracket/results/ratings/disputes and admin staff screens on a screen, screen-reader use, native-speaker review of sq/mk copy.
 
+## Social and competitive upgrade (T09 to T22)
+
+- **T09 (2026-12-06): audit, specification and baseline written; no application code changed.** `docs/specs/social-platform-upgrade/` holds the feature spec, architecture gate (pending), audit, decision log (D1 to D12, none approved), task breakdown with dependency graph, and the test baseline. Baseline at commit `41de55d`: root `npm test` exit 0 (mobile 533, admin 138, API 382 with 44 skipped, Android export, type check). **The 44 skipped API tests are the PostgreSQL ones; Docker was not running**, so migrations and race rules were not re-proven on PostgreSQL in this run. Audit findings include a real bug (the phone allows 500-character bios, the server 280). The older checkpoint line above that says "54 integration tests" and "migrations through version 17" is a historical record; current counts are 30 migrations and 68 server test classes. T10 to T22 are not started. Owner approval of the spec is open.
+
 ## Blockers and production gates
 
 - No email/SMS, Steam, FACEIT, identity-verification, push, maps, or payment credentials are configured. Implement adapters and safe unavailable/mock states before attempting live connections.

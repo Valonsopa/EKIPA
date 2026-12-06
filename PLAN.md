@@ -40,3 +40,7 @@ Why keep it: it works, it is tested, and starting again would throw away months 
    *You get:* an installable app connected to a live server, once your accounts and keys are in.
 
 After each milestone you get a short summary, and work continues unless you object.
+
+## Social and competitive upgrade (T09 to T22)
+
+A second plan, `EKIPA_Social_Competitive_Upgrade_Plan`, extends the finished pilot into a social network for players and teams without changing the look of the app. The audit, spec, architecture gate, decision log, dependency graph and test baseline are in `docs/specs/social-platform-upgrade/`. The tasks are `tasks/T09.md` to `tasks/T22.md`. Order: T09 first; then T10 and T11; then T12 to T14; then T15 to T17; then messaging and notifications T18 to T20; then teams T21 and the release gate T22. Five product decisions and seven more found by the audit are **not approved yet** (`docs/specs/social-platform-upgrade/decisions.md`).

@@ -56,6 +56,9 @@ function footballMatch(id: string): Match {
   };
 }
 
+// Each test waits out several 350 ms search debounces; under the load of the full suite the default 5 s was too tight.
+jest.setTimeout(20000);
+
 async function settle() {
   await act(async () => {
     await new Promise((resolve) => setTimeout(resolve, 400));
