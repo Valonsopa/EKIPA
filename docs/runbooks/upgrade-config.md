@@ -1,0 +1,21 @@
+# Configuration added by the social and competitive upgrade (T10 to T21)
+
+Every value has a safe default. Nothing here is a secret; real provider credentials (storage, background removal, push) are **not wired in** and need a decision from the owner (D10).
+
+| Setting (property / environment variable) | Default | Meaning |
+|---|---|---|
+| `ekipa.ready.default-hours` / `EKIPA_READY_DEFAULT_HOURS` | `2` | Length of a "Ready to Play" session when the phone sends none. Proposed default D1, not approved. |
+| `ekipa.ready.allowed-hours` / `EKIPA_READY_ALLOWED_HOURS` | `1,2,4,8` | Lengths a player may choose. |
+| `ekipa.xp.*` / `EKIPA_XP_*` | see `XpService` | XP values per event (D8, proposed, not approved). |
+| `ekipa.ws.allowed-origins` / `EKIPA_WS_ALLOWED_ORIGINS` | empty | Browser origins allowed to open `/v1/ws`. Native apps send no Origin and are unaffected. |
+| `ekipa.push.provider` / `EKIPA_PUSH_PROVIDER` | `disabled` | `disabled` keeps in-app notifications only. No push provider is implemented; registering device tokens works but nothing is sent. |
+| `ekipa.media.provider` / `EKIPA_MEDIA_PROVIDER` | `disabled` | `disabled` makes `PUT /v1/me/portrait` answer 503 and store nothing. No object store is implemented. |
+| `ekipa.media.background-removal` / `EKIPA_MEDIA_BACKGROUND_REMOVAL` | `disabled` | `disabled` keeps the uploaded picture as it is (`backgroundRemoved: false`). |
+
+## Migrations added
+
+V31 geographic catalog, V32 profile details, V33 ready-to-play sessions, V34 XP events, V35 messaging, V36 notifications, V37 team city and recruiting, V38 media assets, V39 friend-request privacy switch. All are additive; none edits an earlier migration.
+
+## Personal-data tables registered for account deletion
+
+`player_profile_details`, `player_activity_preferences`, `player_xp_events`, `conversation_state`, `notifications`, `notification_preferences`, `device_tokens` (deleted by `user_id`); direct conversations and the person's messages; `media_assets` and the stored file (through `PortraitService.deleteFor`). Team city and recruiting are team data, not personal data.

@@ -203,6 +203,7 @@ export function ConversationScreen({ conversationId, title }: { conversationId: 
               disabled={!m.failed}
               onPress={() => void deliver(m)}
               onLongPress={mine ? undefined : () => setReportTarget(m.senderId)}
+              accessibilityRole={m.failed ? "button" : "text"}
               accessibilityLabel={`${m.senderName}, ${m.body}`}
               style={[styles.bubble, mine ? styles.mine : styles.theirs]}
               testID={`chat-message-${m.clientId}`}

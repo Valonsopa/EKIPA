@@ -106,6 +106,7 @@ Verified status of the pre-launch UX, design, accessibility, i18n and security w
 - No email/SMS, Steam, FACEIT, identity-verification, push, maps, or payment credentials are configured. Implement adapters and safe unavailable/mock states before attempting live connections.
 - Identity biometrics require North Macedonia/GDPR applicability review, legal basis, DPIA where required, vendor DPA, transfer/retention review, and explicit production approval.
 - Production payments require a licensed provider and regional legal/merchant setup; the initial product records offline/pay-at-venue only.
+- **T10 to T21 (2026-12-06):** built on branch `launch-polish`; root `npm test` exit 0 with Docker running (API 412 tests, 0 skipped, PostgreSQL tests executed). Added V31 to V39 (catalog, profile details, Ready to Play, XP, messaging, notifications, team city/recruiting, media assets, friend-request switch). HUMAN gates (two-device, real-device, provider checks) are open. External providers (object storage, background removal, push) are interfaces with "unavailable" implementations. Gaps and open items: `docs/specs/social-platform-upgrade/release-checklist.md`; settings: `docs/runbooks/upgrade-config.md`. All decisions D1 to D12 remain unapproved.
 - App Store / Play Store signing accounts and deployment credentials have not been provided. Everything that does not need them is ready (T08): see the "You need to provide" checklists in `docs/runbooks/deploy.md` and `docs/runbooks/app-store-submission.md`.
 
 ## Daily continuation
