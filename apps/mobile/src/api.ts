@@ -1258,6 +1258,15 @@ export async function fetchFriendsReady(): Promise<FriendReady[]> {
   return authorizedRequest("/v1/availability/ready/friends");
 }
 
+export type XpEntry = { rank: number; userId: string; username: string; displayName: string; xp: number; you: boolean };
+export type XpBoard = { scope: string; window: string; activity: string | null; podium: boolean; entries: XpEntry[]; me: XpEntry | null };
+
+export async function fetchXpLeaderboard(scope: string, window: string, activity?: string): Promise<XpBoard> {
+  const params = new URLSearchParams({ scope, window });
+  if (activity) params.set("activity", activity);
+  return authorizedRequest(`/v1/xp/leaderboard?${params.toString()}`);
+}
+
 export async function updateMyActivities(activitySlugs: string[]): Promise<Profile> {
   return authorizedRequest("/v1/me/activities", {
     method: "PUT",

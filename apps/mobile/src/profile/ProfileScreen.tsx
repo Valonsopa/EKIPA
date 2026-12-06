@@ -108,6 +108,12 @@ export function ProfileScreen() {
             testID="profile-row-completion"
           />
           <ListRow
+            title={copy.nav.leaderboard}
+            subtitle={copy.profileUi.xp.title}
+            onPress={() => push({ name: "leaderboard" })}
+            testID="profile-row-leaderboard"
+          />
+          <ListRow
             title={copy.nav.profileDetails}
             subtitle={copy.profileUi.completion.items.schedule}
             onPress={() => push({ name: "profileDetails" })}

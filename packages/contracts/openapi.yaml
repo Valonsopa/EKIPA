@@ -2462,6 +2462,49 @@ paths:
           description: Authentication required
         "422":
           description: Activity is not selected, expiry is outside the allowed range, or availability window is invalid
+  /v1/xp/leaderboard:
+    get:
+      summary: Participation XP leaderboard. Only public profiles, you and your friends appear; blocked players never do.
+      parameters:
+        - { in: query, name: scope, schema: { type: string, enum: [global, country, city, friends], default: global } }
+        - { in: query, name: window, schema: { type: string, enum: [week, month, all], default: all } }
+        - { in: query, name: activity, schema: { type: string }, description: Sport slug }
+      responses:
+        "200":
+          description: Board (top 50) with your own position when you have XP
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/XpBoard"
+        "400": { description: Unknown scope or window }
+  /v1/me/xp:
+    get:
+      summary: My XP total and recent events (reversed events are listed with reversedAt)
+      responses:
+        "200":
+          description: Total and recent events
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [total, recent]
+                properties:
+                  total: { type: integer }
+                  recent: { type: array, items: { type: object } }
+  /v1/admin/xp/{eventId}/reverse:
+    post:
+      summary: Super admin reverses one XP event (confirmed fraud). The row stays for the audit trail.
+      parameters:
+        - { in: path, name: eventId, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [reason], properties: { reason: { type: string, maxLength: 200 } } }
+      responses:
+        "200": { description: Reversed }
+        "403": { description: Not a super admin }
+        "404": { description: Unknown or already reversed }
   /v1/availability/ready:
     get:
       summary: Is the player "Ready to Play" right now (server-held, expires by itself)
@@ -5615,6 +5658,35 @@ components:
                 type: array
                 maxItems: 5
                 items: { type: string, maxLength: 30 }
+    XpBoard:
+      type: object
+      required: [scope, window, entries, podium]
+      properties:
+        scope: { type: string }
+        window: { type: string }
+        activity: { type: [string, "null"] }
+        podium: { type: boolean, description: "True when at least three players are ranked." }
+        me:
+          type: [object, "null"]
+          properties:
+            rank: { type: integer }
+            userId: { type: string, format: uuid }
+            username: { type: string }
+            displayName: { type: string }
+            xp: { type: integer }
+            you: { type: boolean }
+        entries:
+          type: array
+          items:
+            type: object
+            required: [rank, userId, username, displayName, xp, you]
+            properties:
+              rank: { type: integer }
+              userId: { type: string, format: uuid }
+              username: { type: string }
+              displayName: { type: string }
+              xp: { type: integer }
+              you: { type: boolean }
     ReadyToPlay:
       type: object
       required: [active, allowedDurationMinutes, defaultDurationMinutes]

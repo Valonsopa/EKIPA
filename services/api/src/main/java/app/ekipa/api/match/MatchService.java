@@ -66,13 +66,16 @@ public class MatchService {
     private final Duration waitlistOfferDuration;
     private final Duration minStartLead;
     private final Duration maxStartAhead;
+    private final app.ekipa.api.xp.XpService xpService;
 
     public MatchService(
             JdbcTemplate jdbcTemplate, BlockService blockService,
             Clock clock,
             @Value("${app.match.waitlist-offer-duration:PT10M}") Duration waitlistOfferDuration,
             @Value("${app.match.min-start-lead:PT15M}") Duration minStartLead,
-            @Value("${app.match.max-start-ahead:P30D}") Duration maxStartAhead) {
+            @Value("${app.match.max-start-ahead:P30D}") Duration maxStartAhead,
+            app.ekipa.api.xp.XpService xpService) {
+        this.xpService = xpService;
         this.jdbcTemplate = jdbcTemplate;
         this.blockService = blockService;
         this.clock = clock;
@@ -528,6 +531,10 @@ public class MatchService {
                 """, timestamp(now), ownerId, matchId, participantId);
         if (updated == 0 && !isCheckedIn(matchId, participantId)) {
             throw notFound();
+        }
+        if (updated == 1) {
+            String activity = jdbcTemplate.queryForObject("SELECT activity_slug FROM matches WHERE id = ?", String.class, matchId);
+            xpService.awardCheckIn(matchId, participantId, ownerId, activity, now);
         }
     }
 
