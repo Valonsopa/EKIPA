@@ -1351,6 +1351,25 @@ export function openMessageSocket(handlers: { onMessage: (message: ChatMessage) 
   };
 }
 
+export type AppNotification = { id: string; kind: "MESSAGE" | "FRIEND_REQUEST" | "FRIEND_ACCEPTED"; category: string; actorName: string | null; deepLink: string; createdAt: string; read: boolean };
+export type NotificationPreferences = { messages: boolean; social: boolean; matches: boolean; quietStartHour: number | null; quietEndHour: number | null };
+
+export async function fetchNotifications(): Promise<{ unread: number; items: AppNotification[] }> {
+  return authorizedRequest("/v1/notifications");
+}
+export async function markNotificationRead(id: string): Promise<void> {
+  await authorizedRequest<void>(`/v1/notifications/${id}/read`, { method: "POST" });
+}
+export async function markAllNotificationsRead(): Promise<void> {
+  await authorizedRequest<void>("/v1/notifications/read-all", { method: "POST" });
+}
+export async function fetchNotificationPreferences(): Promise<NotificationPreferences> {
+  return authorizedRequest("/v1/me/notification-preferences");
+}
+export async function saveNotificationPreferences(input: NotificationPreferences): Promise<NotificationPreferences> {
+  return authorizedRequest("/v1/me/notification-preferences", { method: "PUT", body: JSON.stringify(input) });
+}
+
 export async function updateMyActivities(activitySlugs: string[]): Promise<Profile> {
   return authorizedRequest("/v1/me/activities", {
     method: "PUT",

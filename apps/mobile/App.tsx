@@ -15,6 +15,7 @@ import { CITY_SERVER_NAMES, cityIdOf, type CityId } from "./src/lib/cities";
 import { MatchCreateScreen } from "./src/matches/MatchCreateScreen";
 import { MatchDetailScreen } from "./src/matches/MatchDetailScreen";
 import { MatchesScreen } from "./src/matches/MatchesScreen";
+import { NotificationsScreen } from "./src/notifications/NotificationsScreen";
 import { ConversationScreen, InboxScreen } from "./src/messages/MessageScreens";
 import { LeaderboardScreen } from "./src/profile/LeaderboardScreen";
 import { PlayerProfileScreen } from "./src/profile/PlayerProfileScreen";
@@ -290,6 +291,8 @@ function renderRoute(route: Route, openCityPicker: () => void): ReactNode {
       return <ProfileEditScreen />;
     case "playerProfile":
       return <PlayerProfileScreen playerId={route.playerId} />;
+    case "notifications":
+      return <NotificationsScreen />;
     case "inbox":
       return <InboxScreen />;
     case "conversation":

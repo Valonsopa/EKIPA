@@ -2462,6 +2462,70 @@ paths:
           description: Authentication required
         "422":
           description: Activity is not selected, expiry is outside the allowed range, or availability window is invalid
+  /v1/notifications:
+    get:
+      summary: Notification centre (newest first, up to 100) with the unread count
+      responses:
+        "200":
+          description: Notifications
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [unread, items]
+                properties:
+                  unread: { type: integer }
+                  items: { type: array, items: { $ref: "#/components/schemas/Notification" } }
+  /v1/notifications/{id}/read:
+    post:
+      summary: Mark one of my notifications read (someone else's is ignored)
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "204": { description: Done }
+  /v1/notifications/read-all:
+    post:
+      summary: Mark all my notifications read
+      responses:
+        "204": { description: Done }
+  /v1/me/notification-preferences:
+    get:
+      summary: Push categories and quiet hours
+      responses:
+        "200": { description: Preferences, content: { application/json: { schema: { $ref: "#/components/schemas/NotificationPreferences" } } } }
+    put:
+      summary: Save push categories and quiet hours (hours 0-23 in your country's time zone; both or neither)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NotificationPreferences" }
+      responses:
+        "200": { description: Saved, content: { application/json: { schema: { $ref: "#/components/schemas/NotificationPreferences" } } } }
+        "400": { description: Invalid quiet hours }
+  /v1/me/devices:
+    post:
+      summary: Register a push device token. Stored only; nothing is pushed unless a provider is configured (ekipa.push.provider).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, platform]
+              properties:
+                token: { type: string, maxLength: 255 }
+                platform: { type: string, enum: [ios, android] }
+      responses:
+        "204": { description: Registered }
+        "400": { description: Unknown platform }
+  /v1/me/devices/{token}:
+    delete:
+      summary: Unregister a device token (for example on sign-out)
+      parameters:
+        - { in: path, name: token, required: true, schema: { type: string } }
+      responses:
+        "204": { description: Done }
   /v1/conversations:
     get:
       summary: My conversations (direct, match, team) with unread counts, newest first
@@ -5735,6 +5799,26 @@ components:
                 type: array
                 maxItems: 5
                 items: { type: string, maxLength: 30 }
+    Notification:
+      type: object
+      required: [id, kind, category, deepLink, createdAt, read]
+      properties:
+        id: { type: string, format: uuid }
+        kind: { type: string, enum: [MESSAGE, FRIEND_REQUEST, FRIEND_ACCEPTED] }
+        category: { type: string, enum: [MESSAGES, SOCIAL, MATCHES] }
+        actorName: { type: [string, "null"] }
+        deepLink: { type: string, description: "conversation:<id> or player:<id>" }
+        createdAt: { type: string, format: date-time }
+        read: { type: boolean }
+    NotificationPreferences:
+      type: object
+      required: [messages, social, matches]
+      properties:
+        messages: { type: boolean }
+        social: { type: boolean }
+        matches: { type: boolean }
+        quietStartHour: { type: [integer, "null"], minimum: 0, maximum: 23 }
+        quietEndHour: { type: [integer, "null"], minimum: 0, maximum: 23 }
     Conversation:
       type: object
       required: [id, kind, title, muted, unread]

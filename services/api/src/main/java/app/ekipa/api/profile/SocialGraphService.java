@@ -15,11 +15,13 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class SocialGraphService {
+    private final app.ekipa.api.notification.NotificationService notifications;
     private final JdbcTemplate jdbcTemplate;
     private final BlockService blockService;
     private final Clock clock;
 
-    public SocialGraphService(JdbcTemplate jdbcTemplate, BlockService blockService, Clock clock) {
+    public SocialGraphService(JdbcTemplate jdbcTemplate, BlockService blockService, Clock clock, app.ekipa.api.notification.NotificationService notifications) {
+        this.notifications = notifications;
         this.jdbcTemplate = jdbcTemplate;
         this.blockService = blockService;
         this.clock = clock;
@@ -67,6 +69,7 @@ public class SocialGraphService {
                     WHERE id = ?
                     """,
                     requesterId, recipientId, Timestamp.from(now), Timestamp.from(now), existing.id());
+            notifications.notify(recipientId, "FRIEND_REQUEST", "SOCIAL", displayName(requesterId), "player:" + requesterId, "FR:" + requesterId);
             return response(recipient, "PENDING", false, now);
         }
 
@@ -83,6 +86,7 @@ public class SocialGraphService {
                 recipientId,
                 Timestamp.from(now),
                 Timestamp.from(now));
+        notifications.notify(recipientId, "FRIEND_REQUEST", "SOCIAL", displayName(requesterId), "player:" + requesterId, "FR:" + requesterId);
         return response(recipient, "PENDING", false, now);
     }
 
@@ -137,6 +141,11 @@ public class SocialGraphService {
                 INSERT INTO friendships (low_user_id, high_user_id, created_at)
                 VALUES (?, ?, ?)
                 """, pair.low(), pair.high(), Timestamp.from(clock.instant()));
+        notifications.notify(requesterId, "FRIEND_ACCEPTED", "SOCIAL", displayName(userId), "player:" + userId, "FA:" + userId);
+    }
+
+    private String displayName(UUID userId) {
+        return jdbcTemplate.queryForObject("SELECT display_name FROM player_profiles WHERE user_id = ?", String.class, userId);
     }
 
     @Transactional

@@ -108,6 +108,12 @@ export function ProfileScreen() {
             testID="profile-row-completion"
           />
           <ListRow
+            title={copy.nav.notifications}
+            subtitle={copy.profileUi.notify.title}
+            onPress={() => push({ name: "notifications" })}
+            testID="profile-row-notifications"
+          />
+          <ListRow
             title={copy.nav.messages}
             subtitle={copy.profileUi.chat.inboxTitle}
             onPress={() => push({ name: "inbox" })}
