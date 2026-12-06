@@ -17,7 +17,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 /** Every Flyway migration applies cleanly on real PostgreSQL, not only on H2. */
 @PostgresTest
 class FlywayMigrationsPostgresTest {
-    private static final Pattern VERSIONED = Pattern.compile("V(\\d+)__.+\\.sql");
+    /** SQL migrations, and Java ones (db.migration.V40__..., used where H2 and PostgreSQL need different SQL). */
+    private static final Pattern VERSIONED = Pattern.compile("V(\\d+)__.+\\.(sql|class)");
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
@@ -30,9 +31,10 @@ class FlywayMigrationsPostgresTest {
 
     @Test
     void appliesEveryVersionedMigrationSuccessfully() throws IOException {
-        Resource[] files = new PathMatchingResourcePatternResolver()
-                .getResources("classpath:db/migration/V*__*.sql");
-        List<Integer> expected = Arrays.stream(files)
+        PathMatchingResourcePatternResolver resolver = new PathMatchingResourcePatternResolver();
+        List<Resource> files = new java.util.ArrayList<>(Arrays.asList(resolver.getResources("classpath:db/migration/V*__*.sql")));
+        files.addAll(Arrays.asList(resolver.getResources("classpath:db/migration/V*__*.class")));
+        List<Integer> expected = files.stream()
                 .map(Resource::getFilename)
                 .filter(Objects::nonNull)
                 .map(VERSIONED::matcher)
@@ -51,6 +53,20 @@ class FlywayMigrationsPostgresTest {
         Integer failed = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM flyway_schema_history WHERE NOT success", Integer.class);
         assertThat(failed).isZero();
+    }
+
+    @Test
+    void messageReportsAreAllowedAndKeepEvidence() {
+        Integer check = jdbcTemplate.queryForObject("""
+                SELECT COUNT(*) FROM pg_constraint
+                WHERE conname = 'moderation_reports_target_type_check' AND pg_get_constraintdef(oid) LIKE '%MESSAGE%'
+                """, Integer.class);
+        assertThat(check).isEqualTo(1);
+        Integer column = jdbcTemplate.queryForObject("""
+                SELECT COUNT(*) FROM information_schema.columns
+                WHERE table_name = 'moderation_reports' AND column_name = 'evidence'
+                """, Integer.class);
+        assertThat(column).isEqualTo(1);
     }
 
     @Test

@@ -15,7 +15,7 @@ public final class ModerationModels {
     }
 
     /** What a report is about. The person responsible is the user, the post author, the organiser or the owner. */
-    public enum ReportTargetType { USER, POST, MATCH, TEAM }
+    public enum ReportTargetType { USER, POST, MATCH, TEAM, MESSAGE }
 
     public enum ReportReason { SPAM, HARASSMENT, HATE, CHEATING, INAPPROPRIATE, IMPERSONATION, OTHER }
 
@@ -95,7 +95,9 @@ public final class ModerationModels {
             int openReportsAgainstTarget,
             Instant createdAt,
             Instant resolvedAt,
-            List<ActionResponse> history) {
+            List<ActionResponse> history,
+            /** For a MESSAGE report: the reported text as it was when reported. */
+            String evidence) {
     }
 
     public record AppealResponse(

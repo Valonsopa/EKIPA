@@ -575,7 +575,8 @@ paths:
       summary: Upload or replace the signed-in player's portrait
       description: |
         Body is the raw PNG or JPEG file (up to 5 MB, 128 to 4096 px per side). The server decodes it and stores a
-        re-encoded PNG, which removes EXIF data. `removeBackground=true` is honoured only when a background-removal
+        re-encoded PNG, at most 512 px on its longer side (larger pictures are scaled down; `width` and `height` are the
+        stored size), which removes EXIF data. `removeBackground=true` is honoured only when a background-removal
         provider is configured (`backgroundRemoved` says what happened). Without a configured object store the route
         answers 503 `SERVICE_UNAVAILABLE` and stores nothing; the app then keeps showing initials.
       parameters:
@@ -620,6 +621,27 @@ paths:
       responses:
         "204":
           description: Removed (also when there was none)
+  /v1/players/{playerId}/portrait:
+    get:
+      tags: [Profile]
+      summary: Another player's portrait (PNG)
+      description: >-
+        Follows the rules of GET /v1/players/{playerId}: a hidden, blocked, unverified or deleted player answers 404,
+        exactly like a player without a portrait. Your own id always works.
+      parameters:
+        - in: path
+          name: playerId
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        "200":
+          description: The portrait
+          content:
+            image/png: {schema: {type: string, format: binary}}
+        "401":
+          description: "`UNAUTHENTICATED`: no or expired token"
+        "404":
+          description: No portrait, or this player is not visible to you
   /v1/me/social-settings:
     get:
       tags: [Profile]
@@ -6809,7 +6831,10 @@ components:
           format: date-time
     ReportTargetType:
       type: string
-      enum: [USER, POST, MATCH, TEAM]
+      description: >-
+        MESSAGE reports one chat message. Only someone who could read it (a member of its conversation, or the other
+        person of a direct conversation) can report it; otherwise 404. The moderator sees a copy of the text (evidence).
+      enum: [USER, POST, MATCH, TEAM, MESSAGE]
     ReportReason:
       type: string
       enum: [SPAM, HARASSMENT, HATE, CHEATING, INAPPROPRIATE, IMPERSONATION, OTHER]
@@ -6953,6 +6978,9 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ModerationAction"
+        evidence:
+          type: [string, "null"]
+          description: For a MESSAGE report, the reported text as it was when reported (removed when its author's account is deleted).
     AppealCreate:
       type: object
       required: [message]

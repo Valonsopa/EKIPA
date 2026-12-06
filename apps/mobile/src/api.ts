@@ -521,10 +521,8 @@ async function refreshSession(refreshToken: string): Promise<SessionTokens> {
   return tokens;
 }
 
-async function authorizedRequest<T>(
-  path: string,
-  init?: RequestInit,
-): Promise<T> {
+/** Sends with the access token (refreshing once on 401) and returns the successful response, whatever its body. */
+async function authorizedResponse(path: string, init?: RequestInit): Promise<Response> {
   const session = await readSession();
   if (!session) throw new SessionExpiredError();
 
@@ -548,6 +546,11 @@ async function authorizedRequest<T>(
     }
   }
   if (!response.ok) throw await errorFrom(response);
+  return response;
+}
+
+async function authorizedRequest<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await authorizedResponse(path, init);
   if (response.status === 204) return undefined as T;
   return readJson<T>(response);
 }
@@ -1640,7 +1643,7 @@ export async function getFaceitStats(): Promise<FaceitStatsState> {
 
 // ---- Reports, moderation decisions and appeals (AC-19) ----
 
-export type ReportTargetType = "USER" | "POST" | "MATCH" | "TEAM";
+export type ReportTargetType = "USER" | "POST" | "MATCH" | "TEAM" | "MESSAGE";
 export type ReportReason = "SPAM" | "HARASSMENT" | "HATE" | "CHEATING" | "INAPPROPRIATE" | "IMPERSONATION" | "OTHER";
 export type ReportStatus = "OPEN" | "UNDER_REVIEW" | "ACTIONED" | "DISMISSED";
 export type AppealStatus = "OPEN" | "UPHELD" | "OVERTURNED";
@@ -1729,4 +1732,49 @@ export async function fetchSocialSettings(): Promise<{ friendRequestsOpen: boole
 }
 export async function saveSocialSettings(input: { friendRequestsOpen: boolean }): Promise<{ friendRequestsOpen: boolean }> {
   return authorizedRequest("/v1/me/social-settings", { method: "PUT", body: JSON.stringify(input) });
+}
+
+export type PortraitInfo = { assetId: string; width: number; height: number; backgroundRemoved: boolean };
+
+/**
+ * Uploads a picked photo (T13). `uri` is a local file from the image picker; the server checks it, strips EXIF and
+ * stores a small PNG. Answers 503 SERVICE_UNAVAILABLE until object storage is configured.
+ */
+export async function uploadPortrait(uri: string, mimeType: "image/png" | "image/jpeg"): Promise<PortraitInfo> {
+  let body: Blob;
+  try {
+    body = await (await fetch(uri)).blob();
+  } catch (error) {
+    throw new NetworkError(error instanceof Error ? error.message : undefined);
+  }
+  return authorizedRequest<PortraitInfo>("/v1/me/portrait", { method: "PUT", headers: { "Content-Type": mimeType }, body });
+}
+
+export async function deletePortrait(): Promise<void> {
+  await authorizedRequest<void>("/v1/me/portrait", { method: "DELETE" });
+}
+
+function blobToDataUri(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => (typeof reader.result === "string" ? resolve(reader.result) : reject(new MalformedResponseError()));
+    reader.onerror = () => reject(new MalformedResponseError());
+    reader.readAsDataURL(blob);
+  });
+}
+
+/**
+ * A player's portrait as a data URI for <Image>, or null when there is none or the viewer may not see it (the
+ * server answers 404 for both). Other failures throw.
+ */
+export async function fetchPortraitDataUri(playerId: string): Promise<string | null> {
+  try {
+    const response = await authorizedResponse(`/v1/players/${encodeURIComponent(playerId)}/portrait`, {
+      headers: { Accept: "image/png" },
+    });
+    return await blobToDataUri(await response.blob());
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return null;
+    throw error;
+  }
 }

@@ -185,6 +185,9 @@ public class AccountDeletionService {
         // (retention for what remains is the open decision D9; nothing is kept for the deleted person).
         jdbcTemplate.update("DELETE FROM conversations WHERE kind = 'DIRECT' AND (direct_low = ? OR direct_high = ?)", userId, userId);
         jdbcTemplate.update("DELETE FROM messages WHERE sender_id = ?", userId);
+        // The copy of a reported message kept for moderators goes too; the report itself stays (moderation record).
+        jdbcTemplate.update("UPDATE moderation_reports SET evidence = NULL WHERE target_type = 'MESSAGE' AND target_user_id = ?",
+                userId);
 
         // Social graph.
         jdbcTemplate.update("DELETE FROM friendships WHERE low_user_id = ? OR high_user_id = ?", userId, userId);

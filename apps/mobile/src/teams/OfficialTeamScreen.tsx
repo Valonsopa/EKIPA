@@ -643,6 +643,8 @@ function TeamDetail({
                   displayName={member.displayName}
                   username={member.username}
                   detail={roleLabel(member.role, t)}
+                  onPress={member.userId === me?.id ? undefined : () => push({ name: "playerProfile", playerId: member.userId })}
+                  testID={`team-member-${member.userId}`}
                   trailing={
                     manager && member.role !== "OWNER" && member.userId !== me?.id ? (
                       <Button variant="destructiveSecondary" size="sm" fullWidth={false} label={t.remove} accessibilityLabel={`${t.remove}, ${member.displayName}`} onPress={() => setConfirm({ kind: "remove", member })} />

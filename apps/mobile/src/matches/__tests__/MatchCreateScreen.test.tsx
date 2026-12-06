@@ -13,7 +13,12 @@ jest.mock("expo-secure-store", () => ({
   deleteItemAsync: jest.fn(async () => undefined),
 }));
 
-jest.mock("../../api", () => ({ ...jest.requireActual("../../api"), createMatch: jest.fn() }));
+jest.mock("../../api", () => ({
+  ...jest.requireActual("../../api"),
+  createMatch: jest.fn(),
+  fetchCountries: jest.fn(async () => [{ code: "MK", name: "North Macedonia", launch: true }]),
+  fetchCities: jest.fn(async () => [{ id: "ohrid", countryCode: "MK", name: "Ohrid", nameEn: "Ohrid" }]),
+}));
 
 const createMatch = api.createMatch as jest.MockedFunction<typeof api.createMatch>;
 const copy = getCopy("en");
@@ -41,6 +46,7 @@ function form(overrides: Partial<MatchForm> = {}): MatchForm {
 describe("validateMatchForm", () => {
   it("accepts a complete form", () => {
     expect(validateMatchForm(form(), "en", NOW)).toEqual({});
+    expect(validateMatchForm(form({ city: null, otherCity: { id: "ohrid", name: "Ohrid", serverName: "Ohrid" } }), "en", NOW)).toEqual({});
   });
 
   it("names every field that breaks a rule", () => {
@@ -93,6 +99,18 @@ describe("MatchCreateScreen", () => {
     });
     expect(createMatch).not.toHaveBeenCalled();
     expect(texts(renderer)).toContain(copy.matchUi.titleShort);
+  });
+
+  it("creates a match in a catalog city beyond the pilot cities", async () => {
+    createMatch.mockResolvedValue({ id: "new-match" } as Match);
+    const { renderer } = await render();
+    const title = renderer.root.findAll((node) => node.props.testID === "match-title-input")[0];
+    await act(async () => title.props.onChangeText("Lakeside football"));
+    await act(async () => byTestId(renderer, "match-city-OTHER").props.onPress());
+    await act(async () => byTestId(renderer, "match-other-city-country-MK").props.onPress());
+    await act(async () => byTestId(renderer, "match-other-city-list-ohrid").props.onPress());
+    await act(async () => byTestId(renderer, "match-create-submit").props.onPress());
+    expect(createMatch.mock.calls[0][0]).toEqual(expect.objectContaining({ city: "Ohrid" }));
   });
 
   it("sends the labelled fields with the capacity derived from the 5v5 football default", async () => {

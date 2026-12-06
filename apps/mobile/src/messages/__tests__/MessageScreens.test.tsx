@@ -66,6 +66,17 @@ describe("messaging screens", () => {
     expect(texts).not.toContain(t.retry);
   });
 
+  it("reports a single received message (not the whole person) and never offers it on your own messages", async () => {
+    m.listMessages.mockResolvedValue([{ ...msg("h1", "rude"), id: "msg-1" }, msg("h2", "mine", TEST_PROFILE.id)]);
+    const r = await render(<ConversationScreen conversationId="c1" title="Klea" />);
+    const theirs = byId(r, "chat-message-h1").find((n) => n.props.onLongPress);
+    expect(byId(r, "chat-message-h2").find((n) => n.props.onLongPress)).toBeUndefined();
+    await act(async () => theirs?.props.onLongPress());
+    const form = r.root.findAll((n) => n.props.targetType === "MESSAGE");
+    expect(form.length).toBeGreaterThan(0);
+    expect(form[0].props.targetId).toBe("msg-1");
+  });
+
   it("has the chat strings in every language", () => {
     for (const l of ["sq", "mk", "en"] as const) {
       const c = getCopy(l).profileUi.chat;

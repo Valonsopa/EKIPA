@@ -202,8 +202,10 @@ export function ConversationScreen({ conversationId, title }: { conversationId: 
               key={`${m.senderId}:${m.clientId}`}
               disabled={!m.failed}
               onPress={() => void deliver(m)}
-              onLongPress={mine ? undefined : () => setReportTarget(m.senderId)}
+              onLongPress={mine || m.pending || m.failed ? undefined : () => setReportTarget(m.id)}
               accessibilityRole={m.failed ? "button" : "text"}
+              accessibilityActions={mine ? undefined : [{ name: "longpress", label: copy.report }]}
+              onAccessibilityAction={mine ? undefined : () => setReportTarget(m.id)}
               accessibilityLabel={`${m.senderName}, ${m.body}`}
               style={[styles.bubble, mine ? styles.mine : styles.theirs]}
               testID={`chat-message-${m.clientId}`}
@@ -217,7 +219,7 @@ export function ConversationScreen({ conversationId, title }: { conversationId: 
           );
         })}
         {reportTarget ? (
-          <ReportButton locale={locale} targetType="USER" targetId={reportTarget} onSessionExpired={onSessionExpired} open onOpenChange={(open) => !open && setReportTarget(null)} />
+          <ReportButton locale={locale} targetType="MESSAGE" targetId={reportTarget} onSessionExpired={onSessionExpired} open onOpenChange={(open) => !open && setReportTarget(null)} />
         ) : null}
       </View>
     </Screen>

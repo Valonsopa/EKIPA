@@ -35,7 +35,7 @@ export type ModerationAction = {
 
 export type QueueReport = {
   id: string;
-  targetType: "USER" | "POST" | "MATCH" | "TEAM";
+  targetType: "USER" | "POST" | "MATCH" | "TEAM" | "MESSAGE";
   targetId: string;
   targetUserId: string;
   targetUsername: string;
@@ -49,6 +49,8 @@ export type QueueReport = {
   createdAt: string;
   resolvedAt: string | null;
   history: ModerationAction[];
+  /** For a MESSAGE report: the reported text. */
+  evidence?: string | null;
 };
 
 export type Appeal = {

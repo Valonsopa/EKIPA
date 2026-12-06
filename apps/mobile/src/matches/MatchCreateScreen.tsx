@@ -8,6 +8,9 @@ import { describeError } from "../i18n/errorMessages";
 import { CITY_IDS, CITY_SERVER_NAMES, cityIdOf, cityName, type CityId } from "../lib/cities";
 import { addDays, atTime, dayKey, formatShortDate, formatTime, zonedParts, type DayKey } from "../lib/time";
 import { capacityForFormat, formatsFor } from "./matchFormat";
+import { CatalogCityPicker } from "../components/CatalogCityPicker";
+
+const OTHER_CITY = "OTHER";
 import {
   AppText,
   Banner,
@@ -44,6 +47,8 @@ export type MatchForm = {
   minute: number;
   durationMinutes: number;
   city: CityId | null;
+  /** A catalog city beyond the pilot cities (T11); used when `city` is null. `serverName` is the English name. */
+  otherCity?: { id: string; name: string; serverName: string } | null;
   place: string;
   description: string;
 };
@@ -69,7 +74,7 @@ export function validateMatchForm(form: MatchForm, locale: Locale, now: Date = n
   const start = matchStart(form).getTime();
   if (start < now.getTime() + MIN_LEAD_MINUTES * 60_000) errors.start = copy.errors.matchStartTooSoon;
   else if (start > now.getTime() + MAX_DAYS_AHEAD * 24 * 60 * 60_000) errors.start = copy.errors.matchStartTooFar;
-  if (!form.city) errors.city = t.cityRequired;
+  if (!form.city && !form.otherCity) errors.city = t.cityRequired;
   if (form.place.trim().length > PLACE_MAX) errors.place = copy.errors.fieldTooLong;
   if (form.description.trim().length > DESCRIPTION_MAX) errors.description = copy.errors.fieldTooLong;
   return errors;
@@ -138,6 +143,7 @@ export function MatchCreateScreen({ venue, now: fixedNow }: { venue?: { id: stri
     description: "",
   });
   const [errors, setErrors] = useState<MatchFormErrors>({});
+  const [otherOpen, setOtherOpen] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [showMoreDays, setShowMoreDays] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -183,7 +189,7 @@ export function MatchCreateScreen({ venue, now: fixedNow }: { venue?: { id: stri
     const found = validateMatchForm(form, locale, fixedNow ?? new Date());
     setErrors(found);
     setFormError(null);
-    if (Object.keys(found).length > 0 || !form.sport || !form.city) return;
+    if (Object.keys(found).length > 0 || !form.sport || (!form.city && !form.otherCity)) return;
     setBusy(true);
     try {
       const startAt = matchStart(form);
@@ -194,7 +200,7 @@ export function MatchCreateScreen({ venue, now: fixedNow }: { venue?: { id: stri
         startAt: startAt.toISOString(),
         endAt: new Date(startAt.getTime() + form.durationMinutes * 60_000).toISOString(),
         maxPlayers: Number(form.capacity),
-        city: CITY_SERVER_NAMES[form.city],
+        city: form.city ? CITY_SERVER_NAMES[form.city] : form.otherCity?.serverName,
         place: form.place.trim() || undefined,
         venueId: venue && form.place.trim() === venue.name ? venue.id : undefined,
         format: form.format ?? undefined,
@@ -363,14 +369,35 @@ export function MatchCreateScreen({ venue, now: fixedNow }: { venue?: { id: stri
         </Field>
 
         <Field label={t.cityLabel} error={errors.city}>
-          <ChipRow
-            options={CITY_IDS.map((id) => ({ value: id, label: cityName(locale, id) }))}
-            selected={form.city}
-            onToggle={(value) => update("city", value)}
+          <ChipRow<CityId | typeof OTHER_CITY>
+            options={[
+              ...CITY_IDS.map((id) => ({ value: id, label: cityName(locale, id) })),
+              { value: OTHER_CITY, label: form.otherCity ? form.otherCity.name : t.otherCity },
+            ]}
+            selected={form.city ?? (form.otherCity || otherOpen ? OTHER_CITY : null)}
+            onToggle={(value) => {
+              if (value === OTHER_CITY) {
+                setOtherOpen(true);
+                setForm((current) => ({ ...current, city: null }));
+              } else {
+                setOtherOpen(false);
+                setForm((current) => ({ ...current, city: value, otherCity: null }));
+              }
+            }}
             accessibilityLabel={t.cityLabel}
             locale={locale}
             testID="match-city"
           />
+          {otherOpen ? (
+            <CatalogCityPicker
+              locale={locale}
+              selected={form.otherCity?.id ?? null}
+              onPick={(picked) =>
+                setForm((current) => ({ ...current, city: null, otherCity: { id: picked.id, name: picked.name, serverName: picked.nameEn } }))
+              }
+              testID="match-other-city"
+            />
+          ) : null}
         </Field>
 
         <TextField

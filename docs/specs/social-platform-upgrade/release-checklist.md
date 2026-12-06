@@ -22,10 +22,16 @@ Honest state at the time of writing. "Done" means a test passed in the same run 
 ## Open: owner decisions (docs/specs/social-platform-upgrade/decisions.md)
 All of D1 to D12 are still marked not approved; the defaults used are named in each task report.
 
+## Closed after the first release pass
+- Team rosters open each member's public profile.
+- "Invite to match" on a friend's profile lists the upcoming matches you organise and sends the invitation (the server still decides: owner only, friends only, not started).
+- A single chat message can be reported (target type `MESSAGE`, only by someone who could read it); the moderator sees a copy of the text.
+- The details editor covers interests, training frequency and level, experience and positions per sport; the public profile shows them under the existing privacy rules.
+- Portraits: pick from the photo library, upload, change and remove on the phone; other players see them through `GET /v1/players/{id}/portrait` under the public profile rules. Stored pictures are scaled to 512 px.
+- Match creation offers "Other city" from the geographic catalog next to the three pilot cities.
+
 ## Known gaps (not hidden)
-- The geographic catalog is used by profile and the team wizard; Home, match creation, search filters and venues still use the pilot city list.
-- Interests and per-sport preferences have API support, but the phone has no editor for every field.
-- Public profile shows from search, friends, leaderboard and match participants; team rosters link is not added. "Invite to match" is not on the profile.
-- Portraits can be uploaded and read by the owner only; other players do not see them yet (no public portrait route, no Avatar wiring).
+- Home, the Matches tab, search filters and venues still filter by the three pilot cities; matches in other catalog cities appear under "All cities" in Search, in "My matches" and through invitations.
+- Portraits show on your own profile and on player profiles, not yet in every list row (rows would fetch one picture each; a batched or URL-based delivery should come with the real object store).
+- Phone push-token registration is not built (needs `expo-notifications` and a push provider).
 - Settings has no help or legal pages (no approved text) and no connected-sessions list; those controls are left out rather than faked.
-- Messages have no message-specific report type.

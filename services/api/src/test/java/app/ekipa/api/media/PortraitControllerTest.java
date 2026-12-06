@@ -81,6 +81,33 @@ class PortraitControllerTest {
     }
 
     @Test
+    void othersSeeThePortraitOnlyWhenTheyMaySeeTheProfileAndLargePicturesAreStoredSmall() throws Exception {
+        TestApi api = new TestApi(mockMvc, objectMapper, jdbcTemplate);
+        TestApi.User owner = api.verifiedUser("pown");
+        TestApi.User viewer = api.verifiedUser("pview");
+        storage.available = true;
+        mockMvc.perform(put("/v1/me/portrait").header("Authorization", owner.bearer())
+                        .contentType(MediaType.IMAGE_PNG).content(png(2000, 1000)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.width").value(PortraitService.STORED_SIDE))
+                .andExpect(jsonPath("$.height").value(PortraitService.STORED_SIDE / 2));
+
+        jdbcTemplate.update("UPDATE player_profiles SET visibility = 'PUBLIC' WHERE user_id = ?", owner.id());
+        byte[] seen = mockMvc.perform(get("/v1/players/{id}/portrait", owner.id()).header("Authorization", viewer.bearer()))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
+        assertThat(ImageIO.read(new java.io.ByteArrayInputStream(seen)).getWidth()).isEqualTo(PortraitService.STORED_SIDE);
+
+        jdbcTemplate.update("UPDATE player_profiles SET visibility = 'PRIVATE' WHERE user_id = ?", owner.id());
+        mockMvc.perform(get("/v1/players/{id}/portrait", owner.id()).header("Authorization", viewer.bearer()))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(get("/v1/players/{id}/portrait", owner.id()).header("Authorization", owner.bearer()))
+                .andExpect(status().isOk()); // your own, whatever the visibility
+        mockMvc.perform(get("/v1/players/{id}/portrait", viewer.id()).header("Authorization", owner.bearer()))
+                .andExpect(status().isNotFound()); // no portrait
+        mockMvc.perform(get("/v1/players/{id}/portrait", owner.id())).andExpect(status().isUnauthorized());
+    }
+
+    @Test
     void rejectsWrongTypeTinyHugeAndUnavailable() throws Exception {
         TestApi api = new TestApi(mockMvc, objectMapper, jdbcTemplate);
         TestApi.User user = api.verifiedUser("por");

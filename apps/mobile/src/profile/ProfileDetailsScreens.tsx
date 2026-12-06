@@ -2,9 +2,9 @@ import { useCallback, useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { getCopy } from "@ekipa/i18n";
 import { fetchMyProfileDetails, fetchProfileCompletion, updateMyProfileDetails, type ProfileCompletion, type ProfileDetails } from "../api";
-import { useApp, type Route } from "../app/AppContext";
+import { activityName, useApp, type Route } from "../app/AppContext";
 import { useBack } from "../app/navigation";
-import { AppText, Banner, Button, ChipRow, ListRow, RowGroup, Screen, useToast } from "../theme/ui";
+import { AppText, Banner, Button, ChipRow, ListRow, RowGroup, Screen, SectionHeader, TextField, useToast } from "../theme/ui";
 import { color, radius, space } from "../theme/tokens";
 
 const STYLES = ["CASUAL", "COMPETITIVE", "BOTH"] as const;
@@ -13,6 +13,43 @@ const DAYS = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"] as const;
 const TIMES = ["MORNING", "AFTERNOON", "EVENING", "LATE"] as const;
 const LANGUAGES = ["sq", "mk", "en"] as const;
 const PRIVACY = ["PUBLIC", "FRIENDS", "PRIVATE"] as const;
+const SKILLS = ["BEGINNER", "INTERMEDIATE", "ADVANCED"] as const;
+const MAX_INTERESTS = 10;
+const MAX_POSITIONS = 5;
+const ITEM_MAX = 30;
+
+/** "a, b ,, c" -> ["a", "b", "c"], trimmed, at most `max` items of at most 30 characters (the server's limits). */
+export function splitList(text: string, max: number): string[] {
+  return text
+    .split(",")
+    .map((item) => item.trim().slice(0, ITEM_MAX))
+    .filter((item) => item.length > 0)
+    .slice(0, max);
+}
+
+/** Empty -> null; a whole number 0..60 -> the number; anything else -> "invalid". */
+export function parseYears(text: string): number | null | "invalid" {
+  const trimmed = text.trim();
+  if (trimmed === "") return null;
+  if (!/^\d{1,2}$/.test(trimmed)) return "invalid";
+  const years = Number(trimmed);
+  return years > 60 ? "invalid" : years;
+}
+
+type SportText = { skillLevel: string | null; years: string; positions: string };
+type Preference = ProfileDetails["activityPreferences"][number];
+
+function sportTextFrom(prefs: Preference[]): Record<string, SportText> {
+  const out: Record<string, SportText> = {};
+  for (const p of prefs) {
+    out[p.activitySlug] = {
+      skillLevel: p.skillLevel ?? null,
+      years: p.experienceYears === null || p.experienceYears === undefined ? "" : String(p.experienceYears),
+      positions: (p.positions ?? []).join(", "),
+    };
+  }
+  return out;
+}
 
 /** Where each incomplete item leads. */
 const ITEM_ROUTE: Record<string, Route> = {
@@ -85,53 +122,79 @@ export function ProfileCompletionScreen() {
 
 /** Languages, play style, frequency, schedule and who sees them. Saves with one button; failures roll back. */
 export function ProfileDetailsScreen() {
-  const { locale, back } = useApp();
+  const { locale, back, me, activities } = useApp();
   const copy = getCopy(locale);
   const t = copy.profileUi.completion;
   const toast = useToast();
   const [saved, setSaved] = useState<ProfileDetails | null>(null);
   const [draft, setDraft] = useState<ProfileDetails | null>(null);
+  const [interestsText, setInterestsText] = useState("");
+  const [sportText, setSportText] = useState<Record<string, SportText>>({});
+  const [yearsErrors, setYearsErrors] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const sports = me?.activitySlugs ?? [];
+
+  const show = useCallback((value: ProfileDetails) => {
+    setSaved(value);
+    setDraft(value);
+    setInterestsText(value.interests.join(", "));
+    setSportText(sportTextFrom(value.activityPreferences));
+  }, []);
 
   useEffect(() => {
     let live = true;
     fetchMyProfileDetails()
       .then((value) => {
-        if (!live) return;
-        setSaved(value);
-        setDraft(value);
+        if (live) show(value);
       })
       .catch(() => live && setError(copy.profileError));
     return () => {
       live = false;
     };
-  }, [copy.profileError]);
+  }, [copy.profileError, show]);
 
   const save = useCallback(async () => {
     if (!draft) return;
+    const badYears = sports.filter((slug) => parseYears(sportText[slug]?.years ?? "") === "invalid");
+    setYearsErrors(badYears);
+    if (badYears.length > 0) return;
+    const activityPreferences: Preference[] = [];
+    for (const slug of sports) {
+      const entry = sportText[slug];
+      if (!entry) continue;
+      const years = parseYears(entry.years);
+      const positions = splitList(entry.positions, MAX_POSITIONS);
+      if (entry.skillLevel === null && years === null && positions.length === 0) continue;
+      activityPreferences.push({ activitySlug: slug, skillLevel: entry.skillLevel, experienceYears: years === "invalid" ? null : years, positions });
+    }
     setBusy(true);
     setError(null);
     try {
       const next = await updateMyProfileDetails({
         languages: draft.languages,
+        interests: splitList(interestsText, MAX_INTERESTS),
         playStyle: draft.playStyle ?? undefined,
         playFrequency: draft.playFrequency ?? undefined,
+        trainingFrequency: draft.trainingFrequency ?? undefined,
         preferredDays: draft.preferredDays,
         preferredTimes: draft.preferredTimes,
         fieldPrivacy: { frequency: draft.fieldPrivacy.frequency, schedule: draft.fieldPrivacy.schedule },
+        activityPreferences,
       });
-      setSaved(next);
-      setDraft(next);
+      show(next);
       toast.show(t.saved);
       back();
     } catch {
-      setDraft(saved); // roll back to what the server holds
+      if (saved) show(saved); // roll back to what the server holds
       setError(copy.profileError);
     } finally {
       setBusy(false);
     }
-  }, [draft, saved, toast, t.saved, back, copy.profileError]);
+  }, [draft, saved, sports, sportText, interestsText, show, toast, t.saved, back, copy.profileError]);
+
+  const setSport = (slug: string, patch: Partial<SportText>) =>
+    setSportText((current) => ({ ...current, [slug]: { ...{ skillLevel: null, years: "", positions: "" }, ...current[slug], ...patch } }));
 
   return (
     <Screen
@@ -171,6 +234,15 @@ export function ProfileDetailsScreen() {
               locale={locale}
               testID="details-frequency"
             />
+            <AppText variant="label">{t.trainingLabel}</AppText>
+            <ChipRow
+              options={FREQUENCIES.map((v) => ({ value: v, label: t.frequencies[v] }))}
+              selected={draft.trainingFrequency}
+              onToggle={(v) => setDraft({ ...draft, trainingFrequency: v })}
+              accessibilityLabel={t.trainingLabel}
+              locale={locale}
+              testID="details-training"
+            />
             <AppText variant="label">{t.daysLabel}</AppText>
             <ChipRow
               options={DAYS.map((v) => ({ value: v, label: t.days[v] }))}
@@ -198,6 +270,56 @@ export function ProfileDetailsScreen() {
               locale={locale}
               testID="details-privacy"
             />
+            <TextField
+              label={t.interestsLabel}
+              locale={locale}
+              optional
+              helper={t.interestsHelper}
+              value={interestsText}
+              onChangeText={setInterestsText}
+              maxLength={400}
+              testID="details-interests"
+            />
+            <SectionHeader title={t.sportPrefsTitle} />
+            {sports.length === 0 ? <AppText color="textSecondary">{t.sportPrefsEmpty}</AppText> : null}
+            {sports.map((slug) => {
+              const entry = sportText[slug] ?? { skillLevel: null, years: "", positions: "" };
+              const name = activityName(activities, slug);
+              return (
+                <View key={slug} style={styles.sport} testID={`details-sport-${slug}`}>
+                  <AppText variant="rowTitle">{name}</AppText>
+                  <ChipRow
+                    options={SKILLS.map((v) => ({ value: v, label: t.skills[v] }))}
+                    selected={entry.skillLevel}
+                    onToggle={(v) => setSport(slug, { skillLevel: entry.skillLevel === v ? null : v })}
+                    accessibilityLabel={`${t.skillLabel}, ${name}`}
+                    locale={locale}
+                    testID={`details-skill-${slug}`}
+                  />
+                  <TextField
+                    label={t.yearsLabel}
+                    locale={locale}
+                    optional
+                    keyboardType="number-pad"
+                    value={entry.years}
+                    onChangeText={(years) => setSport(slug, { years })}
+                    error={yearsErrors.includes(slug) ? t.invalidYears : undefined}
+                    maxLength={2}
+                    testID={`details-years-${slug}`}
+                  />
+                  <TextField
+                    label={t.positionsLabel}
+                    locale={locale}
+                    optional
+                    helper={t.positionsHelper}
+                    value={entry.positions}
+                    onChangeText={(positions) => setSport(slug, { positions })}
+                    maxLength={160}
+                    testID={`details-positions-${slug}`}
+                  />
+                </View>
+              );
+            })}
           </>
         ) : null}
       </View>
@@ -207,6 +329,7 @@ export function ProfileDetailsScreen() {
 
 const styles = StyleSheet.create({
   stack: { gap: space[3] },
+  sport: { gap: space[2] },
   track: { height: 8, borderRadius: radius.full, backgroundColor: color.sunken, overflow: "hidden" },
   fill: { height: 8, backgroundColor: color.text },
 });

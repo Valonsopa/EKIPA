@@ -2,6 +2,7 @@ package app.ekipa.api.moderation;
 
 import app.ekipa.api.error.ApiException;
 import app.ekipa.api.error.ErrorCode;
+import app.ekipa.api.messaging.MessagingService;
 import app.ekipa.api.moderation.ModerationModels.ActionResponse;
 import app.ekipa.api.moderation.ModerationModels.ActionType;
 import app.ekipa.api.moderation.ModerationModels.AppealCreateRequest;
@@ -53,18 +54,21 @@ public class ModerationService {
     private final AdminAuthorizationService authorization;
     private final UserRateLimitService rateLimits;
     private final SanctionService sanctions;
+    private final MessagingService messaging;
 
     public ModerationService(
             JdbcTemplate jdbcTemplate,
             Clock clock,
             AdminAuthorizationService authorization,
             UserRateLimitService rateLimits,
-            SanctionService sanctions) {
+            SanctionService sanctions,
+            MessagingService messaging) {
         this.jdbcTemplate = jdbcTemplate;
         this.clock = clock;
         this.authorization = authorization;
         this.rateLimits = rateLimits;
         this.sanctions = sanctions;
+        this.messaging = messaging;
     }
 
     // ---- Reporting (any signed-in user) ----
@@ -73,7 +77,15 @@ public class ModerationService {
     public ReportResponse report(UUID reporterId, ReportCreateRequest request) {
         // Also locks the reporter's row, so two identical reports cannot slip past the duplicate check together.
         rateLimits.consume(reporterId, "moderation.report", REPORTS_PER_HOUR, Duration.ofHours(1));
-        UUID targetUserId = responsibleUser(request.targetType(), request.targetId());
+        String evidence = null;
+        UUID targetUserId;
+        if (request.targetType() == ReportTargetType.MESSAGE) {
+            ReportedMessage message = reportableMessage(reporterId, request.targetId());
+            targetUserId = message.senderId();
+            evidence = message.body();
+        } else {
+            targetUserId = responsibleUser(request.targetType(), request.targetId());
+        }
         if (targetUserId.equals(reporterId)) {
             throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, ErrorCode.REPORT_SELF_NOT_ALLOWED);
         }
@@ -90,12 +102,39 @@ public class ModerationService {
         String details = request.details() == null || request.details().isBlank() ? null : request.details().trim();
         jdbcTemplate.update("""
                 INSERT INTO moderation_reports
-                    (id, reporter_user_id, target_type, target_id, target_user_id, reason_code, details, status,
-                     created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, 'OPEN', ?, ?)
+                    (id, reporter_user_id, target_type, target_id, target_user_id, reason_code, details, evidence,
+                     status, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'OPEN', ?, ?)
                 """, id, reporterId, request.targetType().name(), request.targetId(), targetUserId,
-                request.reasonCode().name(), details, now, now);
+                request.reasonCode().name(), details, evidence, now, now);
         return findOwnReport(id);
+    }
+
+    private record ReportedMessage(UUID senderId, String body) {
+    }
+
+    /**
+     * A message can be reported only by someone who could read it: a current member of its conversation, or the
+     * other person of a direct conversation (who may have blocked the sender, which closes the conversation).
+     * Anything else answers 404, like an unknown id, so message ids cannot be probed.
+     */
+    private ReportedMessage reportableMessage(UUID reporterId, UUID messageId) {
+        record Row(UUID senderId, String body, UUID conversationId, UUID low, UUID high) {
+        }
+        Row row = jdbcTemplate.query("""
+                SELECT m.sender_id, m.body, m.conversation_id, c.direct_low, c.direct_high
+                FROM messages m JOIN conversations c ON c.id = m.conversation_id
+                WHERE m.id = ?
+                """, (rs, i) -> new Row(rs.getObject("sender_id", UUID.class), rs.getString("body"),
+                        rs.getObject("conversation_id", UUID.class), rs.getObject("direct_low", UUID.class),
+                        rs.getObject("direct_high", UUID.class)), messageId)
+                .stream().findFirst()
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, ErrorCode.NOT_FOUND, "Report target not found"));
+        boolean directPartner = reporterId.equals(row.low()) || reporterId.equals(row.high());
+        if (!directPartner && !messaging.canAccess(reporterId, row.conversationId())) {
+            throw new ApiException(HttpStatus.NOT_FOUND, ErrorCode.NOT_FOUND, "Report target not found");
+        }
+        return new ReportedMessage(row.senderId(), row.body());
     }
 
     /** The person a report is about. Unknown targets (and deleted accounts) answer 404. */
@@ -105,6 +144,7 @@ public class ModerationService {
             case POST -> "SELECT user_id FROM availability_posts WHERE id = ?";
             case MATCH -> "SELECT owner_id FROM matches WHERE id = ?";
             case TEAM -> "SELECT owner_user_id FROM official_teams WHERE id = ?";
+            case MESSAGE -> "SELECT sender_id FROM messages WHERE id = ?";
         };
         return jdbcTemplate.queryForList(sql, UUID.class, targetId).stream().findFirst()
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, ErrorCode.NOT_FOUND, "Report target not found"));
@@ -439,7 +479,8 @@ public class ModerationService {
                 rs.getInt("open_against_target"),
                 instant(rs, "created_at"),
                 instant(rs, "resolved_at"),
-                history);
+                history,
+                rs.getString("evidence"));
     }
 
     private static ActionResponse mapAction(ResultSet rs, int row) throws SQLException {

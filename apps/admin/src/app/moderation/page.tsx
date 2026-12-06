@@ -330,6 +330,9 @@ export default function ModerationPage() {
                 <div className="ek-fact-row"><dt>{text.reportedBy}</dt><dd>@{selected.reporterUsername}</dd></div>
                 <div className="ek-fact-row"><dt>{text.reasonLabel}</dt><dd>{text.reason[selected.reasonCode]}</dd></div>
                 <div className="ek-fact-row"><dt>{text.details}</dt><dd>{selected.details ?? text.noDetails}</dd></div>
+                {selected.targetType === "MESSAGE" ? (
+                  <div className="ek-fact-row"><dt>{text.evidence}</dt><dd>{selected.evidence ?? text.evidenceRemoved}</dd></div>
+                ) : null}
                 <div className="ek-fact-row"><dt>{text.createdAt}</dt><dd className="ek-mono">{formatTime(selected.createdAt, locale)}</dd></div>
                 <div className="ek-fact-row">
                   <dt>{text.openReportsColumn}</dt><dd className="ek-num">{selected.openReportsAgainstTarget}</dd>

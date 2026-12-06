@@ -46,6 +46,41 @@ class MessagingControllerTest {
                 .andExpect(status().is(expected));
     }
 
+    private org.springframework.test.web.servlet.ResultActions report(TestApi.User u, UUID messageId) throws Exception {
+        return mockMvc.perform(post("/v1/reports").header("Authorization", u.bearer()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"targetType\":\"MESSAGE\",\"targetId\":\"" + messageId + "\",\"reasonCode\":\"HARASSMENT\"}"));
+    }
+
+    @Test
+    void aMessageCanBeReportedOnlyBySomeoneWhoCouldReadItAndTheModeratorSeesTheText() throws Exception {
+        TestApi api = new TestApi(mockMvc, objectMapper, jdbc);
+        TestApi.User a = api.verifiedUser("ra");
+        TestApi.User b = api.verifiedUser("rb");
+        TestApi.User outsider = api.verifiedUser("rc");
+        TestApi.User moderator = api.verifiedUser("rm");
+        api.grantRole(moderator, "MODERATOR");
+        api.makeFriends(a, b);
+        UUID conv = openDirect(a, b, 200);
+        send(a, conv, "r1", "you are terrible", 201);
+        UUID messageId = jdbc.queryForObject("SELECT id FROM messages WHERE conversation_id = ?", UUID.class, conv);
+
+        report(outsider, messageId).andExpect(status().isNotFound());
+        report(a, messageId).andExpect(status().is(422)); // own message
+        report(b, UUID.randomUUID()).andExpect(status().isNotFound());
+        // Blocking closes the conversation, but the person who received the message can still report it.
+        mockMvc.perform(post("/v1/blocks").header("Authorization", b.bearer()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"userId\":\"" + a.id() + "\"}"));
+        var created = report(b, messageId).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.targetType").value("MESSAGE")).andReturn();
+        String reportId = objectMapper.readTree(created.getResponse().getContentAsString()).get("id").asText();
+        report(b, messageId).andExpect(status().isConflict());
+
+        mockMvc.perform(get("/v1/moderation/reports/{id}", reportId).header("Authorization", moderator.bearer()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.targetUserId").value(a.id().toString()))
+                .andExpect(jsonPath("$.evidence").value("you are terrible"));
+    }
+
     @Test
     void directChatNeedsFriendshipAndStopsAfterUnfriendOrBlock() throws Exception {
         TestApi api = new TestApi(mockMvc, objectMapper, jdbc);

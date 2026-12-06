@@ -1,7 +1,7 @@
 import { act, create } from "react-test-renderer";
 import { fakeApp, withApp } from "../../app/testing/fakeApp";
 import { ToastProvider } from "../../theme";
-import { PlayerProfileScreen } from "../PlayerProfileScreen";
+import { PlayerProfileScreen, invitableMatches } from "../PlayerProfileScreen";
 import * as api from "../../api";
 
 jest.mock("expo-secure-store", () => ({
@@ -13,6 +13,8 @@ jest.mock("../../api", () => ({
   ...jest.requireActual("../../api"),
   fetchPlayerProfile: jest.fn(),
   sendFriendRequest: jest.fn(async () => ({})),
+  listMatches: jest.fn(),
+  inviteToMatch: jest.fn(async () => ({})),
 }));
 const mocked = api as jest.Mocked<typeof api>;
 
@@ -29,6 +31,12 @@ async function render() {
   });
   return r!;
 }
+const match = (over: Partial<api.Match>): api.Match => ({
+  id: "m1", ownerId: "me", ownerUsername: "me", ownerDisplayName: "Me", activitySlug: "football", title: "Friday 5v5", description: null,
+  startAt: "2999-01-01T18:00:00Z", endAt: "2999-01-01T19:00:00Z", maxPlayers: 10, participantCount: 1, availableSpots: 9,
+  status: "OPEN", viewerStatus: "OWNER", offerExpiresAt: null, resultText: null, resultSubmittedAt: null, createdAt: "2026-01-01T00:00:00Z",
+  ...over,
+});
 const byId = (r: ReturnType<typeof create>, id: string) => r.root.findAll((n) => n.props.testID === id && n.props.onPress);
 
 describe("PlayerProfileScreen", () => {
@@ -51,5 +59,38 @@ describe("PlayerProfileScreen", () => {
     mocked.fetchPlayerProfile.mockRejectedValue(new Error("404"));
     const r = await render();
     expect(r.root.findAll((n) => n.props.testID === "player-profile-missing").length).toBeGreaterThan(0);
+  });
+
+  it("keeps only upcoming matches the viewer organises", () => {
+    const now = Date.parse("2026-12-06T12:00:00Z");
+    const list = [
+      match({ id: "a" }),
+      match({ id: "b", viewerStatus: "PARTICIPANT" }),
+      match({ id: "c", status: "CANCELLED" }),
+      match({ id: "d", startAt: "2026-12-01T10:00:00Z" }),
+    ];
+    expect(invitableMatches(list, now).map((m) => m.id)).toEqual(["a"]);
+  });
+
+  it("invites a friend to a match the viewer organises", async () => {
+    mocked.fetchPlayerProfile.mockResolvedValue({ ...base, relationship: "FRIENDS" });
+    mocked.listMatches.mockResolvedValue([match({}), match({ id: "m2", viewerStatus: "PARTICIPANT" })]);
+    const r = await render();
+    await act(async () => byId(r, "player-invite-match")[0].props.onPress());
+    expect(byId(r, "player-invite-m2")).toHaveLength(0);
+    await act(async () => byId(r, "player-invite-m1")[0].props.onPress());
+    expect(mocked.inviteToMatch).toHaveBeenCalledWith("m1", "p1");
+    await act(async () => r.unmount());
+  });
+
+  it("explains when there is no match to invite to, and hides the action for non-friends", async () => {
+    mocked.fetchPlayerProfile.mockResolvedValue({ ...base, relationship: "FRIENDS" });
+    mocked.listMatches.mockResolvedValue([]);
+    const r = await render();
+    await act(async () => byId(r, "player-invite-match")[0].props.onPress());
+    expect(r.root.findAll((n) => n.props.testID === "player-invite-none").length).toBeGreaterThan(0);
+    mocked.fetchPlayerProfile.mockResolvedValue(base);
+    const other = await render();
+    expect(byId(other, "player-invite-match")).toHaveLength(0);
   });
 });

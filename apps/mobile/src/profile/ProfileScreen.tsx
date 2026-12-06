@@ -3,6 +3,7 @@ import { StyleSheet, View } from "react-native";
 import { getCopy } from "@ekipa/i18n";
 import { activityName, useApp, type Route } from "../app/AppContext";
 import { displayCity } from "../lib/cities";
+import { PortraitEditor, usePortrait } from "./portrait";
 import {
   AppText,
   Avatar,
@@ -21,12 +22,13 @@ import {
 
 /** Profile tab: who I am, my sports, and rows to everything I manage. Sign-out asks first. */
 export function ProfileScreen() {
-  const { locale, me, activities, push, signOut } = useApp();
+  const { locale, me, activities, push, signOut, onSessionExpired } = useApp();
   const copy = getCopy(locale);
   const t = copy.profileUi;
   const [confirmSignOut, setConfirmSignOut] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const portrait = usePortrait(me?.id);
 
   async function doSignOut() {
     setSigningOut(true);
@@ -70,7 +72,7 @@ export function ProfileScreen() {
         {error ? <Banner tone="error" locale={locale} message={error} onDismiss={() => setError(null)} /> : null}
 
         <View style={styles.identity}>
-          <Avatar name={me.displayName} size={space[16]} />
+          <Avatar name={me.displayName} imageUri={portrait ?? undefined} size={space[16]} />
           <View style={styles.identityText}>
             <AppText variant="headline">{me.displayName}</AppText>
             <AppText color="textSecondary">{[`@${me.username}`, me.city ? displayCity(locale, me.city) : null].filter(Boolean).join(" · ")}</AppText>
@@ -83,6 +85,8 @@ export function ProfileScreen() {
             </View>
           </View>
         </View>
+
+        <PortraitEditor locale={locale} userId={me.id} onSessionExpired={onSessionExpired} />
 
         {me.activitySlugs.length > 0 ? (
           <View style={styles.tags}>

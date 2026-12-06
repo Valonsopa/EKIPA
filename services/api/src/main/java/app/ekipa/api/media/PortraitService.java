@@ -20,13 +20,16 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Portrait upload (T13). The file is decoded and written again as PNG, which drops EXIF (location, camera) and any
- * trailing data; type, size and dimensions are checked first. The owner is the only reader today.
+ * trailing data; type, size and dimensions are checked first. It is stored at most 512 px on its longer side
+ * (avatars are small, and this keeps every download small). Others read it through the public profile rules.
  */
 @Service
 public class PortraitService {
     public static final int MAX_BYTES = 5 * 1024 * 1024;
     public static final int MIN_SIDE = 128;
     public static final int MAX_SIDE = 4096;
+    /** Longest side of the stored picture. */
+    public static final int STORED_SIDE = 512;
 
     public record Portrait(UUID assetId, int width, int height, boolean backgroundRemoved) {
     }
@@ -61,6 +64,7 @@ public class PortraitService {
         if (image.getWidth() > MAX_SIDE || image.getHeight() > MAX_SIDE) {
             throw ApiException.invalidField("image", FieldErrorCode.TOO_LONG);
         }
+        image = fit(image, STORED_SIDE);
         byte[] png = encode(image);
         boolean removed = false;
         if (removeBackground && remover.isAvailable()) {
@@ -117,6 +121,27 @@ public class PortraitService {
             }
             throw ApiException.invalidField("image", FieldErrorCode.INVALID_FORMAT);
         }
+    }
+
+    /** Scales the picture down (never up) so its longer side is at most {@code side}, keeping the proportions. */
+    static BufferedImage fit(BufferedImage image, int side) {
+        int longer = Math.max(image.getWidth(), image.getHeight());
+        if (longer <= side) {
+            return image;
+        }
+        double scale = (double) side / longer;
+        int width = Math.max(1, (int) Math.round(image.getWidth() * scale));
+        int height = Math.max(1, (int) Math.round(image.getHeight() * scale));
+        BufferedImage out = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+        java.awt.Graphics2D g = out.createGraphics();
+        try {
+            g.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION, java.awt.RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+            g.setRenderingHint(java.awt.RenderingHints.KEY_RENDERING, java.awt.RenderingHints.VALUE_RENDER_QUALITY);
+            g.drawImage(image, 0, 0, width, height, null);
+        } finally {
+            g.dispose();
+        }
+        return out;
     }
 
     private static byte[] encode(BufferedImage image) {
