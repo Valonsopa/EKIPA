@@ -170,9 +170,14 @@ public class AccountDeletionService {
                 """, token, token.toLowerCase(Locale.ROOT), token, at, userId);
         for (String table : List.of("player_activities", "player_activity_ranks", "steam_link_attempts",
                 "steam_accounts", "user_rate_limits", "user_roles", "player_profile_details",
-                "player_activity_preferences", "player_xp_events")) {
+                "player_activity_preferences", "player_xp_events", "conversation_state")) {
             jdbcTemplate.update("DELETE FROM " + table + " WHERE user_id = ?", userId);
         }
+
+        // Messages are personal content: direct conversations go entirely, and the person's messages leave group chats
+        // (retention for what remains is the open decision D9; nothing is kept for the deleted person).
+        jdbcTemplate.update("DELETE FROM conversations WHERE kind = 'DIRECT' AND (direct_low = ? OR direct_high = ?)", userId, userId);
+        jdbcTemplate.update("DELETE FROM messages WHERE sender_id = ?", userId);
 
         // Social graph.
         jdbcTemplate.update("DELETE FROM friendships WHERE low_user_id = ? OR high_user_id = ?", userId, userId);

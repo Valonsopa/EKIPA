@@ -69,6 +69,8 @@ public class SecurityConfiguration {
                         .requestMatchers(EndpointRequest.to(HealthEndpoint.class, InfoEndpoint.class)).permitAll()
                         .requestMatchers(EndpointRequest.toAnyEndpoint()).access(metricsAccess)
                         .requestMatchers(HttpMethod.GET, "/v1/activities/**", "/v1/countries/**", "/v1/cities/**").permitAll()
+                        // The WebSocket handshake carries no token; the first message authenticates (see MessagingSocketHandler).
+                        .requestMatchers("/v1/ws").permitAll()
                         // Steam sends the browser back here; the single-use state identifies the user.
                         .requestMatchers(HttpMethod.GET, "/v1/steam/openid/return").permitAll()
                         .requestMatchers(HttpMethod.POST,

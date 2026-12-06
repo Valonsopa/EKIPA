@@ -2462,6 +2462,83 @@ paths:
           description: Authentication required
         "422":
           description: Activity is not selected, expiry is outside the allowed range, or availability window is invalid
+  /v1/conversations:
+    get:
+      summary: My conversations (direct, match, team) with unread counts, newest first
+      parameters:
+        - { in: query, name: kind, schema: { type: string, enum: [DIRECT, MATCH, TEAM] } }
+      responses:
+        "200": { description: Conversations, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/Conversation" } } } } }
+    post:
+      summary: Open (get or create) the one conversation for a friend pair, a match or a team. 404 when you may not use it.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kind]
+              properties:
+                kind: { type: string, enum: [DIRECT, MATCH, TEAM] }
+                userId: { type: string, format: uuid, description: "DIRECT: an accepted friend." }
+                matchId: { type: string, format: uuid, description: "MATCH: you are the organiser or a joined player." }
+                teamId: { type: string, format: uuid, description: "TEAM: you are an active member." }
+      responses:
+        "200": { description: Conversation, content: { application/json: { schema: { $ref: "#/components/schemas/Conversation" } } } }
+        "404": { description: Not allowed or not found (indistinguishable on purpose) }
+  /v1/conversations/{id}/messages:
+    get:
+      summary: Messages, newest first. Messages from players blocked with you are left out of group chats.
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+        - { in: query, name: before, schema: { type: string, format: date-time } }
+        - { in: query, name: limit, schema: { type: integer, maximum: 50, default: 50 } }
+      responses:
+        "200": { description: Messages, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/Message" } } } } }
+        "404": { description: Not found or no access }
+    post:
+      summary: Send a message. Idempotent on (conversation, you, clientId); a retry returns the stored message.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [body, clientId]
+              properties:
+                body: { type: string, minLength: 1, maxLength: 2000 }
+                clientId: { type: string, maxLength: 64 }
+      responses:
+        "201": { description: Stored message, content: { application/json: { schema: { $ref: "#/components/schemas/Message" } } } }
+        "400": { description: Empty or too long }
+        "404": { description: Not found or no access }
+        "429": { description: Rate limited (30 per minute) }
+  /v1/conversations/{id}/read:
+    post:
+      summary: Mark the conversation read
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "204": { description: Marked }
+        "404": { description: Not found or no access }
+  /v1/conversations/{id}/mute:
+    put:
+      summary: Mute or unmute a conversation for me
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [muted], properties: { muted: { type: boolean } } }
+      responses:
+        "204": { description: Saved }
+        "404": { description: Not found or no access }
+  /v1/ws:
+    get:
+      summary: "WebSocket for live messages (upgrade request). No token in the handshake. Send {type:auth, token} first, then {type:subscribe, conversationId}; the server answers ready / subscribed / error and pushes {type:message, message}. Access is re-checked on every subscribe and every delivery."
+      responses:
+        "101": { description: Switching protocols }
   /v1/xp/leaderboard:
     get:
       summary: Participation XP leaderboard. Only public profiles, you and your friends appear; blocked players never do.
@@ -5658,6 +5735,30 @@ components:
                 type: array
                 maxItems: 5
                 items: { type: string, maxLength: 30 }
+    Conversation:
+      type: object
+      required: [id, kind, title, muted, unread]
+      properties:
+        id: { type: string, format: uuid }
+        kind: { type: string, enum: [DIRECT, MATCH, TEAM] }
+        title: { type: string }
+        matchId: { type: [string, "null"], format: uuid }
+        teamId: { type: [string, "null"], format: uuid }
+        otherUserId: { type: [string, "null"], format: uuid }
+        muted: { type: boolean }
+        unread: { type: integer }
+        last: { oneOf: [{ $ref: "#/components/schemas/Message" }, { type: "null" }] }
+    Message:
+      type: object
+      required: [id, conversationId, senderId, senderName, body, clientId, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        conversationId: { type: string, format: uuid }
+        senderId: { type: string, format: uuid }
+        senderName: { type: string }
+        body: { type: string }
+        clientId: { type: string }
+        createdAt: { type: string, format: date-time }
     XpBoard:
       type: object
       required: [scope, window, entries, podium]
