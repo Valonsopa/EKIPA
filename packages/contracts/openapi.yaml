@@ -111,6 +111,43 @@ paths:
                 $ref: "#/components/schemas/City"
         "404":
           description: Unknown city
+  /v1/me/profile/details:
+    get:
+      summary: Extended profile (languages, interests, play habits, schedule, per-activity preferences, per-field privacy)
+      responses:
+        "200":
+          description: Details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProfileDetails"
+    patch:
+      summary: Update extended profile; omitted fields stay, a present list replaces the stored one
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProfileDetails"
+      responses:
+        "200":
+          description: Updated details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProfileDetails"
+        "400":
+          description: Unknown code, unknown activity or value out of range
+  /v1/me/profile/completion:
+    get:
+      summary: Deterministic profile completion; weights add up to 100
+      responses:
+        "200":
+          description: Completion
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProfileCompletion"
   /v1/activities/{slug}:
     get:
       summary: Get one activity and its formats
@@ -5480,6 +5517,58 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ActivityRank"
+    ProfileDetails:
+      type: object
+      properties:
+        languages:
+          type: array
+          maxItems: 8
+          items: { type: string, description: "Language code such as sq, mk, en" }
+        interests:
+          type: array
+          maxItems: 10
+          items: { type: string, maxLength: 30 }
+        trainingFrequency: { type: [string, "null"], enum: [RARELY, WEEKLY_1_2, WEEKLY_3_4, DAILY, null] }
+        playFrequency: { type: [string, "null"], enum: [RARELY, WEEKLY_1_2, WEEKLY_3_4, DAILY, null] }
+        playStyle: { type: [string, "null"], enum: [CASUAL, COMPETITIVE, BOTH, null] }
+        preferredDays:
+          type: array
+          items: { type: string, enum: [MON, TUE, WED, THU, FRI, SAT, SUN] }
+        preferredTimes:
+          type: array
+          items: { type: string, enum: [MORNING, AFTERNOON, EVENING, LATE] }
+        fieldPrivacy:
+          type: object
+          description: Keys languages, interests, frequency, playStyle, schedule, preferences.
+          additionalProperties: { type: string, enum: [PUBLIC, FRIENDS, PRIVATE] }
+        activityPreferences:
+          type: array
+          maxItems: 20
+          items:
+            type: object
+            required: [activitySlug]
+            properties:
+              activitySlug: { type: string }
+              skillLevel: { type: [string, "null"], enum: [BEGINNER, INTERMEDIATE, ADVANCED, null] }
+              experienceYears: { type: [integer, "null"], minimum: 0, maximum: 60 }
+              positions:
+                type: array
+                maxItems: 5
+                items: { type: string, maxLength: 30 }
+    ProfileCompletion:
+      type: object
+      required: [percent, items]
+      properties:
+        percent: { type: integer, minimum: 0, maximum: 100 }
+        items:
+          type: array
+          items:
+            type: object
+            required: [key, weight, done]
+            properties:
+              key: { type: string }
+              weight: { type: integer }
+              done: { type: boolean }
     Country:
       type: object
       required: [code, name, launch]

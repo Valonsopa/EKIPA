@@ -5,6 +5,7 @@ import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -150,6 +151,9 @@ public abstract class AccountDeletionFlowTests {
                 leaving.id(), String.valueOf(76_561_197_000_000_000L + (long) (Math.random() * 900_000_000L)),
                 Timestamp.from(clock.instant()));
         User friend = api.verifiedUser("del_friend");
+        send(patch("/v1/me/profile/details"), leaving,
+                "{\"languages\":[\"sq\"],\"playStyle\":\"CASUAL\",\"activityPreferences\":[{\"activitySlug\":\"" + ACTIVITY + "\",\"skillLevel\":\"BEGINNER\"}]}")
+                .andExpect(status().isOk());
         api.makeFriends(leaving, friend);
         jdbcTemplate.update("INSERT INTO user_blocks (blocker_user_id, blocked_user_id) VALUES (?, ?)",
                 leaving.id(), away.owner().id());
@@ -205,6 +209,8 @@ public abstract class AccountDeletionFlowTests {
         for (String sql : List.of(
                 "SELECT COUNT(*) FROM steam_accounts WHERE user_id = ?",
                 "SELECT COUNT(*) FROM player_activities WHERE user_id = ?",
+                "SELECT COUNT(*) FROM player_profile_details WHERE user_id = ?",
+                "SELECT COUNT(*) FROM player_activity_preferences WHERE user_id = ?",
                 "SELECT COUNT(*) FROM availability_posts WHERE user_id = ?",
                 "SELECT COUNT(*) FROM official_team_memberships WHERE user_id = ?",
                 "SELECT COUNT(*) FROM team_creator_licenses WHERE user_id = ? AND revoked_at IS NULL")) {

@@ -100,6 +100,21 @@ export function ProfileScreen() {
           </View>
         ) : null}
 
+        <RowGroup>
+          <ListRow
+            title={copy.nav.profileCompletion}
+            subtitle={copy.profileUi.completion.body}
+            onPress={() => push({ name: "profileCompletion" })}
+            testID="profile-row-completion"
+          />
+          <ListRow
+            title={copy.nav.profileDetails}
+            subtitle={copy.profileUi.completion.items.schedule}
+            onPress={() => push({ name: "profileDetails" })}
+            testID="profile-row-details"
+          />
+        </RowGroup>
+
         <View>
           <SectionHeader title={t.sectionPlay} />
           <RowGroup>

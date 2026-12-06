@@ -1190,6 +1190,31 @@ export async function updateMyProfile(
   });
 }
 
+export type ProfileDetails = {
+  languages: string[];
+  interests: string[];
+  trainingFrequency: string | null;
+  playFrequency: string | null;
+  playStyle: string | null;
+  preferredDays: string[];
+  preferredTimes: string[];
+  fieldPrivacy: Record<string, "PUBLIC" | "FRIENDS" | "PRIVATE">;
+  activityPreferences: { activitySlug: string; skillLevel?: string | null; experienceYears?: number | null; positions?: string[] }[];
+};
+export type ProfileCompletion = { percent: number; items: { key: string; weight: number; done: boolean }[] };
+
+export async function fetchMyProfileDetails(): Promise<ProfileDetails> {
+  return authorizedRequest("/v1/me/profile/details");
+}
+
+export async function updateMyProfileDetails(input: Partial<ProfileDetails>): Promise<ProfileDetails> {
+  return authorizedRequest("/v1/me/profile/details", { method: "PATCH", body: JSON.stringify(input) });
+}
+
+export async function fetchProfileCompletion(): Promise<ProfileCompletion> {
+  return authorizedRequest("/v1/me/profile/completion");
+}
+
 export async function updateMyActivities(activitySlugs: string[]): Promise<Profile> {
   return authorizedRequest("/v1/me/activities", {
     method: "PUT",

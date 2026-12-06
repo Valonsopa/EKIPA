@@ -19,6 +19,8 @@ export type Route =
   | { name: "tournaments" }
   | { name: "profileEdit" }
   | { name: "profileSports" }
+  | { name: "profileDetails" }
+  | { name: "profileCompletion" }
   | { name: "lookingToPlay" }
   | { name: "friends" }
   | { name: "settings" }

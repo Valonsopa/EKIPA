@@ -23,9 +23,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class ProfileController {
     private final PlayerProfileService profileService;
     private final AuthService authService;
+    private final ProfileDetailsService detailsService;
 
-    public ProfileController(PlayerProfileService profileService, AuthService authService) {
+    public ProfileController(PlayerProfileService profileService, AuthService authService, ProfileDetailsService detailsService) {
         this.profileService = profileService;
+        this.detailsService = detailsService;
         this.authService = authService;
     }
 
@@ -39,6 +41,23 @@ public class ProfileController {
             @AuthenticationPrincipal AuthPrincipal principal,
             @Valid @RequestBody ProfileUpdateRequest request) {
         return profileService.update(principal.userId(), request);
+    }
+
+    @GetMapping("/profile/details")
+    public ProfileDetailsResponse getDetails(@AuthenticationPrincipal AuthPrincipal principal) {
+        return detailsService.get(principal.userId());
+    }
+
+    @PatchMapping("/profile/details")
+    public ProfileDetailsResponse updateDetails(
+            @AuthenticationPrincipal AuthPrincipal principal,
+            @Valid @RequestBody ProfileDetailsRequest request) {
+        return detailsService.update(principal.userId(), request);
+    }
+
+    @GetMapping("/profile/completion")
+    public ProfileCompletionResponse completion(@AuthenticationPrincipal AuthPrincipal principal) {
+        return detailsService.completion(principal.userId());
     }
 
     @PutMapping("/activities")

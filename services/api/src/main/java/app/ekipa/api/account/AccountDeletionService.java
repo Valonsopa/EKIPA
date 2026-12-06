@@ -169,7 +169,8 @@ public class AccountDeletionService {
                 WHERE user_id = ?
                 """, token, token.toLowerCase(Locale.ROOT), token, at, userId);
         for (String table : List.of("player_activities", "player_activity_ranks", "steam_link_attempts",
-                "steam_accounts", "user_rate_limits", "user_roles")) {
+                "steam_accounts", "user_rate_limits", "user_roles", "player_profile_details",
+                "player_activity_preferences")) {
             jdbcTemplate.update("DELETE FROM " + table + " WHERE user_id = ?", userId);
         }
 
