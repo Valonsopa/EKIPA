@@ -426,7 +426,7 @@ function ResultRow({
   onTeam: () => void;
   onError: (message: string) => void;
 }) {
-  const { locale, activities, me, onSessionExpired } = useApp();
+  const { locale, activities, me, onSessionExpired, push } = useApp();
   const copy = getCopy(locale);
   const t = copy.search;
   const toast = useToast();
@@ -472,6 +472,7 @@ function ResultRow({
                 <Button variant="secondary" size="sm" fullWidth={false} label={t.addFriend} accessibilityLabel={`${t.addFriend}, ${item.title}`} onPress={onAddFriend} />
               )
             }
+            onPress={() => push({ name: "playerProfile", playerId: item.id })}
             onMore={item.id === me?.id ? undefined : () => setMenuOpen((current) => !current)}
             testID={`search-player-${item.id}`}
           />

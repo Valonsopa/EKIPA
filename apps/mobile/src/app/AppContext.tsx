@@ -20,6 +20,7 @@ export type Route =
   | { name: "profileEdit" }
   | { name: "profileSports" }
   | { name: "profileDetails" }
+  | { name: "playerProfile"; playerId: string }
   | { name: "profileCompletion" }
   | { name: "lookingToPlay" }
   | { name: "friends" }

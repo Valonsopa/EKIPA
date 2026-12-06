@@ -111,6 +111,23 @@ paths:
                 $ref: "#/components/schemas/City"
         "404":
           description: Unknown city
+  /v1/players/{playerId}:
+    get:
+      summary: Public player profile; hidden, blocked, deleted and unknown players all answer 404
+      parameters:
+        - in: path
+          name: playerId
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Profile limited to what the owner allows this viewer to see
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicProfile"
+        "404":
+          description: Not found (or not visible to you)
   /v1/me/profile/details:
     get:
       summary: Extended profile (languages, interests, play habits, schedule, per-activity preferences, per-field privacy)
@@ -5555,6 +5572,22 @@ components:
                 type: array
                 maxItems: 5
                 items: { type: string, maxLength: 30 }
+    PublicProfile:
+      type: object
+      required: [id, username, displayName, relationship, activitySlugs, activityRanks, details]
+      properties:
+        id: { type: string, format: uuid }
+        username: { type: string }
+        displayName: { type: string }
+        city: { type: [string, "null"] }
+        countryCode: { type: [string, "null"], description: "Present only when the owner chose to show the flag." }
+        bio: { type: [string, "null"] }
+        relationship: { type: string, enum: [SELF, NONE, FRIENDS, REQUEST_SENT, REQUEST_RECEIVED] }
+        activitySlugs: { type: array, items: { type: string } }
+        activityRanks:
+          type: array
+          items: { $ref: "#/components/schemas/ActivityRank" }
+        details: { $ref: "#/components/schemas/ProfileDetails" }
     ProfileCompletion:
       type: object
       required: [percent, items]

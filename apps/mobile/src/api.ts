@@ -1215,6 +1215,23 @@ export async function fetchProfileCompletion(): Promise<ProfileCompletion> {
   return authorizedRequest("/v1/me/profile/completion");
 }
 
+export type PublicProfile = {
+  id: string;
+  username: string;
+  displayName: string;
+  city: string | null;
+  countryCode: string | null;
+  bio: string | null;
+  relationship: "SELF" | "NONE" | "FRIENDS" | "REQUEST_SENT" | "REQUEST_RECEIVED";
+  activitySlugs: string[];
+  activityRanks: { activitySlug: string; rankCode: string }[];
+  details: ProfileDetails;
+};
+
+export async function fetchPlayerProfile(playerId: string): Promise<PublicProfile> {
+  return authorizedRequest(`/v1/players/${encodeURIComponent(playerId)}`);
+}
+
 export async function updateMyActivities(activitySlugs: string[]): Promise<Profile> {
   return authorizedRequest("/v1/me/activities", {
     method: "PUT",
