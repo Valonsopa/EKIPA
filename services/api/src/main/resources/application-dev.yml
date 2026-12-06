@@ -12,6 +12,11 @@ app:
   check-in:
     # Development only: without APP_CHECKIN_TOKEN_SECRET a random per-process secret is used.
     allow-ephemeral-secret: true
+ekipa:
+  media:
+    # Development only: portraits are kept in a local folder (LocalFileMediaStorage refuses the prod profile).
+    provider: ${EKIPA_MEDIA_PROVIDER:local}
+    local-dir: ${EKIPA_MEDIA_LOCAL_DIR:./.media}
 spring:
   # The local database from infra/docker-compose.yml. Production never uses these values: it refuses to start
   # with them (ProductionSecretsCheck).

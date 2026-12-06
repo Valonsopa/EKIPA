@@ -53,3 +53,5 @@ relay-builder.identity
 CURRENT_TASK.md
 REVIEW.md
 OWNER-REVIEW-DIGEST.md
+# Development portrait storage (LocalFileMediaStorage)
+.media/
