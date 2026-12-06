@@ -38,12 +38,16 @@ public class AccountDeletionService {
     private final TransactionTemplate transactionTemplate;
     private final Duration gracePeriod;
 
+    private final app.ekipa.api.media.PortraitService portraits;
+
     public AccountDeletionService(
             JdbcTemplate jdbcTemplate,
             PasswordEncoder passwordEncoder,
             Clock clock,
             TransactionTemplate transactionTemplate,
+            app.ekipa.api.media.PortraitService portraits,
             @Value("${app.account-deletion.grace-period:P30D}") Duration gracePeriod) {
+        this.portraits = portraits;
         this.jdbcTemplate = jdbcTemplate;
         this.passwordEncoder = passwordEncoder;
         this.clock = clock;
@@ -173,6 +177,9 @@ public class AccountDeletionService {
                 "player_activity_preferences", "player_xp_events", "conversation_state", "notifications", "notification_preferences", "device_tokens")) {
             jdbcTemplate.update("DELETE FROM " + table + " WHERE user_id = ?", userId);
         }
+
+        // The portrait file and its metadata go with the person.
+        portraits.deleteFor(userId);
 
         // Messages are personal content: direct conversations go entirely, and the person's messages leave group chats
         // (retention for what remains is the open decision D9; nothing is kept for the deleted person).

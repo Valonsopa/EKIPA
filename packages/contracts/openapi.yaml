@@ -569,6 +569,57 @@ paths:
           description: Session revoked
         "401":
           description: Authentication required
+  /v1/me/portrait:
+    put:
+      tags: [Profile]
+      summary: Upload or replace the signed-in player's portrait
+      description: |
+        Body is the raw PNG or JPEG file (up to 5 MB, 128 to 4096 px per side). The server decodes it and stores a
+        re-encoded PNG, which removes EXIF data. `removeBackground=true` is honoured only when a background-removal
+        provider is configured (`backgroundRemoved` says what happened). Without a configured object store the route
+        answers 503 `SERVICE_UNAVAILABLE` and stores nothing; the app then keeps showing initials.
+      parameters:
+        - in: query
+          name: removeBackground
+          schema: {type: boolean, default: false}
+      requestBody:
+        required: true
+        content:
+          image/png: {schema: {type: string, format: binary}}
+          image/jpeg: {schema: {type: string, format: binary}}
+      responses:
+        "200":
+          description: Stored
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [assetId, width, height, backgroundRemoved]
+                properties:
+                  assetId: {type: string, format: uuid}
+                  width: {type: integer}
+                  height: {type: integer}
+                  backgroundRemoved: {type: boolean}
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "503":
+          description: "`SERVICE_UNAVAILABLE`: no media storage is configured"
+    get:
+      tags: [Profile]
+      summary: Read the signed-in player's own portrait (PNG)
+      responses:
+        "200":
+          description: The portrait
+          content:
+            image/png: {schema: {type: string, format: binary}}
+        "404":
+          description: No portrait
+    delete:
+      tags: [Profile]
+      summary: Remove the portrait file and its metadata
+      responses:
+        "204":
+          description: Removed (also when there was none)
   /v1/me/profile:
     get:
       summary: Get the authenticated user's profile
